@@ -1,4 +1,4 @@
-import { createDimension } from '@worldforge/project-core';
+import { createDimension, isTerrainDimension, presetLabel } from '@worldforge/project-core';
 import { isValidRL } from '@worldforge/worldgen';
 import { useEditor, type Selection } from '../state/context';
 
@@ -26,7 +26,7 @@ export function Hierarchy() {
       <div className="tree">
         {node({ kind: 'project' }, <b>{p.meta.name}</b>, '📁')}
         <div className="node group" style={{ paddingLeft: 22 }}><span className="ico">🌐</span>Dimensões <button className="icon tiny" title="Adicionar dimensão" onClick={addDim}>＋</button></div>
-        {p.dimensions.map((d, i) => node({ kind: 'dimension', index: i }, <>{d.id} <small>ocean_islands</small></>, '🏝', 2))}
+        {p.dimensions.map((d, i) => node({ kind: 'dimension', index: i }, <>{d.id} <small>{presetLabel(d)}</small></>, isTerrainDimension(d) ? '🏝' : '📦', 2))}
         {node({ kind: 'dependencies' }, <>Dependências <small>{p.dependencies.length}</small></>, '🔗', 1)}
         <div className="node group" style={{ paddingLeft: 22 }}><span className="ico">🧾</span>JSON importado <small>{resources.length}</small></div>
         {resources.slice(0, 200).map((r) => node({ kind: 'resource', path: r }, <span className="path">{r}</span>, '·', 2))}

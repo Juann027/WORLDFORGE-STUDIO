@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { TerrainDimension } from '../src';
 import { aiContextExport, createProject, deltaExport, effectiveDependencies, minecraftExport, validateProject } from '../src';
 
 const base = () => createProject({ id: 'demo', name: 'Demo', namespace: 'wf_demo' });
@@ -6,8 +7,8 @@ const base = () => createProject({ id: 'demo', name: 'Demo', namespace: 'wf_demo
 describe('conteúdo modded', () => {
   it('preserva ID, propriedades e dependência do mod nos exports', () => {
     const p = base();
-    p.dimensions[0].preset.params.stoneBlock = 'coolmod:marble[axis=y]';
-    p.dimensions[0].preset.params.islandBiome = 'coolmod:jungle';
+    (p.dimensions[0] as TerrainDimension).preset.params.stoneBlock = 'coolmod:marble[axis=y]';
+    (p.dimensions[0] as TerrainDimension).preset.params.islandBiome = 'coolmod:jungle';
     p.contentRefs = { 'coolmod:marble': { kind: 'block', mod: 'coolmod', modVersion: '1.2.0', properties: { axis: ['x', 'y', 'z'] } } };
     expect(validateProject(p)).toEqual([]);
     const ns = JSON.parse(minecraftExport(p)['datapack/data/wf_demo/worldgen/noise_settings/islands.json'] as string);
@@ -31,7 +32,7 @@ describe('conteúdo modded', () => {
 
   it('rejeita blockstate malformado', () => {
     const p = base();
-    p.dimensions[0].preset.params.surfaceBlock = 'coolmod:x[axis]';
+    (p.dimensions[0] as TerrainDimension).preset.params.surfaceBlock = 'coolmod:x[axis]';
     expect(validateProject(p).some((i) => i.path.endsWith('surfaceBlock'))).toBe(true);
   });
 });
@@ -43,7 +44,7 @@ describe('sincronia com o Minecraft', async () => {
     const k = previewWorldKey(p, 'wf_demo:islands')!;
     expect(k).toMatch(/^wf_demo-[0-9a-f]{8}$/);
     expect(previewWorldKey(structuredClone(p), 'wf_demo:islands')).toBe(k);
-    const q = structuredClone(p); q.dimensions[0].preset.params.islandHeight += 1;
+    const q = structuredClone(p); (q.dimensions[0] as TerrainDimension).preset.params.islandHeight += 1;
     expect(previewWorldKey(q, 'wf_demo:islands')).not.toBe(k);
     const r = structuredClone(p); r.meta.goal = 'outro objetivo';
     expect(previewWorldKey(r, 'wf_demo:islands')).toBe(k);

@@ -1,0 +1,366 @@
+import { Fbm2D } from './noise';
+import { blockIdOf, isValidBlockState, isValidRL, parseBlockState, parseRL } from './resourceLocation';
+import { sampleGrid, type SampleRequest, type TerrainSample } from './sample';
+
+/**
+ * Motor de terreno compartilhado pelos presets. Todos usam o mesmo conjunto de parâmetros (TerrainParams);
+ * cada preset muda só a FORMA da densidade e os valores padrão. Saída: JSON de worldgen 1.21.1.
+ */
+export const TERRAIN_PRESET_TYPES = ['worldforge:ocean_islands', 'worldforge:continents', 'worldforge:mountains', 'worldforge:flat', 'worldforge:floating_islands'] as const;
+export type TerrainPresetType = (typeof TERRAIN_PRESET_TYPES)[number];
+export const TERRAIN_PRESET_VERSION = 1;
+
+/** Bioma extra posicionado num ponto climático (temperatura × umidade, -1..1) de uma zona do terreno. */
+export interface ClimateBiome { biome: string; zone: 'ocean' | 'land'; temperature: number; humidity: number }
+
+export interface TerrainParams {
+  /** Seed do preview local e seed recomendada do mundo de teste (1.21.1 usa a seed do mundo). */
+  seed: string;
+  seaLevel: number;
+  minY: number;
+  height: number;
+  /** Frequência espacial: tamanho típico das formas em blocos (escala horizontal do ruído). */
+  islandScale: number;
+  /** Limiar de distribuição: maior = menos terra. Faixa útil -0.6..0.8. */
+  islandThreshold: number;
+  /** Amplitude vertical do relevo em blocos (0 = plano, só no preset flat). */
+  islandHeight: number;
+  /** Profundidade máxima do oceano abaixo do nível do mar. */
+  oceanDepth: number;
+  beachHeight: number;
+  subsurfaceDepth: number;
+  surfaceBlock: string;
+  subsurfaceBlock: string;
+  stoneBlock: string;
+  beachBlock: string;
+  seabedBlock: string;
+  fluidBlock: string;
+  oceanBiome: string;
+  islandBiome: string;
+  /** Deslocamento da altitude base em relação ao nível do mar (blocos). */
+  baseHeight: number;
+  /** Camada profunda (ex.: deepslate) abaixo de deepLevel; '' = desligada. */
+  deepBlock: string;
+  deepLevel: number;
+  /** Cavernas de ruído 3D ("espaguete" simples). */
+  caves: boolean;
+  caveScale: number;
+  /** Abertura das cavernas: |ruído| < limiar vira ar. 0.02..0.3. */
+  caveThreshold: number;
+  /** Ilhas flutuantes: Y do centro da faixa e meia-espessura. */
+  floatingAltitude: number;
+  floatingThickness: number;
+  /** Biomas extras distribuídos por clima; vazio = um bioma por zona (sem ruído de clima). */
+  extraBiomes: ClimateBiome[];
+  climateScale: number;
+  /** Bioma de transição entre oceano e terra (ex.: praia); '' = transição direta. */
+  transitionBiome: string;
+  /** Largura da transição em unidades de ruído (≈ transitionWidth·amplitude blocos). */
+  transitionWidth: number;
+}
+
+const COMMON: Readonly<TerrainParams> = Object.freeze({
+  seed: '1337', seaLevel: 63, minY: -64, height: 384,
+  islandScale: 192, islandThreshold: 0.25, islandHeight: 48, oceanDepth: 28, beachHeight: 2, subsurfaceDepth: 3,
+  surfaceBlock: 'minecraft:grass_block', subsurfaceBlock: 'minecraft:dirt', stoneBlock: 'minecraft:stone',
+  beachBlock: 'minecraft:sand', seabedBlock: 'minecraft:gravel', fluidBlock: 'minecraft:water',
+  oceanBiome: 'minecraft:ocean', islandBiome: 'minecraft:plains',
+  baseHeight: 0, deepBlock: '', deepLevel: 0, caves: false, caveScale: 64, caveThreshold: 0.08,
+  floatingAltitude: 160, floatingThickness: 40,
+  extraBiomes: [], climateScale: 768, transitionBiome: '', transitionWidth: 0.04,
+});
+
+type Shape = 'heightmap' | 'ridged' | 'floating';
+export interface TerrainPresetInfo {
+  type: TerrainPresetType; label: string; shape: Shape; hasOcean: boolean;
+  /** Sufixo do arquivo de ruído principal (ocean_islands mantém "_islands" por compatibilidade). */
+  noiseSuffix: string;
+  noise: { firstOctave: number; amplitudes: readonly number[] };
+  defaults: Readonly<TerrainParams>;
+  /** Parâmetros que o preset ignora (a UI esconde). */
+  unused: readonly (keyof TerrainParams)[];
+}
+
+const preset = (type: TerrainPresetType, label: string, shape: Shape, hasOcean: boolean, noise: TerrainPresetInfo['noise'], over: Partial<TerrainParams>, unused: (keyof TerrainParams)[] = [], noiseSuffix = 'terrain'): TerrainPresetInfo =>
+  ({ type, label, shape, hasOcean, noise, noiseSuffix, defaults: Object.freeze({ ...COMMON, ...over }), unused });
+
+const FLOAT_UNUSED: (keyof TerrainParams)[] = ['oceanDepth', 'beachHeight', 'beachBlock', 'seabedBlock', 'oceanBiome', 'baseHeight', 'transitionBiome', 'transitionWidth'];
+export const TERRAIN_PRESETS: Readonly<Record<TerrainPresetType, TerrainPresetInfo>> = Object.freeze({
+  'worldforge:ocean_islands': preset('worldforge:ocean_islands', 'Ilhas oceânicas', 'heightmap', true, { firstOctave: -6, amplitudes: [1, 1, 0.5, 0.25] }, {}, ['floatingAltitude', 'floatingThickness'], 'islands'),
+  'worldforge:continents': preset('worldforge:continents', 'Continentes', 'heightmap', true, { firstOctave: -6, amplitudes: [1, 1, 1, 0.5, 0.25, 0.125] },
+    { islandScale: 1536, islandThreshold: -0.05, islandHeight: 64, oceanDepth: 36, deepBlock: 'minecraft:deepslate', islandBiome: 'minecraft:forest' }, ['floatingAltitude', 'floatingThickness']),
+  'worldforge:mountains': preset('worldforge:mountains', 'Montanhoso', 'ridged', true, { firstOctave: -6, amplitudes: [1, 0.5, 0.5, 0.25] },
+    { islandScale: 384, islandThreshold: 0.1, islandHeight: 120, oceanDepth: 20, subsurfaceDepth: 1, deepBlock: 'minecraft:deepslate', islandBiome: 'minecraft:windswept_hills', oceanBiome: 'minecraft:river' }, ['floatingAltitude', 'floatingThickness']),
+  'worldforge:flat': preset('worldforge:flat', 'Plano', 'heightmap', false, { firstOctave: -6, amplitudes: [1, 0.5] },
+    { islandScale: 256, islandThreshold: 0, islandHeight: 0, baseHeight: 1, beachHeight: 0 }, ['oceanDepth', 'beachHeight', 'beachBlock', 'seabedBlock', 'oceanBiome', 'islandThreshold', 'transitionBiome', 'transitionWidth', 'floatingAltitude', 'floatingThickness']),
+  'worldforge:floating_islands': preset('worldforge:floating_islands', 'Ilhas flutuantes', 'floating', false, { firstOctave: -6, amplitudes: [1, 1, 0.5] },
+    { seaLevel: -64, islandScale: 128, islandThreshold: 0.12, islandHeight: 1, fluidBlock: 'minecraft:water', islandBiome: 'minecraft:meadow' }, FLOAT_UNUSED),
+});
+
+export const isTerrainPreset = (t: unknown): t is TerrainPresetType => typeof t === 'string' && (TERRAIN_PRESET_TYPES as readonly string[]).includes(t);
+export const terrainDefaults = (t: TerrainPresetType): TerrainParams => structuredClone(TERRAIN_PRESETS[t].defaults) as TerrainParams;
+
+export interface TerrainIssue { field: keyof TerrainParams | 'id'; message: string }
+
+export const TERRAIN_BLOCK_FIELDS = ['surfaceBlock', 'subsurfaceBlock', 'stoneBlock', 'beachBlock', 'seabedBlock', 'fluidBlock', 'deepBlock'] as const;
+
+export function validateTerrain(type: TerrainPresetType, p: TerrainParams): TerrainIssue[] {
+  const info = TERRAIN_PRESETS[type];
+  const used = (k: keyof TerrainParams) => !info.unused.includes(k);
+  const out: TerrainIssue[] = [];
+  if (!/^-?\d{1,19}$/.test(p.seed)) out.push({ field: 'seed', message: 'Seed deve ser um inteiro (long).' });
+  if (p.minY % 16 !== 0 || p.minY < -2032) out.push({ field: 'minY', message: 'minY deve ser múltiplo de 16 e ≥ -2032.' });
+  if (p.height % 16 !== 0 || p.height < 16 || p.minY + p.height > 2032) out.push({ field: 'height', message: 'height deve ser múltiplo de 16 e minY+height ≤ 2032.' });
+  const seaMin = info.shape === 'floating' ? p.minY : p.minY + 1;
+  if (p.seaLevel < seaMin || p.seaLevel >= p.minY + p.height) out.push({ field: 'seaLevel', message: 'Nível do mar fora da altura da dimensão.' });
+  if (p.islandScale < 16 || p.islandScale > 8192) out.push({ field: 'islandScale', message: 'Escala entre 16 e 8192.' });
+  if (p.islandThreshold < -1 || p.islandThreshold > 1) out.push({ field: 'islandThreshold', message: 'Limiar entre -1 e 1.' });
+  if (p.islandHeight < (type === 'worldforge:flat' ? 0 : 1) || p.islandHeight > 512) out.push({ field: 'islandHeight', message: 'Amplitude entre 1 e 512 (0 só no plano).' });
+  if (used('oceanDepth') && (p.oceanDepth < 1 || p.seaLevel - p.oceanDepth <= p.minY + 5)) out.push({ field: 'oceanDepth', message: 'Fundo do oceano abaixo da camada de bedrock.' });
+  if (Math.abs(p.baseHeight) > 512) out.push({ field: 'baseHeight', message: 'Altitude base entre -512 e 512.' });
+  if (type === 'worldforge:flat' && p.seaLevel + p.baseHeight - p.islandHeight <= p.minY + 5) out.push({ field: 'baseHeight', message: 'Terreno plano abaixo da camada de bedrock.' });
+  if (p.subsurfaceDepth < 0 || p.subsurfaceDepth > 32) out.push({ field: 'subsurfaceDepth', message: 'Profundidade de subsuperfície 0..32.' });
+  if (p.caveScale < 8 || p.caveScale > 1024) out.push({ field: 'caveScale', message: 'Escala das cavernas entre 8 e 1024.' });
+  if (p.caveThreshold < 0.005 || p.caveThreshold > 0.5) out.push({ field: 'caveThreshold', message: 'Abertura das cavernas entre 0.005 e 0.5.' });
+  if (info.shape === 'floating' && (p.floatingThickness < 4 || p.floatingAltitude - p.floatingThickness <= p.minY || p.floatingAltitude + p.floatingThickness >= p.minY + p.height))
+    out.push({ field: 'floatingThickness', message: 'Faixa das ilhas flutuantes fora da altura da dimensão.' });
+  if (p.climateScale < 64 || p.climateScale > 16384) out.push({ field: 'climateScale', message: 'Escala climática entre 64 e 16384.' });
+  if (p.transitionWidth < 0 || p.transitionWidth > 0.5) out.push({ field: 'transitionWidth', message: 'Largura da transição 0..0.5.' });
+  for (const f of TERRAIN_BLOCK_FIELDS) if (used(f) && !(f === 'deepBlock' && p.deepBlock === '') && !isValidBlockState(p[f])) out.push({ field: f, message: `Blockstate inválido: "${p[f]}"` });
+  for (const f of ['oceanBiome', 'islandBiome'] as const) if (used(f) && !isValidRL(p[f])) out.push({ field: f, message: `ID inválido: "${p[f]}"` });
+  if (used('transitionBiome') && p.transitionBiome && !isValidRL(p.transitionBiome)) out.push({ field: 'transitionBiome', message: `ID inválido: "${p.transitionBiome}"` });
+  p.extraBiomes.forEach((b, i) => {
+    if (!isValidRL(b.biome)) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: ID inválido "${b.biome}"` });
+    if (Math.abs(b.temperature) > 1 || Math.abs(b.humidity) > 1) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: clima fora de -1..1` });
+    if (b.zone === 'ocean' && !info.hasOcean) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: preset sem oceano.` });
+  });
+  return out;
+}
+
+/** Blocos e biomas que o worldgen exportado referencia (para checagem contra registries reais). */
+export function terrainReferencedIds(type: TerrainPresetType, p: TerrainParams): { blocks: string[]; biomes: string[] } {
+  const info = TERRAIN_PRESETS[type];
+  const blocks = TERRAIN_BLOCK_FIELDS.filter((f) => !info.unused.includes(f) && p[f]).map((f) => blockIdOf(p[f]));
+  return { blocks: [...new Set(blocks.concat('minecraft:bedrock'))], biomes: [...new Set(zoneBiomes(type, p).map((z) => z.biome))] };
+}
+
+// ---------------------------------------------------------------- biomas por zona/clima
+
+interface Zone { biome: string; c: [number, number]; t: [number, number]; h: [number, number] }
+const CLIMATE_BINS = 6;
+const binEdge = (i: number) => Math.round((-1 + (2 * i) / CLIMATE_BINS) * 1e6) / 1e6;
+const binCenter = (v: number) => { const i = Math.min(CLIMATE_BINS - 1, Math.max(0, Math.floor(((v + 1) / 2) * CLIMATE_BINS))); return (binEdge(i) + binEdge(i + 1)) / 2; };
+type Candidate = { biome: string; temperature: number; humidity: number };
+
+/** Biomas candidatos de uma zona: o principal no centro climático (0,0) + extras daquela zona. */
+function candidates(base: string, zone: 'ocean' | 'land', p: TerrainParams): Candidate[] {
+  return [{ biome: base, temperature: 0, humidity: 0 }, ...p.extraBiomes.filter((b) => b.zone === zone)];
+}
+function nearest(cs: Candidate[], t: number, h: number): string {
+  let best = cs[0], bd = Infinity;
+  for (const c of cs) { const d = (c.temperature - t) ** 2 + (c.humidity - h) ** 2; if (d < bd) { bd = d; best = c; } }
+  return best.biome;
+}
+/** Partição completa temperatura×umidade da zona (grade 6×6): sem lacunas, então um bioma nunca "vaza" para outra zona. */
+function partition(cs: Candidate[], c: [number, number]): Zone[] {
+  if (cs.length === 1) return [{ biome: cs[0].biome, c, t: [-1, 1], h: [-1, 1] }];
+  const out: Zone[] = [];
+  for (let i = 0; i < CLIMATE_BINS; i++) for (let j = 0; j < CLIMATE_BINS; j++) {
+    const t: [number, number] = [binEdge(i), binEdge(i + 1)], h: [number, number] = [binEdge(j), binEdge(j + 1)];
+    out.push({ biome: nearest(cs, (t[0] + t[1]) / 2, (h[0] + h[1]) / 2), c, t, h });
+  }
+  return out;
+}
+
+function zoneBiomes(type: TerrainPresetType, p: TerrainParams): Zone[] {
+  const info = TERRAIN_PRESETS[type];
+  if (!info.hasOcean) return partition(candidates(p.islandBiome, 'land', p), [-2, 2]);
+  const t = round6(p.islandThreshold);
+  const w = p.transitionBiome ? round6(p.transitionWidth) : 0;
+  return [
+    ...partition(candidates(p.oceanBiome, 'ocean', p), [-2, round6(t - w)]),
+    ...(w > 0 ? [{ biome: p.transitionBiome, c: [round6(t - w), round6(t + w)] as [number, number], t: [-1, 1] as [number, number], h: [-1, 1] as [number, number] }] : []),
+    ...partition(candidates(p.islandBiome, 'land', p), [round6(t + w), 2]),
+  ];
+}
+
+// ---------------------------------------------------------------- geração
+
+/** BlockState JSON; propriedades digitadas ("mod:x[axis=y]") são preservadas verbatim. */
+const state = (s: string) => {
+  const { id, properties } = parseBlockState(s);
+  if (properties) return { Name: id, Properties: properties };
+  return id === 'minecraft:water' || id === 'minecraft:lava' ? { Name: id, Properties: { level: '0' } } : { Name: id };
+};
+const block = (s: string) => ({ type: 'minecraft:block', result_state: state(s) });
+const cond = (if_true: unknown, then_run: unknown) => ({ type: 'minecraft:condition', if_true, then_run });
+function round6(v: number) { return Math.round(v * 1e6) / 1e6; }
+
+/** Nomes dos arquivos de ruído que o preset gera (ResourceLocations estáveis). */
+export function terrainNoiseIds(type: TerrainPresetType, dimensionId: string, p: TerrainParams): string[] {
+  const id = `${parseRL(dimensionId).namespace}:${parseRL(dimensionId).path}`;
+  const out = [`${id}_${TERRAIN_PRESETS[type].noiseSuffix}`];
+  if (p.caves) out.push(`${id}_caves`);
+  if (p.extraBiomes.length) out.push(`${id}_temperature`, `${id}_humidity`);
+  return out;
+}
+
+/**
+ * Gera os recursos de worldgen 1.21.1. Retorna mapa caminho → JSON, em ordem determinística.
+ * Relevo 2D: d = (H0 - y) + A·s(x,z), piso em (seaLevel - oceanDepth); superfície em y ≈ seaLevel + base + A·(s - limiar).
+ * Flutuante: d = n3(x,y,z) - limiar + 2·perfil(y), perfil = 0 no centro da faixa e -1 fora dela.
+ */
+export function generateTerrain(type: TerrainPresetType, dimensionId: string, p: TerrainParams): Record<string, unknown> {
+  const info = TERRAIN_PRESETS[type];
+  const { namespace: ns, path } = parseRL(dimensionId);
+  const id = `${ns}:${path}`;
+  const mainNoise = `${id}_${info.noiseSuffix}`;
+  const maxY = p.minY + p.height;
+  const xz = round6(64 / p.islandScale);
+  const grad = (c: number) => ({ type: 'minecraft:y_clamped_gradient', from_y: p.minY, to_y: maxY, from_value: round6(c - p.minY), to_value: round6(c - maxY) });
+  const noise2d = { type: 'minecraft:cache_2d', argument: { type: 'minecraft:noise', noise: mainNoise, xz_scale: xz, y_scale: 0 } };
+  const zero = 0;
+  let terrain: unknown, continents: unknown = zero;
+  if (info.shape === 'floating') {
+    const c = p.floatingAltitude, T = p.floatingThickness;
+    const up = { type: 'minecraft:y_clamped_gradient', from_y: c - T, to_y: c, from_value: -1, to_value: 0 };
+    const down = { type: 'minecraft:y_clamped_gradient', from_y: c, to_y: c + T, from_value: 0, to_value: -1 };
+    const n3 = { type: 'minecraft:noise', noise: mainNoise, xz_scale: xz, y_scale: round6(xz * 2) };
+    terrain = { type: 'minecraft:add', argument1: { type: 'minecraft:add', argument1: n3, argument2: round6(-p.islandThreshold) }, argument2: { type: 'minecraft:mul', argument1: { type: 'minecraft:min', argument1: up, argument2: down }, argument2: 2 } };
+  } else {
+    // s(x,z): ruído direto (heightmap) ou crista 0.6-|n| (ridged). continentalness = s, então zonas de bioma seguem o relevo.
+    const s = info.shape === 'ridged' ? { type: 'minecraft:add', argument1: { type: 'minecraft:mul', argument1: { type: 'minecraft:abs', argument: noise2d }, argument2: -1 }, argument2: 0.6 } : noise2d;
+    const t = type === 'worldforge:flat' ? 0 : p.islandThreshold;
+    const h0 = p.seaLevel + p.baseHeight - p.islandHeight * t + 0.5;
+    const relief = p.islandHeight === 0 ? grad(h0) : { type: 'minecraft:add', argument1: grad(h0), argument2: { type: 'minecraft:mul', argument1: s, argument2: p.islandHeight } };
+    terrain = info.hasOcean ? { type: 'minecraft:max', argument1: relief, argument2: grad(p.seaLevel - p.oceanDepth + 0.5) } : relief;
+    if (info.hasOcean) continents = s;
+  }
+  let finalDensity = terrain;
+  if (p.caves) {
+    const cxz = round6(64 / p.caveScale);
+    const cave = { type: 'minecraft:add', argument1: { type: 'minecraft:abs', argument: { type: 'minecraft:noise', noise: `${id}_caves`, xz_scale: cxz, y_scale: round6(cxz * 1.5) } }, argument2: round6(-p.caveThreshold) };
+    // Sem cavernas na camada de bedrock (min_y..min_y+8).
+    const floorGuard = { type: 'minecraft:y_clamped_gradient', from_y: p.minY, to_y: p.minY + 8, from_value: 1, to_value: 0 };
+    finalDensity = { type: 'minecraft:min', argument1: terrain, argument2: { type: 'minecraft:add', argument1: cave, argument2: floorGuard } };
+  }
+
+  const aboveWater = (addStone: boolean) => ({ type: 'minecraft:water', offset: -1, surface_depth_multiplier: 0, add_stone_depth: addStone });
+  const aboveBeach = (addStone: boolean) => ({ type: 'minecraft:y_above', anchor: { absolute: p.seaLevel + p.beachHeight }, surface_depth_multiplier: 0, add_stone_depth: addStone });
+  const depth = (offset: number) => ({ type: 'minecraft:stone_depth', offset, add_surface_depth: false, secondary_depth_range: 0, surface_type: 'floor' });
+  const layer = (topBlock: string, addStone: boolean) => info.hasOcean ? {
+    type: 'minecraft:sequence',
+    sequence: [
+      cond(aboveWater(addStone), { type: 'minecraft:sequence', sequence: [cond(aboveBeach(addStone), block(topBlock)), block(p.beachBlock)] }),
+      block(p.seabedBlock),
+    ],
+  } : block(topBlock);
+  const surfaceRule = {
+    type: 'minecraft:sequence',
+    sequence: [
+      cond({ type: 'minecraft:vertical_gradient', random_name: 'minecraft:bedrock_floor', true_at_and_below: { above_bottom: 0 }, false_at_and_above: { above_bottom: 5 } }, block('minecraft:bedrock')),
+      cond(depth(0), layer(p.surfaceBlock, false)),
+      ...(p.subsurfaceDepth > 0 ? [cond(depth(p.subsurfaceDepth), layer(p.subsurfaceBlock, true))] : []),
+      ...(p.deepBlock ? [cond({ type: 'minecraft:vertical_gradient', random_name: `${id}_deep`, true_at_and_below: { absolute: p.deepLevel }, false_at_and_above: { absolute: p.deepLevel + 8 } }, block(p.deepBlock))] : []),
+    ],
+  };
+  const climateNoise = (suffix: string) => ({ type: 'minecraft:cache_2d', argument: { type: 'minecraft:noise', noise: `${id}_${suffix}`, xz_scale: round6(64 / p.climateScale), y_scale: 0 } });
+  const climate = !!p.extraBiomes.length;
+  const noiseSettings = {
+    sea_level: p.seaLevel,
+    disable_mob_generation: false,
+    aquifers_enabled: false,
+    ore_veins_enabled: false,
+    legacy_random_source: false,
+    default_block: state(p.stoneBlock),
+    default_fluid: state(p.fluidBlock),
+    noise: { min_y: p.minY, height: p.height, size_horizontal: 1, size_vertical: 2 },
+    noise_router: {
+      barrier: zero, fluid_level_floodedness: zero, fluid_level_spread: zero, lava: zero,
+      temperature: climate ? climateNoise('temperature') : zero, vegetation: climate ? climateNoise('humidity') : zero,
+      continents, erosion: zero, depth: zero, ridges: zero,
+      initial_density_without_jaggedness: terrain, final_density: finalDensity,
+      vein_toggle: zero, vein_ridged: zero, vein_gap: zero,
+    },
+    spawn_target: [],
+    surface_rule: surfaceRule,
+  };
+  const dimension = {
+    type: id,
+    generator: {
+      type: 'minecraft:noise',
+      settings: id,
+      biome_source: {
+        type: 'minecraft:multi_noise',
+        biomes: zoneBiomes(type, p).map((z) => ({ biome: z.biome, parameters: { temperature: z.t, humidity: z.h, continentalness: z.c, erosion: [-1, 1], weirdness: [-1, 1], depth: 0, offset: 0 } })),
+      },
+    },
+  };
+  const dimensionType = {
+    ultrawarm: false, natural: true, coordinate_scale: 1.0, has_skylight: true, has_ceiling: false, ambient_light: 0.0,
+    monster_spawn_light_level: { type: 'minecraft:uniform', min_inclusive: 0, max_inclusive: 7 }, monster_spawn_block_light_limit: 0,
+    piglin_safe: false, bed_works: true, respawn_anchor_works: false, has_raids: true,
+    logical_height: p.height, min_y: p.minY, height: p.height,
+    infiniburn: '#minecraft:infiniburn_overworld', effects: 'minecraft:overworld',
+  };
+  const out: Record<string, unknown> = {
+    [`data/${ns}/dimension/${path}.json`]: dimension,
+    [`data/${ns}/dimension_type/${path}.json`]: dimensionType,
+    [`data/${ns}/worldgen/noise/${path}_${info.noiseSuffix}.json`]: { firstOctave: info.noise.firstOctave, amplitudes: [...info.noise.amplitudes] },
+  };
+  if (p.caves) out[`data/${ns}/worldgen/noise/${path}_caves.json`] = { firstOctave: -6, amplitudes: [1, 0.5] };
+  if (climate) for (const s of ['temperature', 'humidity']) out[`data/${ns}/worldgen/noise/${path}_${s}.json`] = { firstOctave: -6, amplitudes: [1, 1, 0.5] };
+  out[`data/${ns}/worldgen/noise_settings/${path}.json`] = noiseSettings;
+  return out;
+}
+
+// ---------------------------------------------------------------- preview APROXIMADO
+
+/** Preview local leve (mesmas fórmulas, ruído próprio ≠ NormalNoise nativo). Cavernas não aparecem no mapa de altura. */
+export function previewTerrain(type: TerrainPresetType, dimensionId: string, p: TerrainParams, req: SampleRequest): TerrainSample {
+  const info = TERRAIN_PRESETS[type];
+  const g = sampleGrid(req);
+  const fbm = new Fbm2D(p.seed, info.noise.amplitudes);
+  const freq = 1 / p.islandScale;
+  const maxY = p.minY + p.height - 1;
+  const climate = p.extraBiomes.length ? { t: new Fbm2D(`${p.seed}#temperature`, [1, 1, 0.5]), h: new Fbm2D(`${p.seed}#humidity`, [1, 1, 0.5]), f: 1 / p.climateScale } : null;
+  const oceanC = candidates(p.oceanBiome, 'ocean', p), landC = candidates(p.islandBiome, 'land', p);
+  const biomePalette: string[] = [];
+  const bi = (b: string) => { let i = biomePalette.indexOf(b); if (i < 0) { i = biomePalette.length; biomePalette.push(b); } return i; };
+  bi(info.hasOcean ? p.oceanBiome : p.islandBiome); bi(p.islandBiome);
+  const surfacePalette = [p.surfaceBlock, p.beachBlock, p.seabedBlock].map(blockIdOf);
+  const n = g.width * g.depth;
+  const heights = new Array<number>(n), water = new Array<number>(n), biomes = new Array<number>(n), surface = new Array<number>(n);
+  const tw = p.transitionBiome ? p.transitionWidth : 0;
+  for (let j = 0; j < g.depth; j++) {
+    for (let i = 0; i < g.width; i++) {
+      const x = g.originX + i * g.step, z = g.originZ + j * g.step;
+      const k = j * g.width + i;
+      let top: number, s = 0;
+      if (info.shape === 'floating') {
+        // Varre a faixa de cima para baixo; ruído 3D aproximado por dois planos 2D deslocados em y.
+        top = p.minY;
+        for (let y = p.floatingAltitude + p.floatingThickness; y >= p.floatingAltitude - p.floatingThickness; y -= 2) {
+          const prof = -Math.min(1, Math.abs(y - p.floatingAltitude) / p.floatingThickness);
+          const n3 = 0.5 * (fbm.sample(x, z + y * 2, freq) + fbm.sample(x + y * 2, z, freq)) * 1.4;
+          if (n3 - p.islandThreshold + 2 * prof > 0) { top = y; break; }
+        }
+      } else {
+        const v = fbm.sample(x, z, freq);
+        s = info.shape === 'ridged' ? 0.6 - Math.abs(v) : v;
+        const t = type === 'worldforge:flat' ? 0 : p.islandThreshold;
+        top = Math.floor(p.seaLevel + p.baseHeight + p.islandHeight * (s - t));
+        if (info.hasOcean) top = Math.max(p.seaLevel - p.oceanDepth, top);
+        top = Math.min(maxY, Math.max(p.minY, top));
+      }
+      heights[k] = top;
+      water[k] = info.shape !== 'floating' && top < p.seaLevel ? 1 : 0;
+      // Quantizado na mesma grade 6×6 do multi_noise exportado.
+      const ct = climate ? binCenter(climate.t.sample(x, z, climate.f)) : 0, ch = climate ? binCenter(climate.h.sample(x, z, climate.f)) : 0;
+      const zone = !info.hasOcean ? 'land' : s < p.islandThreshold - tw ? 'ocean' : s < p.islandThreshold + tw ? 'transition' : 'land';
+      biomes[k] = zone === 'transition' ? bi(p.transitionBiome) : bi(nearest(zone === 'ocean' ? oceanC : landC, ct, ch));
+      surface[k] = water[k] ? 2 : !info.hasOcean || top >= p.seaLevel + p.beachHeight ? 0 : 1;
+    }
+  }
+  return { source: 'approximate', dimension: dimensionId, ...g, seaLevel: p.seaLevel, heights, water, biomePalette, biomes, surfacePalette, surface };
+}

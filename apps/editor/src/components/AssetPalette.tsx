@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CONTENT_KINDS, importEntries, type ContentKind, type ContentRef, type ImportEntry } from '@worldforge/project-core';
+import { CONTENT_KINDS, importEntries, isTerrainDimension, type ContentKind, type ContentRef, type ImportEntry } from '@worldforge/project-core';
 import type { ContentItem, ContentPage } from '../lib/bridge';
 import { useEditor } from '../state/context';
 import { averageColor, readArchive } from '../lib/files';
@@ -12,6 +12,25 @@ export function AssetPalette() {
   const [tab, setTab] = useState<'assets' | 'registry' | 'content'>('assets');
   const textures = ed.project.assets.filter((a) => a.kind === 'texture' && a.blockId);
   const ns = ed.project.meta.namespace;
+
+  /** Pasta de datapack ou de código-fonte de mod (src/main/resources): só .json/.png/.mcmeta/mods.toml são lidos. */
+  const doImportFolder = () => {
+    const inp = document.createElement('input');
+    inp.type = 'file'; (inp as HTMLInputElement & { webkitdirectory: boolean }).webkitdirectory = true;
+    inp.onchange = async () => {
+      const files = Array.from(inp.files ?? []);
+      const wanted = (p: string) => /\.(json|png|mcmeta)$/.test(p) || /META-INF\/(neoforge\.)?mods\.toml$/.test(p);
+      const entries: ImportEntry[] = [];
+      for (const f of files) { const rel = (f as File & { webkitRelativePath: string }).webkitRelativePath || f.name; entries.push({ path: rel, bytes: wanted(rel) ? new Uint8Array(await f.arrayBuffer()) : new Uint8Array([0]) }); }
+      if (!entries.length) return;
+      const name = entries[0].path.split('/')[0];
+      const r = importEntries(ed.project, entries, name, 'folder');
+      ed.addBinaries(r.binaries);
+      ed.apply(`Importar pasta ${name}`, () => r.project);
+      ed.notify(`${name}: ${r.resources} JSON (${r.worldgen} de worldgen), ${r.dimensions.length} dimensões importadas${r.warnings.length ? ' · ' + r.warnings[0] : ''}`);
+    };
+    inp.click();
+  };
 
   const doImport = () => {
     const inp = document.createElement('input');
@@ -39,7 +58,7 @@ export function AssetPalette() {
           if (ed.workspaceOk) await workspace.putAsset(project.meta.id, path, bytes).catch(() => undefined);
         }
         project = r.project;
-        msgs.push(`${f.name}: ${r.added} assets, ${r.resources} JSON editáveis, ${r.ignored.length} ignorados (código/binários não executados)${r.warnings.length ? ' · ' + r.warnings[0] : ''}`);
+        msgs.push(`${f.name}: ${r.added} assets, ${r.resources} JSON editáveis (${r.worldgen} worldgen, ${r.dimensions.length} dimensões), ${r.ignored.length} ignorados (código/binários não executados)${r.warnings.length ? ' · ' + r.warnings[0] : ''}`);
       }
       ed.addBinaries(allBins);
       ed.apply('Importar assets', () => project);
@@ -55,7 +74,7 @@ export function AssetPalette() {
     ed.apply(`Paleta: ${field} = ${blockId}`, (q) => ({
       ...q,
       ...(ref ? { contentRefs: { ...q.contentRefs, [blockId]: ref } } : {}),
-      dimensions: q.dimensions.map((d, i) => (i === idx ? { ...d, preset: { ...d.preset, params: { ...d.preset.params, [field]: blockId } } } : d)),
+      dimensions: q.dimensions.map((d, i) => (i === idx && isTerrainDimension(d) ? { ...d, preset: { ...d.preset, params: { ...d.preset.params, [field]: blockId } } } : d)),
     }));
   };
 
@@ -69,7 +88,7 @@ export function AssetPalette() {
 
   return (
     <section className="panel grow">
-      <div className="panel-head">Paleta de assets <button className="icon tiny" title="Importar PNG/JSON/ZIP/JAR" onClick={doImport}>⤓ Importar</button></div>
+      <div className="panel-head">Paleta de assets <button className="icon tiny" title="Importar PNG/JSON/ZIP/JAR" onClick={doImport}>⤓ Importar</button> <button className="icon tiny" title="Importar pasta de datapack ou de código-fonte de mod (src/main/resources)" onClick={doImportFolder}>📂 Pasta</button></div>
       <div className="tabs small">
         <button className={tab === 'assets' ? 'on' : ''} onClick={() => setTab('assets')}>Texturas ({textures.length})</button>
         <button className={tab === 'registry' ? 'on' : ''} onClick={() => setTab('registry')}>Blocos reais ({ed.bridge.blocks.size})</button>

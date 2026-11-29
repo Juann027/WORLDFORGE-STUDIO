@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { createProject, minecraftExport, previewDatapackFiles, previewWorldKey, serializeProject, type ModuleId, type Project } from '@worldforge/project-core';
-import { previewOceanIslands, type TerrainSample } from '@worldforge/worldgen';
+import { dimensionSeed, isTerrainDimension, createProject, minecraftExport, previewDatapackFiles, previewWorldKey, serializeProject, type ModuleId, type Project } from '@worldforge/project-core';
+import { previewTerrain, type TerrainSample } from '@worldforge/worldgen';
 import { historyReducer } from './state/history';
 import { EditorCtx, type BridgeState, type EditorApi, type PreviewRequest, type Selection } from './state/context';
 import { BridgeClient, BRIDGE_PROTOCOL, type ApplyStatus } from './lib/bridge';
@@ -61,7 +61,7 @@ export function App() {
   }, [serialized, workspaceOk, project]);
 
   const dim = project.dimensions[selection.kind === 'dimension' ? selection.index : 0] ?? project.dimensions[0];
-  const approx = useMemo(() => (dim ? previewOceanIslands(dim.id, dim.preset.params, preview) : null), [dim, preview]);
+  const approx = useMemo(() => (dim && isTerrainDimension(dim) ? previewTerrain(dim.preset.type, dim.id, dim.preset.params, preview) : null), [dim, preview]);
 
   // Sincronia: chave determinística do datapack atual × nome do mundo aberto (o Bridge nomeia wf-<ns>-<hash8>).
   const expectedKey = useMemo(() => (dim ? previewWorldKey(project, dim.id) : null), [project, dim]);
@@ -138,7 +138,7 @@ export function App() {
         setApplyStep('Exportando datapack…');
         if (workspaceOk) await workspace.writeExport(project.meta.id, 'minecraft', minecraftExport(project)).catch(() => undefined);
         const files = previewDatapackFiles(project);
-        let st: ApplyStatus = await client.apply({ namespace: project.meta.namespace, dimension, seed: d.preset.params.seed, files });
+        let st: ApplyStatus = await client.apply({ namespace: project.meta.namespace, dimension, seed: dimensionSeed(d), files });
         const labels: Record<string, string> = {
           leaving: 'Saindo do mundo descartável atual…', creating: `Criando mundo descartável ${st.world}…`, opening: `Abrindo ${st.world}…`,
           loading: `Minecraft carregando ${st.world} (worldgen novo exige mundo novo no 1.21.1)…`,

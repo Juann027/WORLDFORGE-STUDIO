@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { TerrainDimension } from '../src';
 import { aiContextExport, createProject, deltaExport, duplicateProject, importEntries, minecraftExport, parseProject, serializeProject, sha256, validateProject } from '../src';
 
 const enc = new TextEncoder();
@@ -62,7 +63,7 @@ describe('fluxo do projeto', () => {
     const a = base();
     const b = structuredClone(a);
     b.meta.revision = 1;
-    b.dimensions[0].preset.params.seaLevel = 70;
+    (b.dimensions[0] as TerrainDimension).preset.params.seaLevel = 70;
     const d = deltaExport(a, b);
     expect(d.changes).toEqual([{ op: 'modify', path: 'dimensions[id=wf_demo:islands].preset.params.seaLevel', before: 63, after: 70 }]);
     expect(d.operations.map((o) => o.op + ' ' + o.path)).toEqual(['modify data/wf_demo/worldgen/noise_settings/islands.json']);

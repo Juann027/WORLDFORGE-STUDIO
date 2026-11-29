@@ -1,28 +1,40 @@
 import { CALAMIDADE_ADAPTERS } from '@worldforge/calamidade';
-import { effectiveDependencies, validateProject, type Dependency, type Project } from '@worldforge/project-core';
-import { blockIdOf, isValidBlockState, isValidRL, normalizeBlockState, OCEAN_ISLANDS_DEFAULTS, type OceanIslandsParams } from '@worldforge/worldgen';
+import { analyzeWorldgen, EDITABLE_FIELDS, effectiveDependencies, getPath, importedDimensionResources, isImportedDimension, isTerrainDimension, setPath, switchTerrainPreset, validateProject, worldgenKindOf, type Dependency, type Project, type TerrainDimension } from '@worldforge/project-core';
+import { blockIdOf, isValidBlockState, isValidRL, normalizeBlockState, TERRAIN_PRESETS, TERRAIN_PRESET_TYPES, type TerrainParams, type TerrainPresetType } from '@worldforge/worldgen';
 import { useEditor } from '../state/context';
 
-type NumField = { k: keyof OceanIslandsParams; label: string; min: number; max: number; step: number; tip: string };
+type P = TerrainParams;
+type NumField = { k: keyof P; label: string; min: number; max: number; step: number; tip: string };
 const NUMS: { group: string; fields: NumField[] }[] = [
   { group: 'Altura', fields: [
     { k: 'seaLevel', label: 'Nível do mar', min: -64, max: 256, step: 1, tip: 'Altura Y da superfície da água.' },
     { k: 'minY', label: 'min_y', min: -128, max: 0, step: 16, tip: 'Y mais baixo do mundo (múltiplo de 16). Bedrock fica aqui.' },
     { k: 'height', label: 'height', min: 128, max: 512, step: 16, tip: 'Altura total construível a partir de min_y (múltiplo de 16).' },
+    { k: 'baseHeight', label: 'Altitude base', min: -64, max: 128, step: 1, tip: 'Desloca todo o relevo em relação ao nível do mar.' },
   ] },
-  { group: 'Ilhas', fields: [
-    { k: 'islandScale', label: 'Escala (blocos)', min: 32, max: 1024, step: 8, tip: 'Tamanho típico das ilhas. Maior = ilhas maiores e mais espaçadas.' },
-    { k: 'islandThreshold', label: 'Distribuição (limiar)', min: -0.6, max: 0.8, step: 0.01, tip: 'Quanto do ruído vira terra. Maior = menos terra (mais oceano).' },
-    { k: 'islandHeight', label: 'Amplitude do relevo', min: 4, max: 160, step: 1, tip: 'Quanto as ilhas sobem acima do mar. Maior = montanhas mais altas.' },
+  { group: 'Relevo', fields: [
+    { k: 'islandScale', label: 'Frequência espacial (blocos)', min: 32, max: 4096, step: 8, tip: 'Tamanho típico das formas. Maior = formas maiores e mais espaçadas.' },
+    { k: 'islandThreshold', label: 'Distribuição (limiar)', min: -0.8, max: 0.8, step: 0.01, tip: 'Quanto do ruído vira terra. Maior = menos terra.' },
+    { k: 'islandHeight', label: 'Amplitude do relevo', min: 0, max: 256, step: 1, tip: 'Quanto o terreno sobe/desce. 0 = plano.' },
     { k: 'oceanDepth', label: 'Profundidade do oceano', min: 4, max: 100, step: 1, tip: 'Distância do nível do mar até o fundo plano do oceano.' },
     { k: 'beachHeight', label: 'Altura da praia', min: 0, max: 8, step: 1, tip: 'Faixa acima do mar coberta pelo bloco de praia.' },
+    { k: 'subsurfaceDepth', label: 'Camadas de subsuperfície', min: 0, max: 8, step: 1, tip: 'Blocos de subsuperfície sob a superfície antes da pedra.' },
+  ] },
+  { group: 'Ilhas flutuantes', fields: [
+    { k: 'floatingAltitude', label: 'Altitude do centro', min: -32, max: 300, step: 1, tip: 'Y do centro da faixa das ilhas.' },
+    { k: 'floatingThickness', label: 'Meia-espessura', min: 4, max: 128, step: 1, tip: 'Metade da altura da faixa onde surgem ilhas.' },
+  ] },
+  { group: 'Cavernas e camadas', fields: [
+    { k: 'caveScale', label: 'Escala das cavernas', min: 16, max: 256, step: 1, tip: 'Tamanho dos túneis (ruído 3D).' },
+    { k: 'caveThreshold', label: 'Abertura das cavernas', min: 0.01, max: 0.3, step: 0.005, tip: 'Maior = túneis mais largos e frequentes.' },
+    { k: 'deepLevel', label: 'Início da camada profunda (Y)', min: -64, max: 64, step: 1, tip: 'Abaixo deste Y usa o bloco profundo (transição de 8 blocos).' },
   ] },
 ];
-const BLOCKS: { k: keyof OceanIslandsParams; label: string }[] = [
+const BLOCKS: { k: keyof P; label: string }[] = [
   { k: 'surfaceBlock', label: 'Superfície' }, { k: 'subsurfaceBlock', label: 'Subsuperfície' }, { k: 'stoneBlock', label: 'Subterrâneo (default_block)' },
-  { k: 'beachBlock', label: 'Praia' }, { k: 'seabedBlock', label: 'Fundo do mar' }, { k: 'fluidBlock', label: 'Fluido' },
+  { k: 'deepBlock', label: 'Profundo (vazio = sem)' }, { k: 'beachBlock', label: 'Praia' }, { k: 'seabedBlock', label: 'Fundo do mar' }, { k: 'fluidBlock', label: 'Fluido (default_fluid)' },
 ];
-const BIOMES: { k: keyof OceanIslandsParams; label: string }[] = [{ k: 'oceanBiome', label: 'Bioma do oceano' }, { k: 'islandBiome', label: 'Bioma das ilhas' }];
+const BIOMES: { k: keyof P; label: string }[] = [{ k: 'oceanBiome', label: 'Bioma do oceano' }, { k: 'islandBiome', label: 'Bioma da terra' }];
 
 export function Inspector() {
   const ed = useEditor();
@@ -31,7 +43,7 @@ export function Inspector() {
     <section className="panel grow">
       <div className="panel-head">Inspector</div>
       <div className="inspector">
-        {s.kind === 'dimension' && ed.project.dimensions[s.index] ? <DimensionInspector index={s.index} />
+        {s.kind === 'dimension' && ed.project.dimensions[s.index] ? (isTerrainDimension(ed.project.dimensions[s.index]) ? <DimensionInspector index={s.index} /> : <ImportedDimensionInspector index={s.index} />)
           : s.kind === 'project' ? <ProjectInspector />
           : s.kind === 'dependencies' ? <DependenciesInspector />
           : s.kind === 'resource' ? <ResourceInspector path={s.path} />
@@ -61,63 +73,155 @@ function PropsHint({ value }: { value: string }) {
 
 function DimensionInspector({ index }: { index: number }) {
   const ed = useEditor();
-  const d = ed.project.dimensions[index];
+  const d = ed.project.dimensions[index] as TerrainDimension;
   const p = d.preset.params;
+  const info = TERRAIN_PRESETS[d.preset.type];
+  const used = (k: keyof P) => !info.unused.includes(k) && (info.shape === 'floating' || (k !== 'floatingAltitude' && k !== 'floatingThickness'));
   const issues = validateProject(ed.project).filter((i) => i.path.startsWith(`dimensions[${index}]`));
-  const set = <K extends keyof OceanIslandsParams>(k: K, v: OceanIslandsParams[K], label = `${d.id}: ${String(k)}`) =>
-    p[k] !== v && ed.apply(label, (q) => ({ ...q, dimensions: q.dimensions.map((x, i) => (i === index ? { ...x, preset: { ...x.preset, params: { ...x.preset.params, [k]: v } } } : x)) }));
+  const setDim = (label: string, f: (x: TerrainDimension) => TerrainDimension) => ed.apply(label, (q) => ({ ...q, dimensions: q.dimensions.map((x, i) => (i === index && isTerrainDimension(x) ? f(x) : x)) }));
+  const set = <K extends keyof P>(k: K, v: P[K], label = `${d.id}: ${String(k)}`) =>
+    p[k] !== v && setDim(label, (x) => ({ ...x, preset: { ...x.preset, params: { ...x.preset.params, [k]: v } } }));
   const knownBlocks = [...new Set([...ed.bridge.blocks, ...ed.project.assets.map((a) => a.blockId).filter(Boolean) as string[]])];
   return (
     <>
-      <h3>🏝 {d.id}</h3>
-      <p className="hint">Preset <code>{d.preset.type}</code> v{d.preset.version}</p>
-      {issues.map((i) => <p key={i.path} className="err small">{i.path.split('.').pop()}: {i.message}</p>)}
+      <h3>{info.shape === 'floating' ? '☁' : info.hasOcean ? '🏝' : '⛰'} {d.id}</h3>
+      <label className="inline" title="Troca a forma do terreno mantendo seed, alturas, blocos e biomas.">Preset
+        <select value={d.preset.type} onChange={(e) => setDim(`${d.id}: preset ${e.target.value}`, (x) => switchTerrainPreset(x, e.target.value as TerrainPresetType))}>
+          {TERRAIN_PRESET_TYPES.map((t) => <option key={t} value={t}>{TERRAIN_PRESETS[t].label}</option>)}
+        </select>
+      </label>
+      <p className="hint"><code>{d.preset.type}</code> v{d.preset.version}</p>
+      {issues.map((i) => <p key={i.path + i.message} className="err small">{i.path.split('.').pop()}: {i.message}</p>)}
       <fieldset><legend>Geral</legend>
-        <label className="inline" title="Seed: define o ruído das ilhas. No 1.21.1 é a seed do mundo — o Preview in Minecraft cria o mundo com ela.">Seed
+        <label className="inline" title="Seed: define o ruído. No 1.21.1 é a seed do mundo — o Preview in Minecraft cria o mundo com ela.">Seed
           <input value={p.seed} onChange={(e) => set('seed', e.target.value.trim())} />
           <button className="icon" title="Seed aleatória" onClick={() => set('seed', String(Math.floor(Math.random() * 2 ** 31) * (Math.random() < 0.5 ? -1 : 1)), 'Seed aleatória')}>🎲</button>
         </label>
         <p className="hint">1.21.1 usa a seed do mundo: esta seed vale para o preview e é a recomendada no mundo de teste.</p>
       </fieldset>
-      {NUMS.map((g) => (
-        <fieldset key={g.group}><legend>{g.group}</legend>
-          {g.fields.map((f) => (
-            <label key={f.k} className="slider" title={f.tip}>
-              <span>{f.label}</span>
-              <input type="range" min={f.min} max={f.max} step={f.step} value={p[f.k] as number} onChange={(e) => set(f.k, Number(e.target.value) as never)} />
-              <input type="number" step={f.step} value={p[f.k] as number} onChange={(e) => set(f.k, Number(e.target.value) as never)} />
-            </label>
-          ))}
-          {g.group === 'Ilhas' && <label className="slider" title="Quantos blocos de subsuperfície ficam sob a superfície antes da pedra."><span>Camadas de subsuperfície</span><input type="range" min={0} max={8} value={p.subsurfaceDepth} onChange={(e) => set('subsurfaceDepth', Number(e.target.value))} /><input type="number" value={p.subsurfaceDepth} onChange={(e) => set('subsurfaceDepth', Number(e.target.value))} /></label>}
-        </fieldset>
-      ))}
-      <fieldset><legend>Blocos</legend>
+      {NUMS.map((g) => {
+        const fields = g.fields.filter((f) => used(f.k) && (f.k === 'deepLevel' ? !!p.deepBlock : f.k === 'caveScale' || f.k === 'caveThreshold' ? p.caves : true));
+        if (!fields.length && g.group !== 'Cavernas e camadas') return null;
+        return (
+          <fieldset key={g.group}><legend>{g.group}</legend>
+            {g.group === 'Cavernas e camadas' && <label className="inline" title="Túneis de ruído 3D somados à densidade final (min). Biomas mantêm seus carvers."><input type="checkbox" checked={p.caves} onChange={(e) => set('caves', e.target.checked)} /> Cavernas de ruído</label>}
+            {fields.map((f) => (
+              <label key={f.k} className="slider" title={f.tip}>
+                <span>{f.label}</span>
+                <input type="range" min={f.min} max={f.max} step={f.step} value={p[f.k] as number} onChange={(e) => set(f.k, Number(e.target.value) as never)} />
+                <input type="number" step={f.step} value={p[f.k] as number} onChange={(e) => set(f.k, Number(e.target.value) as never)} />
+              </label>
+            ))}
+          </fieldset>
+        );
+      })}
+      <fieldset><legend>Materiais das camadas</legend>
         <datalist id="dl-blocks">{knownBlocks.slice(0, 3000).map((b) => <option key={b} value={b} />)}</datalist>
-        {BLOCKS.map((f) => (
+        {BLOCKS.filter((f) => used(f.k)).map((f) => (
           <label key={f.k} className={`inline ${ed.activeBlockField === f.k ? 'active' : ''}`}>
             <span className="lbl">{f.label}</span>
             <input list="dl-blocks" value={p[f.k] as string} onFocus={() => ed.setActiveBlockField(f.k)}
-              onChange={(e) => set(f.k, e.target.value as never)} onBlur={(e) => { try { set(f.k, normalizeBlockState(e.target.value) as never); } catch { /* fica inválido e sinalizado */ } }} />
-            <IdStatus id={p[f.k] as string} registry="block" />
+              onChange={(e) => set(f.k, e.target.value as never)} onBlur={(e) => { if (!e.target.value && f.k === 'deepBlock') return; try { set(f.k, normalizeBlockState(e.target.value) as never); } catch { /* fica inválido e sinalizado */ } }} />
+            {(p[f.k] as string) && <IdStatus id={p[f.k] as string} registry="block" />}
             <PropsHint value={p[f.k] as string} />
           </label>
         ))}
-        <p className="hint">Clique num campo e depois num item da paleta (aba Conteúdo: blocos de qualquer mod). Propriedades: <code>mod:id[prop=valor]</code>.</p>
+        <p className="hint">Clique num campo e depois num item da paleta (aba Conteúdo: blocos e fluidos de qualquer mod). Propriedades: <code>mod:id[prop=valor]</code>.</p>
       </fieldset>
       <fieldset><legend>Biomas</legend>
-        <datalist id="dl-biomes">{ed.bridge.biomes.map((b) => <option key={b} value={b} />)}</datalist>
-        {BIOMES.map((f) => (
+        <datalist id="dl-biomes">{biomeOptions(ed).map((b) => <option key={b} value={b} />)}</datalist>
+        {BIOMES.filter((f) => used(f.k)).map((f) => (
           <label key={f.k} className="inline"><span className="lbl">{f.label}</span>
             <input list="dl-biomes" value={p[f.k] as string} onChange={(e) => set(f.k, e.target.value as never)} />
-            <IdStatus id={p[f.k] as string} registry="biome" />
+            <BiomeStatus id={p[f.k] as string} />
           </label>
         ))}
+        <p className="hint">Clima, transição e biomas extras: aba <b>Biomes</b>.</p>
       </fieldset>
       <div className="row">
-        <button onClick={() => ed.apply(`${d.id}: restaurar padrões`, (q) => ({ ...q, dimensions: q.dimensions.map((x, i) => (i === index ? { ...x, preset: { ...x.preset, params: { ...OCEAN_ISLANDS_DEFAULTS } } } : x)) }))}>Restaurar padrões</button>
-        {ed.project.dimensions.length > 1 && <button className="danger" onClick={() => { ed.select({ kind: 'project' }); ed.apply(`Remover ${d.id}`, (q) => ({ ...q, dimensions: q.dimensions.filter((_, i) => i !== index) })); }}>Remover dimensão</button>}
+        <button onClick={() => setDim(`${d.id}: restaurar padrões`, (x) => ({ ...x, preset: { ...x.preset, params: { ...structuredClone(info.defaults), seed: x.preset.params.seed } } }))}>Restaurar padrões</button>
+        {ed.project.dimensions.length > 1 && <RemoveDim index={index} />}
       </div>
     </>
+  );
+}
+
+/** Biomas conhecidos: registry do Minecraft conectado + biomas do projeto. */
+export function biomeOptions(ed: ReturnType<typeof useEditor>): string[] {
+  const own = Object.keys(ed.project.resources).map((k) => /^data\/([^/]+)\/worldgen\/biome\/(.+)\.json$/.exec(k)).filter(Boolean).map((m) => `${m![1]}:${m![2]}`);
+  return [...new Set([...own, ...ed.bridge.biomes])];
+}
+
+export function BiomeStatus({ id }: { id: string }) {
+  const ed = useEditor();
+  const [ns, path] = id.split(':');
+  if (isValidRL(id) && `data/${ns}/worldgen/biome/${path}.json` in ed.project.resources) return <span className="badge good" title="Bioma definido neste projeto">projeto</span>;
+  return <IdStatus id={id} registry="biome" />;
+}
+
+function RemoveDim({ index }: { index: number }) {
+  const ed = useEditor();
+  const d = ed.project.dimensions[index];
+  return <button className="danger" onClick={() => { ed.select({ kind: 'project' }); ed.apply(`Remover ${d.id}`, (q) => ({ ...q, dimensions: q.dimensions.filter((_, i) => i !== index) })); }}>Remover dimensão</button>;
+}
+
+/** Dimensão importada: JSON preservado; edição dos campos reconhecidos, o resto só leitura. */
+function ImportedDimensionInspector({ index }: { index: number }) {
+  const ed = useEditor();
+  const d = ed.project.dimensions[index];
+  if (!isImportedDimension(d)) return null;
+  const rel = importedDimensionResources(ed.project, d.preset.source);
+  const wg = analyzeWorldgen(ed.project);
+  const issues = validateProject(ed.project).filter((i) => i.path.startsWith(`dimensions[${index}]`));
+  const setSeed = (seed: string) => ed.apply(`${d.id}: seed`, (q) => ({ ...q, dimensions: q.dimensions.map((x, i) => (i === index && isImportedDimension(x) ? { ...x, preset: { ...x.preset, seed } } : x)) }));
+  const files = [rel.dimension, rel.dimensionType, rel.noiseSettings].filter((x): x is string => !!x);
+  return (
+    <>
+      <h3>📦 {d.id}</h3>
+      <p className="hint">Dimensão importada (<code>{d.preset.source}</code>). Não convertida em preset: campos desconhecidos, density functions e surface rules são preservados verbatim.</p>
+      {issues.map((i) => <p key={i.path} className="err small">{i.message}</p>)}
+      <label className="inline" title="Seed recomendada do mundo de teste (Preview in Minecraft).">Seed<input value={d.preset.seed} onChange={(e) => setSeed(e.target.value.trim())} /></label>
+      {files.map((f) => <ResourceFields key={f} path={f} />)}
+      {rel.external.length > 0 && <p className="hint">Referências externas (vanilla/mod, não editáveis aqui): {rel.external.map((x) => <code key={x}>{x}</code>)}</p>}
+      <fieldset><legend>Não suportado pelo editor visual</legend>
+        {wg.filter((w) => files.includes(w.path) && w.unsupported.length).flatMap((w) => w.unsupported.map((u) => <p key={w.path + u} className="hint small">{w.path.split('/').pop()}: {u}</p>))}
+      </fieldset>
+      <div className="row">{ed.project.dimensions.length > 1 && <RemoveDim index={index} />}</div>
+    </>
+  );
+}
+
+/** Campos reconhecidos de um JSON importado (EDITABLE_FIELDS); edição por caminho preserva todo o resto. */
+function ResourceFields({ path }: { path: string }) {
+  const ed = useEditor();
+  const k = worldgenKindOf(path);
+  const json = ed.project.resources[path];
+  const fields = (k && EDITABLE_FIELDS[k.kind] || []).filter((f) => getPath(json, f.key) !== undefined);
+  const third = ed.project.resourceOrigins?.[path];
+  const put = (key: string[], v: unknown) => ed.apply(`${path}: ${key.join('.')}`, (q) => ({ ...q, resources: { ...q.resources, [path]: setPath(q.resources[path], key, v) } }));
+  const biomeSource = k?.kind === 'dimension' ? getPath(json, ['generator', 'biome_source']) as Record<string, unknown> | undefined : undefined;
+  return (
+    <fieldset><legend>{k?.kind ?? 'json'} · <small>{path.split('/').slice(1, 2)}:{path.split('/').pop()}</small>{third && <span className="badge warn" title="Importado de JAR: exportado apenas se modificado (override)">{third.modId ?? third.source}</span>}</legend>
+      {fields.map((f) => {
+        const v = getPath(json, f.key);
+        return (
+          <label key={f.key.join('.')} className="inline small"><span className="lbl">{f.label}</span>
+            {f.type === 'bool' ? <input type="checkbox" checked={!!v} onChange={(e) => put(f.key, e.target.checked)} />
+              : f.type === 'number' || f.type === 'int' ? <input type="number" step={f.type === 'int' ? 1 : 0.1} value={Number(v)} onChange={(e) => put(f.key, Number(e.target.value))} />
+              : <input list={f.type === 'block' ? 'dl-blocks' : undefined} value={String(v)} onChange={(e) => put(f.key, e.target.value)} />}
+          </label>
+        );
+      })}
+      {biomeSource?.type === 'minecraft:multi_noise' && Array.isArray(biomeSource.biomes) && (biomeSource.biomes as { biome: string }[]).map((b, i) => (
+        <label key={i} className="inline small"><span className="lbl">bioma {i + 1}</span>
+          <input list="dl-biomes" value={b.biome} onChange={(e) => put(['generator', 'biome_source', 'biomes'], (biomeSource.biomes as unknown[]).map((x, j) => (j === i ? { ...(x as object), biome: e.target.value } : x)))} />
+          <BiomeStatus id={b.biome} />
+        </label>
+      ))}
+      {biomeSource?.type === 'minecraft:multi_noise' && typeof biomeSource.preset === 'string' && <p className="hint small">biome_source preset <code>{String(biomeSource.preset)}</code> (preservado)</p>}
+      {biomeSource?.type === 'minecraft:fixed' && <label className="inline small"><span className="lbl">bioma</span><input list="dl-biomes" value={String(biomeSource.biome)} onChange={(e) => put(['generator', 'biome_source', 'biome'], e.target.value)} /></label>}
+      {!fields.length && !biomeSource && <p className="hint small">Sem campos editáveis reconhecidos.</p>}
+    </fieldset>
   );
 }
 

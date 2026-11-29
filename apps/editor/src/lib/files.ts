@@ -18,7 +18,7 @@ export async function downloadZip(name: string, files: FileMap): Promise<void> {
 export async function readArchive(file: File): Promise<ImportEntry[]> {
   const zip = await JSZip.loadAsync(await file.arrayBuffer());
   const out: ImportEntry[] = [];
-  const wanted = (p: string) => /^(assets|data)\/.+\.(png|json|mcmeta|nbt|schem|bbmodel)$/.test(p) || p === 'pack.mcmeta' || p === 'version.json' || p === 'net/minecraft/client/Minecraft.class' || /^META-INF\/(neoforge\.)?mods\.toml$/.test(p);
+  const wanted = (p: string) => /(^|\/)(assets|data)\/.+\.(png|json|mcmeta|nbt|schem|bbmodel)$/.test(p) || p === 'pack.mcmeta' || p === 'version.json' || p === 'net/minecraft/client/Minecraft.class' || /(^|\/)META-INF\/(neoforge\.)?mods\.toml$/.test(p);
   for (const e of Object.values(zip.files)) {
     if (e.dir) continue;
     // Classes e demais binários entram só como nome (sem bytes) para o relatório de ignorados.

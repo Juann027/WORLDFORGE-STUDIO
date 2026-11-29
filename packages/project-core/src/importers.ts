@@ -1,5 +1,6 @@
 import { isValidRL } from '@worldforge/worldgen';
 import { sha256 } from './sha256';
+import { registerImportedDimensions, resourceSha, worldgenKindOf } from './worldgenImport';
 import type { AssetEntry, AssetKind, AssetOrigin, Dependency, Project } from './schema';
 
 export interface ImportEntry { path: string; bytes: Uint8Array }
@@ -12,6 +13,23 @@ export interface ImportReport {
   ignored: string[];
   warnings: string[];
   origin: AssetOrigin;
+  /** Dimensões importadas registradas como "imported" (sem conversão para preset). */
+  dimensions: string[];
+  /** Recursos de worldgen reconhecidos (dimension, dimension_type, worldgen/*). */
+  worldgen: number;
+}
+
+/**
+ * Normaliza caminhos de pastas de código-fonte e ZIPs com pasta raiz:
+ * "src/main/resources/data/x/..." e "meu_pack/data/x/..." → "data/x/...".
+ */
+export function normalizeImportPath(raw: string): string {
+  const path = raw.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (/^(assets|data)\//.test(path) || path.startsWith('META-INF/') || path === 'pack.mcmeta') return path;
+  const m = /(?:^|\/)((?:assets|data)\/[a-z0-9_.-]+\/.*)$/.exec(path);
+  if (m) return m[1];
+  const meta = /(?:^|\/)(META-INF\/(?:neoforge\.)?mods\.toml|pack\.mcmeta)$/.exec(path);
+  return meta ? meta[1] : path;
 }
 
 const MAX_STORED_PNG = 256 * 1024;
@@ -53,16 +71,20 @@ const dec = new TextDecoder();
  * Importa entradas de PNG/JSON/ZIP/JAR como DADOS. Nunca carrega nem executa classes:
  * .class, scripts e binários desconhecidos são apenas listados como ignorados.
  */
-export function importEntries(project: Project, entries: ImportEntry[], source: string, hint: 'file' | 'zip' | 'jar'): ImportReport {
+export function importEntries(project: Project, entries: ImportEntry[], source: string, hint: 'file' | 'zip' | 'jar' | 'folder'): ImportReport {
   const p = structuredClone(project);
   const binaries: Record<string, Uint8Array> = {};
   const ignored: string[] = [], warnings: string[] = [];
   let added = 0, resources = 0;
-  let origin: AssetOrigin = hint === 'jar' ? 'mod-jar' : hint === 'zip' ? (entries.some((e) => e.path.startsWith('data/')) ? 'datapack' : 'resource-pack') : 'user';
+    entries = entries.map((e) => ({ ...e, path: normalizeImportPath(e.path) }));
+  // Pasta de código-fonte de mod (src/main/resources) = conteúdo do próprio usuário, editável como datapack.
+  let origin: AssetOrigin = hint === 'jar' ? 'mod-jar' : hint === 'zip' || hint === 'folder' ? (entries.some((e) => e.path.startsWith('data/')) ? 'datapack' : 'resource-pack') : 'user';
+  let worldgen = 0;
   if (looksVanilla(entries)) { origin = 'vanilla-installation'; warnings.push('Arquivo do Minecraft vanilla: indexado só para referência local; nunca exportado.'); }
   if (entries.length > MAX_ENTRIES) { warnings.push(`Mais de ${MAX_ENTRIES} entradas; excedentes ignoradas.`); entries = entries.slice(0, MAX_ENTRIES); }
   let modId: string | undefined;
   const toml = entries.find((e) => e.path === 'META-INF/neoforge.mods.toml' || e.path === 'META-INF/mods.toml');
+  if (hint === 'folder' && toml) origin = 'datapack';
   if (toml) {
     const info = parseModsToml(dec.decode(toml.bytes));
     modId = info.modId;
@@ -73,7 +95,7 @@ export function importEntries(project: Project, entries: ImportEntry[], source: 
   }
   const byPath = new Map(p.assets.map((a, i) => [a.path, i]));
   for (const e of entries) {
-    const path = e.path.replace(/\\/g, '/').replace(/^\/+/, '');
+    const path = e.path;
     if (path.endsWith('/') || e.bytes.length === 0) continue;
     if (!/^(assets|data)\/[a-z0-9_.-]+\//.test(path) && path !== 'pack.mcmeta' && !path.startsWith('META-INF/')) { ignored.push(path); continue; }
     if (path.startsWith('META-INF/') || path === 'pack.mcmeta') continue;
@@ -86,16 +108,25 @@ export function importEntries(project: Project, entries: ImportEntry[], source: 
     if (block) entry.blockId = block;
     if (kind === 'texture' && e.bytes.length <= MAX_STORED_PNG) { binaries[path] = e.bytes; entry.stored = true; }
     // JSON de datapack/pacote do usuário vira recurso editável preservado; JSON de JAR/vanilla fica só indexado.
-    if (path.endsWith('.json') && (origin === 'user' || origin === 'datapack' || origin === 'resource-pack')) {
-      try { p.resources[path] = JSON.parse(dec.decode(e.bytes)); resources++; }
-      catch { warnings.push(`${path}: JSON inválido, ignorado.`); continue; }
+    // Worldgen de JAR de mod também vira recurso editável, marcado com a origem: só é exportado se modificado (override).
+    const wg = path.endsWith('.json') ? worldgenKindOf(path) : null;
+    if (path.endsWith('.json') && (origin === 'user' || origin === 'datapack' || origin === 'resource-pack' || (origin === 'mod-jar' && wg))) {
+      try {
+        const json = JSON.parse(dec.decode(e.bytes));
+        p.resources[path] = json; resources++;
+        if (wg) worldgen++;
+        if (origin === 'mod-jar') (p.resourceOrigins ??= {})[path] = { origin, source, ...(modId ? { modId } : {}), sha256: resourceSha(json) };
+        else if (p.resourceOrigins?.[path]) delete p.resourceOrigins[path];
+      } catch { warnings.push(`${path}: JSON inválido, ignorado.`); continue; }
     }
     const i = byPath.get(path);
     if (i === undefined) { byPath.set(path, p.assets.length); p.assets.push(entry); } else p.assets[i] = { ...p.assets[i], ...entry };
     added++;
   }
   p.assets.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return { project: p, binaries, added, resources, ignored, warnings, origin };
+  const dimensions = registerImportedDimensions(p);
+  if (dimensions.length) warnings.push(`Dimensões importadas como JSON preservado (não convertidas): ${dimensions.join(', ')}`);
+  return { project: p, binaries, added, resources, ignored, warnings, origin, dimensions, worldgen };
 }
 
 /** Assets com blockId declarado mas ausente do registry real (somente visual). */

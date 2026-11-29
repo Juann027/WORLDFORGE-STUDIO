@@ -4,3 +4,6 @@ export * from './importers';
 export * from './exports';
 export * from './diff';
 export * from './sha256';
+export * from './dimensions';
+export * from './biomes';
+export * from './worldgenImport';

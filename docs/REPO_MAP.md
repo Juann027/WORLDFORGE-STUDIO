@@ -4,8 +4,8 @@
 |---|---|---|---|
 | Editor | `apps/editor/` | UI React+TS (Vite). Hierarquia, viewport 2D/3D (Three.js), inspector, paleta, histórico/undo, autosave, exports, conexão Bridge | `src/App.tsx` |
 | Workspace API | `apps/editor/server/workspaceApi.ts` | Plugin Vite: salvar/abrir/duplicar projetos e gravar exports em `workspace/` (127.0.0.1) | `/api/*` |
-| Project core | `packages/project-core/src/` | Schema v1, criar/abrir/duplicar/validar, importação (PNG/JSON/ZIP/JAR como dados), exports Minecraft/Full/AI/Delta, diff, sha256, CLI | `index.ts`, `cli.ts` |
-| Worldgen | `packages/worldgen/src/` | ResourceLocation, preset `ocean_islands` (gera JSON 1.21.1), preview aproximado, `TerrainSample`, `mergePreserving` | `oceanIslands.ts` |
+| Project core | `packages/project-core/src/` | Schema v1, criar/abrir/duplicar/validar, importação (PNG/JSON/ZIP/JAR/pasta como dados), exports Minecraft/Full/AI/Delta, diff, sha256, CLI. 0.4: `dimensions.ts` (terrain × imported), `biomes.ts` (biomas = JSON em `resources`), `worldgenImport.ts` (classificação, campos editáveis, overrides de JAR) | `index.ts`, `cli.ts` |
+| Worldgen | `packages/worldgen/src/` | ResourceLocation, motor de terreno com 5 presets (`terrain.ts`: ocean_islands, continents, mountains, flat, floating_islands; `oceanIslands.ts` = wrappers de compatibilidade), preview aproximado, `TerrainSample`, `mergePreserving` | `terrain.ts` |
 | Calamidade | `packages/calamidade/src/` | Adaptadores versionados reservados (sky, atmosphere, light, effects, timeline, world_events, terrain, boss), detecção de dependência | `index.ts` |
 | Bridge | `bridge/` | Mod NeoForge 21.1 `worldforge_bridge`: HTTP local com token, registries, conteúdo modded paginado (`Content.java`: `/v1/content/{kind}`), amostra nativa, teleporte (mundos `wf-*`) | `WorldForgeBridge.java`, `Operations.java` |
 | Exemplo | `examples/ocean-islands/` | Projeto + Minecraft Export + AI Context gerados pela CLI (fixture do teste Java) | `worldforge.project.json` |
@@ -13,12 +13,20 @@
 Arquivos de contrato: `docs/PROJECT_FORMAT.md`, `docs/BRIDGE_PROTOCOL.md`, `docs/EXPORTS.md`, `docs/LIMITATIONS.md`.
 
 ## Fluxo de dados
-Inspector → `apply()` (histórico) → `Project` → `previewOceanIslands` (APROXIMADO) / Bridge `/v1/sample` (NATIVO) → `compareSamples` → exports (`buildResources` = preset gerado ⊕ JSON importado).
+Inspector/aba Biomes → `apply()` (histórico) → `Project` → `previewTerrain` (APROXIMADO) / Bridge `/v1/sample` (NATIVO) → `compareSamples` → exports (`buildResources` = preset gerado ⊕ JSON importado).
 
 ## Conteúdo modded e sincronia (0.3)
 - `GET /v1/content/{block|fluid|entity|biome|tag|structure|structure_set|configured_feature|placed_feature|density_function}?q=&ns=&mod=&offset=&limit=&registry=` → `bridge.ts` `content()` → aba **Conteúdo** da paleta (`AssetPalette.tsx`). Registries de datapack exigem mundo aberto (409).
 - Campos de bloco aceitam `mod:id[prop=v]` (`parseBlockState`, worldgen); escolha no navegador grava `project.contentRefs[id]` (mod, versão, propriedades, cor). `moddedRefs`/`effectiveDependencies` inferem dependências; AI Context (`ids.modded`) e Delta (`moddedRefs`) as levam. Nunca assets de terceiros.
 - Sincronia: `previewWorldKey` (project-core) espelha o hash de `ClientWorlds` → `App.tsx` compara com o mundo aberto (`sync`, `nativeStale`) → `SyncBar`/badge DESATUALIZADA em `Viewport.tsx`.
+
+## Terreno, biomas e dimensões importadas (0.4)
+- `DimensionDef.preset`: `TerrainPreset` (`type` ∈ `TERRAIN_PRESET_TYPES`, `params: TerrainParams` compartilhado; `TERRAIN_PRESETS[type].unused` esconde campos na UI) ou `ImportedPreset` (`worldforge:imported`, `source` = JSON da dimensão em `resources`; nunca convertido). Guardas: `isTerrainDimension`/`isImportedDimension`.
+- ocean_islands gera saída byte-idêntica à 0.3 com os campos novos nos padrões (cavernas off, sem camada profunda, sem clima/transição).
+- Biomas: zonas por continentalidade (oceano / transição / terra) + `extraBiomes` por ponto climático → partição 6×6 temperatura×umidade por zona no `multi_noise` (sem lacunas). Ruídos `_temperature`/`_humidity` só com extras.
+- Biomas do projeto = `resources["data/<ns>/worldgen/biome/<id>.json"]`, editados por `setPath` (preserva features/spawns/desconhecidos). UI: `BiomesPanel.tsx`.
+- Importação: `normalizeImportPath` (src/main/resources, pasta raiz de ZIP); worldgen de JAR entra em `resources` + `resourceOrigins` e só é exportado se modificado (`isUnmodifiedThirdParty`). `analyzeWorldgen` lista editáveis/não suportados; `EDITABLE_FIELDS` alimenta o inspector de dimensão importada.
+- Codecs reais: `npx tsx scripts/preset-packs.ts` → `cd bridge && ./gradlew test --tests '*WorldgenPresetsTest*'` (todos os presets + bioma + clima/transição/cavernas; `-Pwf.packs=<dir>`).
 
 ## Comandos
 - `npm run dev` · `npm test` (vitest: `packages/*/test`) · `npm run typecheck` · `npm run build`
@@ -27,6 +35,6 @@ Inspector → `apply()` (histórico) → `Project` → `previewOceanIslands` (AP
 - `./gradlew jar` → `bridge/build/libs/worldforge_bridge-0.2.0.jar` · `./gradlew runClient` (instância descartável em `bridge/run/client`).
 
 ## Onde estender
-- Novo preset: `packages/worldgen/src/<preset>.ts` + `DimensionDef.preset` union em `project-core/src/schema.ts` + `buildResources`.
+- Novo preset: entrada em `TERRAIN_PRESETS` (`terrain.ts`; forma nova = ramo em `generateTerrain`/`previewTerrain`) + caso em `WorldgenPresetsTest` se tiver asserção própria.
 - Novo módulo (ores, structures…): reservar em `modules.<id>`; tab já existe em `ModulePanels.tsx`.
 - Nova operação do Bridge: `Operations.java` + switch em `BridgeServer.handle` + `apps/editor/src/lib/bridge.ts` + `BRIDGE_PROTOCOL.md`.

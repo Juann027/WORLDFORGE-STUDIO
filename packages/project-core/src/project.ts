@@ -1,11 +1,13 @@
-import { OCEAN_ISLANDS_DEFAULTS, OCEAN_ISLANDS_PRESET_VERSION, canonicalize, isObject, isValidNamespace, isValidRL, parseRL, validateOceanIslands, type OceanIslandsParams } from '@worldforge/worldgen';
+import { TERRAIN_PRESETS, TERRAIN_PRESET_VERSION, canonicalize, isObject, isTerrainPreset, isValidNamespace, isValidRL, parseRL, validateTerrain, type TerrainParams, type TerrainPresetType } from '@worldforge/worldgen';
+import { validateBiome, biomeIdOfPath } from './biomes';
+import { isImportedDimension, isTerrainDimension } from './dimensions';
 import { defaultCalamidadeModule, calamidadeRequirements } from '@worldforge/calamidade';
 import { PROJECT_FORMAT, PROJECT_FORMAT_VERSION, TARGET, type DimensionDef, type Issue, type Project } from './schema';
 
-export interface NewProjectOptions { id: string; name: string; namespace: string; goal?: string; dimension?: string; params?: Partial<OceanIslandsParams> }
+export interface NewProjectOptions { id: string; name: string; namespace: string; goal?: string; dimension?: string; params?: Partial<TerrainParams>; preset?: TerrainPresetType }
 
-export function createDimension(id: string, params?: Partial<OceanIslandsParams>): DimensionDef {
-  return { id, preset: { type: 'worldforge:ocean_islands', version: OCEAN_ISLANDS_PRESET_VERSION, params: { ...OCEAN_ISLANDS_DEFAULTS, ...params } } };
+export function createDimension(id: string, params?: Partial<TerrainParams>, type: TerrainPresetType = 'worldforge:ocean_islands'): DimensionDef {
+  return { id, preset: { type, version: TERRAIN_PRESET_VERSION, params: { ...structuredClone(TERRAIN_PRESETS[type].defaults), ...params } } };
 }
 
 export function createProject(o: NewProjectOptions): Project {
@@ -18,7 +20,7 @@ export function createProject(o: NewProjectOptions): Project {
       { id: 'minecraft', kind: 'minecraft', versionRange: `[${TARGET.minecraft}]`, required: true },
       { id: 'neoforge', kind: 'loader', versionRange: TARGET.loaderRange, required: true },
     ],
-    dimensions: [createDimension(o.dimension ?? `${o.namespace}:islands`, o.params)],
+    dimensions: [createDimension(o.dimension ?? `${o.namespace}:islands`, o.params, o.preset)],
     resources: {},
     assets: [],
     modules: { calamidade: defaultCalamidadeModule() },
@@ -50,7 +52,8 @@ export function parseProject(text: string): Project {
   p.assets ??= [];
   p.modules ??= { calamidade: defaultCalamidadeModule() };
   p.modules.calamidade ??= defaultCalamidadeModule();
-  for (const d of p.dimensions) d.preset.params = { ...OCEAN_ISLANDS_DEFAULTS, ...d.preset.params };
+  // Presets de terreno recebem os campos novos com o padrão do preset; dimensões importadas/desconhecidas ficam intactas.
+  for (const d of p.dimensions) if (isTerrainPreset(d.preset.type)) { const t = d.preset as { params: TerrainParams }; t.params = { ...structuredClone(TERRAIN_PRESETS[d.preset.type].defaults), ...t.params }; }
   p.formatVersion = PROJECT_FORMAT_VERSION;
   return p;
 }
@@ -68,10 +71,12 @@ export function validateProject(p: Project): Issue[] {
     seen.add(d.id);
     if (parseRL(d.id).namespace === 'minecraft') err(`${base}.id`, 'Não sobrescreva dimensões vanilla nesta versão.');
     else if (parseRL(d.id).namespace !== p.meta.namespace) out.push({ level: 'warning', path: `${base}.id`, message: 'Namespace difere do projeto.' });
-    if (d.preset.type !== 'worldforge:ocean_islands') err(`${base}.preset.type`, `Preset não suportado: ${d.preset.type}`);
-    else for (const is of validateOceanIslands(d.preset.params)) err(`${base}.preset.params.${is.field}`, is.message);
+    if (isTerrainDimension(d)) for (const is of validateTerrain(d.preset.type, d.preset.params)) err(`${base}.preset.params.${is.field}`, is.message);
+    else if (isImportedDimension(d)) { if (!(d.preset.source in p.resources)) err(`${base}.preset.source`, `JSON da dimensão ausente: ${d.preset.source}`); }
+    else err(`${base}.preset.type`, `Preset não suportado: ${(d.preset as { type: string }).type}`);
   });
   for (const path of Object.keys(p.resources)) if (!/^(data|assets)\/[a-z0-9_.-]+\/[a-z0-9_./-]+\.json$/.test(path)) err(`resources["${path}"]`, 'Caminho de recurso inválido.');
+  for (const [path, json] of Object.entries(p.resources)) if (biomeIdOfPath(path)) out.push(...validateBiome(path, json));
   const cal = calamidadeRequirements(p.modules.calamidade);
   if (cal.dependency && !p.dependencies.some((d) => d.id === cal.dependency!.id)) out.push({ level: 'warning', path: 'dependencies', message: 'Calamidade habilitado sem dependência declarada (será adicionada na exportação).' });
   return out;

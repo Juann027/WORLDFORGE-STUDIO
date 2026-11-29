@@ -143,3 +143,12 @@ button.attention { outline: 2px solid #f2c66d; box-shadow: 0 0 6px #f2c66d88; }
 .content-item small { color: var(--dim); }
 .content-filters { display: flex; gap: 4px; flex-wrap: wrap; padding: 2px 4px; }
 .content-filters select, .content-filters input { flex: 1; min-width: 70px; }
+/* 0.4 — aba Biomes */
+.biome-layout { display: flex; gap: 12px; align-items: flex-start; margin: 8px 0; }
+.biome-list { min-width: 220px; max-height: 320px; overflow: auto; }
+.biome-editor { flex: 1; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.climate-grid { display: grid; grid-template-columns: repeat(6, 18px); gap: 1px; margin: 6px 0; }
+.climate-grid span { width: 18px; height: 18px; }
+.biome-dist table input[type=range] { width: 80px; }
+.biome-editor input[type=color] { width: 48px; flex: none; padding: 0; }

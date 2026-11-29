@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { compareSamples, previewOceanIslands, type TerrainSample } from '@worldforge/worldgen';
+import { compareSamples, previewTerrain, type TerrainSample } from '@worldforge/worldgen';
+import { isTerrainDimension } from '@worldforge/project-core';
 import type { SampleMode } from '../lib/bridge';
 import { useEditor } from '../state/context';
 import { paintSample, type ViewMode } from './render';
@@ -19,8 +20,8 @@ export function Viewport() {
   const [mode, setSampleMode] = useState<SampleMode>('balanced');
   const pdef = ed.project.dimensions.find((d) => d.id === projectDim);
   // Na comparação, o aproximado é recalculado na MESMA grade da passada nativa exibida (progressiva).
-  const approxView = useMemo(() => (ed.native && pdef && layout !== 'approx'
-    ? previewOceanIslands(pdef.id, pdef.preset.params, { centerX: pv.centerX, centerZ: pv.centerZ, size: ed.native.width * ed.native.step, step: ed.native.step })
+  const approxView = useMemo(() => (ed.native && pdef && isTerrainDimension(pdef) && layout !== 'approx'
+    ? previewTerrain(pdef.preset.type, pdef.id, pdef.preset.params, { centerX: pv.centerX, centerZ: pv.centerZ, size: ed.native.width * ed.native.step, step: ed.native.step })
     : ed.approx), [ed.native, ed.approx, pdef, layout, pv.centerX, pv.centerZ]);
   const cmp = useMemo(() => (approxView && ed.native ? compareSamples(approxView, ed.native) : null), [approxView, ed.native]);
   const job = ed.nativeJob;
@@ -62,7 +63,7 @@ export function Viewport() {
       <div className={`views ${layout === 'compare' ? 'two' : ''}`}>
         {layout === '3d' ? (ed.native ?? ed.approx) && <Viewport3D sample={(ed.native ?? ed.approx)!} colors={ed.blockColors} />
           : <>
-            {(layout === 'approx' || layout === 'compare') && <SampleView sample={approxView} mode={viewMode} />}
+            {(layout === 'approx' || layout === 'compare') && <SampleView sample={approxView} mode={viewMode} empty={pdef && !isTerrainDimension(pdef) ? 'Dimensão importada: sem preview aproximado (JSON preservado). Use ▶ Preview in Minecraft e a amostra nativa.' : undefined} />}
             {(layout === 'native' || layout === 'compare') && <SampleView sample={ed.native} stale={ed.nativeStale} mode={viewMode} empty={busy ? 'Aguardando a primeira passada nativa…' : 'Sem amostra nativa. Use “Obter amostra nativa”.'} />}
           </>}
       </div>

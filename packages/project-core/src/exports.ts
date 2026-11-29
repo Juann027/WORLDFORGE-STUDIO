@@ -1,4 +1,6 @@
-import { generateOceanIslands, mergePreserving, referencedIds, stringifyResource } from '@worldforge/worldgen';
+import { generateTerrain, mergePreserving, stringifyResource } from '@worldforge/worldgen';
+import { dimensionNoiseIds, dimensionReferencedIds, dimensionSeed, isTerrainDimension } from './dimensions';
+import { isUnmodifiedThirdParty } from './worldgenImport';
 import { calamidadeRequirements } from '@worldforge/calamidade';
 import { diffValues, type ValueChange } from './diff';
 import { EXPORTABLE_ORIGINS } from './importers';
@@ -6,7 +8,7 @@ import { serializeProject } from './project';
 import { sha256 } from './sha256';
 import { PROJECT_FILE, TARGET, type Dependency, type Project } from './schema';
 
-export const GENERATOR = 'worldforge-studio 0.1.0';
+export const GENERATOR = 'worldforge-studio 0.4.0';
 export type FileMap = Record<string, string | Uint8Array>;
 
 const sortKeys = <T>(m: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -16,9 +18,11 @@ const sortKeys = <T>(m: Record<string, T>): Record<string, T> => Object.fromEntr
  * Gerados pelos presets e mesclados sobre JSON importado, preservando campos desconhecidos.
  */
 export function buildResources(p: Project): Record<string, string> {
-  const out: Record<string, unknown> = { ...p.resources };
+  // Recursos de terceiros (JAR) intactos não são redistribuídos; só overrides modificados pelo usuário.
+  const out: Record<string, unknown> = Object.fromEntries(Object.entries(p.resources).filter(([k]) => !isUnmodifiedThirdParty(p, k)));
   for (const d of p.dimensions) {
-    for (const [path, json] of Object.entries(generateOceanIslands(d.id, d.preset.params))) {
+    if (!isTerrainDimension(d)) continue; // importadas: JSON preservado verbatim em resources
+    for (const [path, json] of Object.entries(generateTerrain(d.preset.type, d.id, d.preset.params))) {
       out[path] = path in p.resources ? mergePreserving(p.resources[path], json) : json;
     }
   }
@@ -32,7 +36,7 @@ export function moddedRefs(p: Project): { id: string; kind: string; mod: string;
   const own = new Set([p.meta.namespace, ...p.dimensions.map((d) => d.id.split(':')[0])]);
   const out = new Map<string, { id: string; kind: string; mod: string; modVersion?: string }>();
   for (const d of p.dimensions) {
-    const r = referencedIds(d.preset.params);
+    const r = dimensionReferencedIds(d);
     for (const [kind, ids] of [['block', r.blocks], ['biome', r.biomes]] as const) for (const id of ids) {
       const [ns, path] = id.split(':');
       if (!path || BUILTIN_NS.has(ns) || own.has(ns) || out.has(id)) continue;
@@ -110,7 +114,7 @@ function unsupported(p: Project): string[] {
   return [
     'Seed própria por dimensão (1.21.1 usa a seed do mundo).',
     'Hot reload de registries e regeneração segura de chunks existentes.',
-    'Density functions ou chunk generators customizados em Java.',
+    'Density functions ou chunk generators customizados em Java (JSON importado é preservado, sem editor visual).',
     'Editores Ores, Structures, Vegetation, Mob Spawns, Atmosphere e Events ainda não disponíveis (biomas vanilla mantêm suas features).',
     ...calamidadeRequirements(p.modules.calamidade).unsupported,
   ];
@@ -121,12 +125,13 @@ const MODDED_CONSTRAINT = 'IDs de outros mods (ids.modded/moddedRefs) exigem os 
 
 function idsOf(p: Project) {
   const blocks = new Set<string>(), biomes = new Set<string>();
-  for (const d of p.dimensions) { const r = referencedIds(d.preset.params); r.blocks.forEach((b) => blocks.add(b)); r.biomes.forEach((b) => biomes.add(b)); }
+  for (const d of p.dimensions) { const r = dimensionReferencedIds(d); r.blocks.forEach((b) => blocks.add(b)); r.biomes.forEach((b) => biomes.add(b)); }
   return {
     dimensions: p.dimensions.map((d) => d.id),
-    dimensionTypes: p.dimensions.map((d) => d.id),
-    noiseSettings: p.dimensions.map((d) => d.id),
-    noises: p.dimensions.map((d) => `${d.id}_islands`),
+    dimensionTypes: p.dimensions.filter(isTerrainDimension).map((d) => d.id),
+    noiseSettings: p.dimensions.filter(isTerrainDimension).map((d) => d.id),
+    noises: p.dimensions.flatMap(dimensionNoiseIds),
+    ...(p.dimensions.some((d) => !isTerrainDimension(d)) ? { importedDimensions: p.dimensions.filter((d) => !isTerrainDimension(d)).map((d) => d.id) } : {}),
     blocksUsed: [...blocks].sort(),
     biomesUsed: [...biomes].sort(),
     ...(modded(p).length ? { modded: modded(p) } : {}),
@@ -135,11 +140,11 @@ function idsOf(p: Project) {
 
 function validationSteps(p: Project): string[] {
   const d = p.dimensions[0];
-  const seed = d?.preset.params.seed ?? '0';
+  const seed = d ? dimensionSeed(d) : '0';
   return [
     `Copiar datapack para saves/wf-${p.meta.namespace}/datapacks/${p.meta.namespace}/ (ou src/main/resources/ do mod) e criar mundo NOVO "wf-${p.meta.namespace}" com seed ${seed}.`,
     'Conferir o log: nenhuma linha "Failed to parse" / "Errors in registry" para os arquivos aplicados.',
-    ...(d ? [`No jogo: /execute in ${d.id} run tp @s 0 ${d.preset.params.seaLevel + 40} 0`] : []),
+    ...(d ? [`No jogo: /execute in ${d.id} run tp @s 0 ${isTerrainDimension(d) ? Math.max(d.preset.params.seaLevel, d.preset.type === 'worldforge:floating_islands' ? d.preset.params.floatingAltitude : 0) + 40 : 120} 0`] : []),
     'Com o WorldForge Bridge: Comparar amostra nativa × preview aproximado no editor.',
   ];
 }
@@ -178,7 +183,7 @@ export function aiContextExport(p: Project): FileMap {
     ids: idsOf(p),
     dependencies: effectiveDependencies(p),
     destinations: destinations(p),
-    parameters: Object.fromEntries(p.dimensions.map((d) => [d.id, { preset: d.preset.type, version: d.preset.version, ...d.preset.params }])),
+    parameters: Object.fromEntries(p.dimensions.map((d) => [d.id, isTerrainDimension(d) ? { preset: d.preset.type, version: d.preset.version, ...d.preset.params } : { ...d.preset }])),
     operations,
     filesToChange: operations.map((o) => o.path),
     constraints: moddedRefs(p).length ? [...CONSTRAINTS, MODDED_CONSTRAINT] : CONSTRAINTS,
@@ -245,7 +250,7 @@ export function previewWorldKey(p: Project, dimensionId: string): string | null 
   const d = p.dimensions.find((x) => x.id === dimensionId);
   if (!d) return null;
   let seed: string;
-  try { seed = BigInt(d.preset.params.seed).toString(); } catch { return null; }
+  try { seed = BigInt(dimensionSeed(d)).toString(); } catch { return null; }
   const files = previewDatapackFiles(p);
   const enc = new TextEncoder();
   const parts: Uint8Array[] = [enc.encode(seed)];

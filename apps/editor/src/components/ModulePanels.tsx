@@ -1,11 +1,11 @@
 import { CALAMIDADE_ADAPTERS, CALAMIDADE_API, detectCalamidade } from '@worldforge/calamidade';
-import { referencedIds } from '@worldforge/worldgen';
 import type { ModuleId } from '@worldforge/project-core';
+import { BiomesPanel } from './BiomesPanel';
 import { useEditor } from '../state/context';
 
 const MODULES: { id: ModuleId; label: string; status: 'ativo' | 'leitura' | 'planejado' }[] = [
   { id: 'terrain', label: 'Terrain', status: 'ativo' },
-  { id: 'biomes', label: 'Biomes', status: 'leitura' },
+  { id: 'biomes', label: 'Biomes', status: 'ativo' },
   { id: 'ores', label: 'Ores', status: 'planejado' },
   { id: 'structures', label: 'Structures', status: 'planejado' },
   { id: 'vegetation', label: 'Vegetation', status: 'planejado' },
@@ -26,18 +26,7 @@ export function ModuleTabs() {
 export function ModulePanel() {
   const ed = useEditor();
   const m = MODULES.find((x) => x.id === ed.module)!;
-  if (m.id === 'biomes') {
-    const used = [...new Set(ed.project.dimensions.flatMap((d) => referencedIds(d.preset.params).biomes))];
-    return (
-      <div className="module-panel">
-        <h2>Biomes <small>somente leitura na 0.1</small></h2>
-        <p>Biomas usados pelo preset (editáveis no Inspector da dimensão): {used.map((b) => <code key={b}>{b}</code>)}</p>
-        <p className="hint">Features, vegetação e spawns vêm dos biomas escolhidos (vanilla ou de mods). Edição de biomas próprios: etapa futura.</p>
-        <h3>Biomas registrados no Minecraft conectado ({ed.bridge.biomes.length})</h3>
-        <div className="mods">{ed.bridge.biomes.map((b) => <code key={b}>{b}</code>)}</div>
-      </div>
-    );
-  }
+  if (m.id === 'biomes') return <BiomesPanel />;
   if (m.id === 'calamidade') {
     const det = ed.bridge.hello ? detectCalamidade(ed.bridge.hello.mods) : null;
     return (

@@ -1,4 +1,4 @@
-import type { OceanIslandsParams } from '@worldforge/worldgen';
+import type { TerrainParams, TerrainPresetType } from '@worldforge/worldgen';
 import type { CalamidadeModule } from '@worldforge/calamidade';
 
 export const PROJECT_FORMAT = 'worldforge-project';
@@ -6,7 +6,7 @@ export const PROJECT_FORMAT_VERSION = 1;
 export const PROJECT_FILE = 'worldforge.project.json';
 export const TARGET = { minecraft: '1.21.1', loader: 'neoforge', loaderRange: '[21.1,21.2)', java: 21, packFormat: 48 } as const;
 
-/** Módulos navegáveis. Só `terrain` (preset ocean_islands) tem editor funcional na 0.1. */
+/** Módulos navegáveis. `terrain` e `biomes` têm editor funcional (0.4); os demais são reservados. */
 export const MODULE_IDS = ['terrain', 'biomes', 'ores', 'structures', 'vegetation', 'mob_spawns', 'atmosphere', 'events', 'calamidade'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
@@ -18,14 +18,33 @@ export interface Dependency {
   reason?: string;
 }
 
-export interface OceanIslandsPreset { type: 'worldforge:ocean_islands'; version: number; params: OceanIslandsParams }
+/** Preset de terreno gerado pelo WorldForge (worldgen/terrain.ts). Todos compartilham TerrainParams. */
+export interface TerrainPreset { type: TerrainPresetType; version: number; params: TerrainParams }
+/** @deprecated use TerrainPreset */
+export type OceanIslandsPreset = TerrainPreset;
+export const IMPORTED_PRESET = 'worldforge:imported';
+/**
+ * Dimensão importada de datapack/mod: NÃO é convertida em preset. Os JSON ficam em `resources` (verbatim) e são
+ * editados campo a campo; o worldgen não gera nada para ela.
+ */
+export interface ImportedPreset {
+  type: typeof IMPORTED_PRESET;
+  version: number;
+  /** Seed recomendada para o mundo de teste/preview nativo. */
+  seed: string;
+  /** Caminho do JSON da dimensão em `resources`. */
+  source: string;
+}
 
 export interface DimensionDef {
   /** ResourceLocation estável da dimensão (também usada por dimension_type e noise_settings). */
   id: string;
-  preset: OceanIslandsPreset;
+  preset: TerrainPreset | ImportedPreset;
   [k: string]: unknown;
 }
+
+/** Origem de um recurso importado de terceiros: só é exportado se o usuário o modificar (override), nunca cópia intacta. */
+export interface ResourceOrigin { origin: AssetOrigin; source: string; modId?: string; sha256: string }
 
 export type AssetKind = 'texture' | 'model' | 'blockstate' | 'json' | 'data' | 'mod-metadata' | 'nbt' | 'schem' | 'bbmodel' | 'other';
 export type AssetOrigin = 'user' | 'resource-pack' | 'datapack' | 'mod-jar' | 'vanilla-installation';
@@ -85,6 +104,8 @@ export interface Project {
   modules: { calamidade: CalamidadeModule; [k: string]: unknown };
   /** ID original (sem propriedades) → origem. Opcional; preservado verbatim. */
   contentRefs?: Record<string, ContentRef>;
+  /** Caminho de recurso → origem (recursos de worldgen importados de JARs de mods). */
+  resourceOrigins?: Record<string, ResourceOrigin>;
   [k: string]: unknown;
 }
 
