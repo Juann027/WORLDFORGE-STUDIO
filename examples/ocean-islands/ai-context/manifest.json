@@ -1,0 +1,142 @@
+{
+  "kind": "worldforge-ai-context",
+  "formatVersion": 1,
+  "generator": "worldforge-studio 0.1.0",
+  "target": {
+    "minecraft": "1.21.1",
+    "loader": "neoforge",
+    "loaderRange": "[21.1,21.2)",
+    "java": 21,
+    "packFormat": 48
+  },
+  "project": {
+    "id": "wf_islands",
+    "name": "Ilhas Oceânicas",
+    "namespace": "wf_islands",
+    "goal": "Dimensão oceânica com arquipélagos para testes de worldgen.",
+    "revision": 0,
+    "sha256": "cf16c73adbfdbfb97a096ef7879b74bd8dd367e3ebcf590a5057f704143d1fbf"
+  },
+  "ids": {
+    "dimensions": [
+      "wf_islands:islands"
+    ],
+    "dimensionTypes": [
+      "wf_islands:islands"
+    ],
+    "noiseSettings": [
+      "wf_islands:islands"
+    ],
+    "noises": [
+      "wf_islands:islands_islands"
+    ],
+    "blocksUsed": [
+      "minecraft:bedrock",
+      "minecraft:dirt",
+      "minecraft:grass_block",
+      "minecraft:gravel",
+      "minecraft:sand",
+      "minecraft:stone",
+      "minecraft:water"
+    ],
+    "biomesUsed": [
+      "minecraft:ocean",
+      "minecraft:plains"
+    ]
+  },
+  "dependencies": [
+    {
+      "id": "minecraft",
+      "kind": "minecraft",
+      "required": true,
+      "versionRange": "[1.21.1]"
+    },
+    {
+      "id": "neoforge",
+      "kind": "loader",
+      "required": true,
+      "versionRange": "[21.1,21.2)"
+    }
+  ],
+  "destinations": {
+    "mod": "src/main/resources/",
+    "datapack": "<mundo>/datapacks/wf_islands/",
+    "resourcepack": "resourcepacks/wf_islands/"
+  },
+  "parameters": {
+    "wf_islands:islands": {
+      "preset": "worldforge:ocean_islands",
+      "version": 1,
+      "seed": "1337",
+      "seaLevel": 63,
+      "minY": -64,
+      "height": 384,
+      "islandScale": 192,
+      "islandThreshold": 0.25,
+      "islandHeight": 48,
+      "oceanDepth": 28,
+      "beachHeight": 2,
+      "subsurfaceDepth": 3,
+      "surfaceBlock": "minecraft:grass_block",
+      "subsurfaceBlock": "minecraft:dirt",
+      "stoneBlock": "minecraft:stone",
+      "beachBlock": "minecraft:sand",
+      "seabedBlock": "minecraft:gravel",
+      "fluidBlock": "minecraft:water",
+      "oceanBiome": "minecraft:ocean",
+      "islandBiome": "minecraft:plains"
+    }
+  },
+  "operations": [
+    {
+      "op": "write",
+      "path": "data/wf_islands/dimension/islands.json",
+      "sha256": "32451082ed95e5d84aeebc4cb62286045d7df50b784e90dd16e33534872f3867",
+      "bytes": 1284
+    },
+    {
+      "op": "write",
+      "path": "data/wf_islands/dimension_type/islands.json",
+      "sha256": "475265730bee88404817255145f7a483d9d57ef8a0203a22c7f73fd7830f9533",
+      "bytes": 541
+    },
+    {
+      "op": "write",
+      "path": "data/wf_islands/worldgen/noise/islands_islands.json",
+      "sha256": "4c9fcdaba14d9e4d69fd05e1486017e7b4345d01ad383f8f527b3664c16474af",
+      "bytes": 79
+    },
+    {
+      "op": "write",
+      "path": "data/wf_islands/worldgen/noise_settings/islands.json",
+      "sha256": "722c810202bfba9a6e3dd7323d197ba675c54bec855bfffd080aac5ea491f8a2",
+      "bytes": 6774
+    }
+  ],
+  "filesToChange": [
+    "data/wf_islands/dimension/islands.json",
+    "data/wf_islands/dimension_type/islands.json",
+    "data/wf_islands/worldgen/noise/islands_islands.json",
+    "data/wf_islands/worldgen/noise_settings/islands.json"
+  ],
+  "constraints": [
+    "Aplicar os arquivos de files/ exatamente como estão; não reconstruir o worldgen a partir de descrições.",
+    "Não alterar ResourceLocations existentes sem atualizar todas as referências.",
+    "Minecraft 1.21.1 não recarrega registries de worldgen em tempo real: reiniciar o mundo/servidor após aplicar.",
+    "Não regenerar chunks existentes nem alterar saves reais; testar num mundo novo com prefixo \"wf-\".",
+    "A seed de 1.21.1 é a do mundo; a seed do projeto é a seed recomendada para o mundo de teste.",
+    "Não gerar Java para itens de \"unsupported\" sem pedido explícito."
+  ],
+  "validation": [
+    "Copiar datapack para saves/wf-wf_islands/datapacks/wf_islands/ (ou src/main/resources/ do mod) e criar mundo NOVO \"wf-wf_islands\" com seed 1337.",
+    "Conferir o log: nenhuma linha \"Failed to parse\" / \"Errors in registry\" para os arquivos aplicados.",
+    "No jogo: /execute in wf_islands:islands run tp @s 0 103 0",
+    "Com o WorldForge Bridge: Comparar amostra nativa × preview aproximado no editor."
+  ],
+  "unsupported": [
+    "Seed própria por dimensão (1.21.1 usa a seed do mundo).",
+    "Hot reload de registries e regeneração segura de chunks existentes.",
+    "Density functions ou chunk generators customizados em Java.",
+    "Editores Ores, Structures, Vegetation, Mob Spawns, Atmosphere e Events ainda não disponíveis (biomas vanilla mantêm suas features)."
+  ]
+}

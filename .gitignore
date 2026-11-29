@@ -1,0 +1,8 @@
+node_modules/
+dist/
+workspace/
+bridge/build/
+bridge/run/
+bridge/.gradle/
+.gradle/
+*.log

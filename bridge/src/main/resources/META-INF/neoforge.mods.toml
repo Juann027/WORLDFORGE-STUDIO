@@ -1,0 +1,23 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="worldforge_bridge"
+version="${version}"
+displayName="WorldForge Bridge"
+description="Ponte local de desenvolvimento do WorldForge Studio: amostras nativas de worldgen via HTTP em 127.0.0.1 com token de sessão. Somente para instâncias de desenvolvimento."
+
+[[dependencies.worldforge_bridge]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.worldforge_bridge]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,21.2)"
+ordering="NONE"
+side="BOTH"

@@ -1,0 +1,21 @@
+{
+  "name": "worldforge-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "npm run dev -w @worldforge/editor",
+    "build": "npm run typecheck && npm run build -w @worldforge/editor",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "wf": "tsx packages/project-core/src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5",
+    "vite": "^6.0.3"
+  }
+}

@@ -1,0 +1,42 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+group = 'dev.worldforge'
+version = '0.1.0'
+base { archivesName = 'worldforge_bridge' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+def neoForgeVersion = providers.gradleProperty('neoforge.version').getOrElse('21.1.267')
+
+neoForge {
+    version = neoForgeVersion
+    mods { worldforge_bridge { sourceSet sourceSets.main } }
+    // Testes JUnit com FML carregado (sem servidor dedicado): validam o datapack exportado nos codecs reais.
+    unitTest { enable(); testedMod = mods.worldforge_bridge }
+    runs {
+        // Instância de desenvolvimento descartável: run/ nunca contém saves reais do jogador.
+        client { client(); gameDirectory = file('run/client') }
+        server { server(); programArgument '--nogui'; gameDirectory = file('run/server') }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }
+
+processResources {
+    def props = [version: project.version]
+    inputs.properties props
+    filesMatching('META-INF/neoforge.mods.toml') { expand props }
+}
+
+repositories { mavenCentral() }
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test {
+    useJUnitPlatform()
+    systemProperty 'wf.datapack', file(providers.gradleProperty('wf.datapack').getOrElse('../examples/ocean-islands/minecraft-export/datapack')).absolutePath
+    systemProperty 'wf.sampleOut', layout.buildDirectory.file('native-sample.json').get().asFile.absolutePath
+}

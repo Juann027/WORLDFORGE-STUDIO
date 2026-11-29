@@ -1,0 +1,197 @@
+import { generateOceanIslands, mergePreserving, referencedIds, stringifyResource } from '@worldforge/worldgen';
+import { calamidadeRequirements } from '@worldforge/calamidade';
+import { diffValues, type ValueChange } from './diff';
+import { EXPORTABLE_ORIGINS } from './importers';
+import { serializeProject } from './project';
+import { sha256 } from './sha256';
+import { PROJECT_FILE, TARGET, type Dependency, type Project } from './schema';
+
+export const GENERATOR = 'worldforge-studio 0.1.0';
+export type FileMap = Record<string, string | Uint8Array>;
+
+const sortKeys = <T>(m: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1)));
+
+/**
+ * Recursos Minecraft efetivos (caminhos relativos à raiz do pack/mod: data/... e assets/...).
+ * Gerados pelos presets e mesclados sobre JSON importado, preservando campos desconhecidos.
+ */
+export function buildResources(p: Project): Record<string, string> {
+  const out: Record<string, unknown> = { ...p.resources };
+  for (const d of p.dimensions) {
+    for (const [path, json] of Object.entries(generateOceanIslands(d.id, d.preset.params))) {
+      out[path] = path in p.resources ? mergePreserving(p.resources[path], json) : json;
+    }
+  }
+  return sortKeys(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, stringifyResource(v)])));
+}
+
+export function effectiveDependencies(p: Project): Dependency[] {
+  const deps = [...p.dependencies];
+  const cal = calamidadeRequirements(p.modules.calamidade);
+  if (cal.dependency && !deps.some((d) => d.id === cal.dependency!.id)) deps.push({ kind: 'mod', ...cal.dependency });
+  return deps;
+}
+
+function destinations(p: Project) {
+  return { mod: 'src/main/resources/', datapack: `<mundo>/datapacks/${p.meta.namespace}/`, resourcepack: `resourcepacks/${p.meta.namespace}/` };
+}
+
+function fileOps(files: Record<string, string>) {
+  return Object.entries(files).map(([path, c]) => ({ op: 'write' as const, path, sha256: sha256(c), bytes: new TextEncoder().encode(c).length }));
+}
+
+/** Minecraft Export: datapack (e resourcepack se houver JSON de assets) prontos para uso. */
+export function minecraftExport(p: Project): FileMap {
+  const res = buildResources(p);
+  const files: FileMap = {};
+  const data = Object.entries(res).filter(([k]) => k.startsWith('data/'));
+  const assets = Object.entries(res).filter(([k]) => k.startsWith('assets/'));
+  const desc = `${p.meta.name} — gerado por WorldForge Studio`;
+  files['datapack/pack.mcmeta'] = stringifyResource({ pack: { pack_format: TARGET.packFormat, description: desc } });
+  for (const [k, v] of data) files[`datapack/${k}`] = v;
+  if (assets.length) {
+    files['resourcepack/pack.mcmeta'] = stringifyResource({ pack: { pack_format: 34, description: desc } });
+    for (const [k, v] of assets) files[`resourcepack/${k}`] = v;
+  }
+  files['manifest.json'] = stringifyResource({
+    kind: 'worldforge-minecraft-export', formatVersion: 1, generator: GENERATOR, target: TARGET,
+    project: { id: p.meta.id, namespace: p.meta.namespace, revision: p.meta.revision, sha256: sha256(serializeProject(p)) },
+    files: Object.entries(files).map(([path, c]) => ({ path, sha256: sha256(c) })),
+  });
+  return files;
+}
+
+/** Full Project: projeto editável + binários do próprio usuário (nunca vanilla nem de JARs de terceiros). */
+export function fullProjectExport(p: Project, binaries: Record<string, Uint8Array>): FileMap {
+  const files: FileMap = { [PROJECT_FILE]: serializeProject(p) };
+  for (const a of p.assets) if (a.stored && EXPORTABLE_ORIGINS.has(a.origin) && binaries[a.path]) files[`assets/${a.path}`] = binaries[a.path];
+  return files;
+}
+
+const CONSTRAINTS = [
+  'Aplicar os arquivos de files/ exatamente como estão; não reconstruir o worldgen a partir de descrições.',
+  'Não alterar ResourceLocations existentes sem atualizar todas as referências.',
+  'Minecraft 1.21.1 não recarrega registries de worldgen em tempo real: reiniciar o mundo/servidor após aplicar.',
+  'Não regenerar chunks existentes nem alterar saves reais; testar num mundo novo com prefixo "wf-".',
+  'A seed de 1.21.1 é a do mundo; a seed do projeto é a seed recomendada para o mundo de teste.',
+  'Não gerar Java para itens de "unsupported" sem pedido explícito.',
+];
+
+function unsupported(p: Project): string[] {
+  return [
+    'Seed própria por dimensão (1.21.1 usa a seed do mundo).',
+    'Hot reload de registries e regeneração segura de chunks existentes.',
+    'Density functions ou chunk generators customizados em Java.',
+    'Editores Ores, Structures, Vegetation, Mob Spawns, Atmosphere e Events ainda não disponíveis (biomas vanilla mantêm suas features).',
+    ...calamidadeRequirements(p.modules.calamidade).unsupported,
+  ];
+}
+
+function idsOf(p: Project) {
+  const blocks = new Set<string>(), biomes = new Set<string>();
+  for (const d of p.dimensions) { const r = referencedIds(d.preset.params); r.blocks.forEach((b) => blocks.add(b)); r.biomes.forEach((b) => biomes.add(b)); }
+  return {
+    dimensions: p.dimensions.map((d) => d.id),
+    dimensionTypes: p.dimensions.map((d) => d.id),
+    noiseSettings: p.dimensions.map((d) => d.id),
+    noises: p.dimensions.map((d) => `${d.id}_islands`),
+    blocksUsed: [...blocks].sort(),
+    biomesUsed: [...biomes].sort(),
+  };
+}
+
+function validationSteps(p: Project): string[] {
+  const d = p.dimensions[0];
+  const seed = d?.preset.params.seed ?? '0';
+  return [
+    `Copiar datapack para saves/wf-${p.meta.namespace}/datapacks/${p.meta.namespace}/ (ou src/main/resources/ do mod) e criar mundo NOVO "wf-${p.meta.namespace}" com seed ${seed}.`,
+    'Conferir o log: nenhuma linha "Failed to parse" / "Errors in registry" para os arquivos aplicados.',
+    ...(d ? [`No jogo: /execute in ${d.id} run tp @s 0 ${d.preset.params.seaLevel + 40} 0`] : []),
+    'Com o WorldForge Bridge: Comparar amostra nativa × preview aproximado no editor.',
+  ];
+}
+
+function applyMd(title: string, m: { operations: { op: string; path: string }[]; destinations: Record<string, string>; constraints: string[]; validation: string[]; unsupported: string[] }, extra: string[] = []): string {
+  const lines = [
+    `# AI_APPLY — ${title}`,
+    '',
+    `Alvo: Minecraft ${TARGET.minecraft} · NeoForge ${TARGET.loaderRange} · Java ${TARGET.java}. Detalhes em manifest.json.`,
+    '',
+    '## Aplicar',
+    `- Mod: copiar files/<caminho> para ${m.destinations.mod}<caminho>. Datapack: para ${m.destinations.datapack}<caminho>.`,
+    ...m.operations.map((o) => `- ${o.op.toUpperCase()} \`${o.path}\``),
+    ...extra,
+    '',
+    '## Restrições',
+    ...m.constraints.map((c) => `- ${c}`),
+    '',
+    '## Validar',
+    ...m.validation.map((c) => `- ${c}`),
+    '',
+    '## Não suportado / exige Java',
+    ...m.unsupported.map((c) => `- ${c}`),
+    '',
+  ];
+  return lines.join('\n');
+}
+
+/** AI Context: pacote compacto e aplicável — manifest.json, AI_APPLY.md e os recursos gerados (sem binários). */
+export function aiContextExport(p: Project): FileMap {
+  const res = buildResources(p);
+  const operations = fileOps(res);
+  const manifest = {
+    kind: 'worldforge-ai-context', formatVersion: 1, generator: GENERATOR, target: TARGET,
+    project: { id: p.meta.id, name: p.meta.name, namespace: p.meta.namespace, goal: p.meta.goal, revision: p.meta.revision, sha256: sha256(serializeProject(p)) },
+    ids: idsOf(p),
+    dependencies: effectiveDependencies(p),
+    destinations: destinations(p),
+    parameters: Object.fromEntries(p.dimensions.map((d) => [d.id, { preset: d.preset.type, version: d.preset.version, ...d.preset.params }])),
+    operations,
+    filesToChange: operations.map((o) => o.path),
+    constraints: CONSTRAINTS,
+    validation: validationSteps(p),
+    unsupported: unsupported(p),
+  };
+  const files: FileMap = { 'manifest.json': stringifyResource(manifest), 'AI_APPLY.md': applyMd(`${p.meta.name} (contexto completo)`, manifest, p.meta.goal ? ['', `Objetivo: ${p.meta.goal}`] : []) };
+  for (const [k, v] of Object.entries(res)) files[`files/${k}`] = v;
+  return files;
+}
+
+export interface DeltaResult { files: FileMap; changes: ValueChange[]; operations: { op: 'add' | 'modify' | 'remove'; path: string; baseSha256?: string; sha256?: string }[] }
+
+/** Delta: só o que mudou entre dois estados (parâmetros e arquivos), com hashes da base e manifesto de aplicação. */
+export function deltaExport(base: Project, current: Project): DeltaResult {
+  const ra = buildResources(base), rb = buildResources(current);
+  const operations: DeltaResult['operations'] = [];
+  for (const path of [...new Set([...Object.keys(ra), ...Object.keys(rb)])].sort()) {
+    if (!(path in rb)) operations.push({ op: 'remove', path, baseSha256: sha256(ra[path]) });
+    else if (!(path in ra)) operations.push({ op: 'add', path, sha256: sha256(rb[path]) });
+    else if (ra[path] !== rb[path]) operations.push({ op: 'modify', path, baseSha256: sha256(ra[path]), sha256: sha256(rb[path]) });
+  }
+  const strip = (p: Project) => ({ ...p, meta: { ...p.meta, revision: 0 } });
+  const changes = diffValues(strip(base), strip(current));
+  const manifest = {
+    kind: 'worldforge-delta', formatVersion: 1, generator: GENERATOR, target: TARGET,
+    base: { revision: base.meta.revision, sha256: sha256(serializeProject(base)) },
+    current: { revision: current.meta.revision, sha256: sha256(serializeProject(current)) },
+    namespace: current.meta.namespace,
+    destinations: destinations(current),
+    changes,
+    operations,
+    unchangedFiles: Object.keys(rb).filter((k) => ra[k] === rb[k]).length,
+    dependencies: effectiveDependencies(current),
+    constraints: [...CONSTRAINTS, 'Antes de MODIFY/REMOVE, conferir que o sha256 do arquivo de destino é baseSha256; se diferir, parar e relatar.'],
+    validation: validationSteps(current),
+    unsupported: unsupported(current),
+  };
+  const files: FileMap = {
+    'manifest.json': stringifyResource(manifest),
+    'AI_APPLY.md': applyMd(`delta r${base.meta.revision} → r${current.meta.revision}`, manifest, [
+      '', 'Parâmetros alterados:', ...changes.slice(0, 50).map((c) => `- ${c.op} \`${c.path}\`: ${JSON.stringify(c.before ?? null)} → ${JSON.stringify(c.after ?? null)}`.slice(0, 300)),
+      ...(changes.length > 50 ? [`- … +${changes.length - 50} (ver manifest.json)`] : []),
+      ...(operations.length === 0 ? ['', 'Nenhum arquivo Minecraft mudou.'] : []),
+    ]),
+  };
+  for (const o of operations) if (o.op !== 'remove') files[`files/${o.path}`] = rb[o.path];
+  return { files, changes, operations };
+}
