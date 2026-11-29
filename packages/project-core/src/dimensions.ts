@@ -26,7 +26,7 @@ export function dimensionNoiseIds(d: DimensionDef): string[] {
 
 /** Troca o preset mantendo seed, alturas, blocos e biomas (parâmetros compartilhados); o resto vem do novo padrão. */
 export function switchTerrainPreset(d: TerrainDimension, type: TerrainPresetType): TerrainDimension {
-  const keep: (keyof TerrainParams)[] = ['seed', 'minY', 'height', 'surfaceBlock', 'subsurfaceBlock', 'stoneBlock', 'beachBlock', 'seabedBlock', 'fluidBlock', 'oceanBiome', 'caves', 'caveScale', 'caveThreshold', 'extraBiomes', 'climateScale', 'transitionBiome', 'transitionWidth'];
+  const keep: (keyof TerrainParams)[] = ['seed', 'minY', 'height', 'surfaceBlock', 'subsurfaceBlock', 'stoneBlock', 'beachBlock', 'seabedBlock', 'fluidBlock', 'oceanBiome', 'caves', 'caveScale', 'caveThreshold', 'extraBiomes', 'climateScale', 'transitionBiome', 'transitionWidth', 'layers'];
   const params = structuredClone(TERRAIN_PRESETS[type].defaults) as TerrainParams;
   for (const k of keep) (params as unknown as Record<string, unknown>)[k] = structuredClone(d.preset.params[k]);
   if (!TERRAIN_PRESETS[type].hasOcean) params.extraBiomes = params.extraBiomes.filter((b) => b.zone === 'land');

@@ -16,6 +16,11 @@ if (c.preset.type !== 'worldforge:imported') Object.assign(c.preset.params, {
   caves: true, transitionBiome: 'minecraft:beach',
   extraBiomes: [{ biome: 'wf_presets:mist', zone: 'land', temperature: -0.6, humidity: 0.7 }, { biome: 'minecraft:desert', zone: 'land', temperature: 0.8, humidity: -0.7 }, { biome: 'minecraft:frozen_ocean', zone: 'ocean', temperature: -0.8, humidity: 0 }],
 });
+// 0.4.1 — camadas: estrato absoluto + camada relativa (ilhas); topo relativo com cavernas + estrato profundo (continentes).
+const L = (id: string, block: string, mode: 'surface' | 'absolute', a: number, b: number) => ({ id, name: id, block, enabled: true, mode, offset: mode === 'surface' ? a : 0, thickness: mode === 'surface' ? b : 1, fromY: mode === 'absolute' ? a : 0, toY: mode === 'absolute' ? b : 0 });
+const oi = p.dimensions.find((d) => d.id === 'wf_presets:ocean_islands')!;
+if (oi.preset.type !== 'worldforge:imported') oi.preset.params.layers = [L('strata', 'minecraft:terracotta', 'absolute', 20, 30), L('clay', 'minecraft:clay', 'surface', 4, 3), { ...L('off', 'minecraft:diamond_block', 'absolute', -60, 200), enabled: false }];
+if (c.preset.type !== 'worldforge:imported') c.preset.params.layers = [L('moss', 'minecraft:moss_block', 'surface', 0, 1), L('tuff', 'minecraft:tuff', 'absolute', -20, -10)];
 const f = p.dimensions.find((d) => d.id === 'wf_presets:floating_islands')!;
 if (f.preset.type !== 'worldforge:imported') f.preset.params.caves = true;
 const errors = validateProject(p).filter((i) => i.level === 'error');

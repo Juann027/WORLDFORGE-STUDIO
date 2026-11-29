@@ -152,3 +152,13 @@ button.attention { outline: 2px solid #f2c66d; box-shadow: 0 0 6px #f2c66d88; }
 .climate-grid span { width: 18px; height: 18px; }
 .biome-dist table input[type=range] { width: 80px; }
 .biome-editor input[type=color] { width: 48px; flex: none; padding: 0; }
+/* 0.4.1 — camadas de material */
+.layer-row { border: 1px solid #333a; border-radius: 4px; padding: 4px; margin: 4px 0; }
+.layer-row.off { opacity: 0.55; }
+.layer-row.active { border-color: #4a9eff; }
+.layer-row .name { flex: 1; min-width: 0; }
+.layer-row input[type=number] { width: 58px; }
+.sideview { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; }
+.sideview .axis { display: flex; flex-direction: column; justify-content: space-between; height: 220px; font-size: 10px; opacity: 0.7; }
+.sideview .col { display: flex; flex-direction: column; align-items: center; width: 44px; }
+.sideview .stack { width: 32px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #0006; }

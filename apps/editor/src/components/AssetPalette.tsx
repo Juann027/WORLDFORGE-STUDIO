@@ -74,7 +74,10 @@ export function AssetPalette() {
     ed.apply(`Paleta: ${field} = ${blockId}`, (q) => ({
       ...q,
       ...(ref ? { contentRefs: { ...q.contentRefs, [blockId]: ref } } : {}),
-      dimensions: q.dimensions.map((d, i) => (i === idx && isTerrainDimension(d) ? { ...d, preset: { ...d.preset, params: { ...d.preset.params, [field]: blockId } } } : d)),
+      dimensions: q.dimensions.map((d, i) => (i === idx && isTerrainDimension(d) ? { ...d, preset: { ...d.preset, params: field.startsWith('layer:')
+        // Campo de camada personalizada: "layer:<id>" (mesma paleta/navegador de conteúdo, mesmo passo do histórico).
+        ? { ...d.preset.params, layers: d.preset.params.layers.map((l) => (l.id === field.slice(6) ? { ...l, block: blockId } : l)) }
+        : { ...d.preset.params, [field]: blockId } } } : d)),
     }));
   };
 

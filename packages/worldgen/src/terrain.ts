@@ -10,6 +10,26 @@ export const TERRAIN_PRESET_TYPES = ['worldforge:ocean_islands', 'worldforge:con
 export type TerrainPresetType = (typeof TERRAIN_PRESET_TYPES)[number];
 export const TERRAIN_PRESET_VERSION = 1;
 
+/**
+ * Camada de material personalizada. Precedência determinística (primeira regra que casa vence):
+ * bedrock > praia/fundo do oceano > camadas na ordem da lista > superfície/subsuperfície > camada profunda > default_block.
+ * 'surface' = profundidade relativa ao terreno (acompanha o relevo); 'absolute' = intervalo de Y (estratos reais).
+ */
+export interface MaterialLayer {
+  /** ID estável (a-z 0-9 _ -), único na dimensão. */
+  id: string;
+  name: string;
+  block: string;
+  enabled: boolean;
+  mode: 'surface' | 'absolute';
+  /** Modo surface: blocos abaixo da superfície onde começa (0 = bloco do topo) e espessura. */
+  offset: number;
+  thickness: number;
+  /** Modo absolute: intervalo de Y inclusivo. */
+  fromY: number;
+  toY: number;
+}
+
 /** Bioma extra posicionado num ponto climático (temperatura × umidade, -1..1) de uma zona do terreno. */
 export interface ClimateBiome { biome: string; zone: 'ocean' | 'land'; temperature: number; humidity: number }
 
@@ -57,6 +77,8 @@ export interface TerrainParams {
   transitionBiome: string;
   /** Largura da transição em unidades de ruído (≈ transitionWidth·amplitude blocos). */
   transitionWidth: number;
+  /** Camadas personalizadas; vazia (ou todas desligadas) = regras de superfície anteriores, byte a byte. */
+  layers: MaterialLayer[];
 }
 
 const COMMON: Readonly<TerrainParams> = Object.freeze({
@@ -67,7 +89,7 @@ const COMMON: Readonly<TerrainParams> = Object.freeze({
   oceanBiome: 'minecraft:ocean', islandBiome: 'minecraft:plains',
   baseHeight: 0, deepBlock: '', deepLevel: 0, caves: false, caveScale: 64, caveThreshold: 0.08,
   floatingAltitude: 160, floatingThickness: 40,
-  extraBiomes: [], climateScale: 768, transitionBiome: '', transitionWidth: 0.04,
+  extraBiomes: [], climateScale: 768, transitionBiome: '', transitionWidth: 0.04, layers: [],
 });
 
 type Shape = 'heightmap' | 'ridged' | 'floating';
@@ -129,6 +151,20 @@ export function validateTerrain(type: TerrainPresetType, p: TerrainParams): Terr
   for (const f of TERRAIN_BLOCK_FIELDS) if (used(f) && !(f === 'deepBlock' && p.deepBlock === '') && !isValidBlockState(p[f])) out.push({ field: f, message: `Blockstate inválido: "${p[f]}"` });
   for (const f of ['oceanBiome', 'islandBiome'] as const) if (used(f) && !isValidRL(p[f])) out.push({ field: f, message: `ID inválido: "${p[f]}"` });
   if (used('transitionBiome') && p.transitionBiome && !isValidRL(p.transitionBiome)) out.push({ field: 'transitionBiome', message: `ID inválido: "${p.transitionBiome}"` });
+  const ids = new Set<string>();
+  const maxY = p.minY + p.height - 1;
+  p.layers.forEach((l, i) => {
+    const at = `Camada ${i + 1} (${l.name || l.id})`;
+    if (!/^[a-z0-9_-]{1,64}$/.test(l.id) || ids.has(l.id)) out.push({ field: 'layers', message: `${at}: ID inválido ou repetido "${l.id}"` });
+    ids.add(l.id);
+    if (!isValidBlockState(l.block)) out.push({ field: 'layers', message: `${at}: blockstate inválido "${l.block}"` });
+    if (l.mode === 'surface') {
+      if (!Number.isInteger(l.offset) || l.offset < 0 || l.offset > 256) out.push({ field: 'layers', message: `${at}: início relativo 0..256` });
+      if (!Number.isInteger(l.thickness) || l.thickness < 1 || l.thickness > 256) out.push({ field: 'layers', message: `${at}: espessura 1..256` });
+    } else if (l.mode === 'absolute') {
+      if (!Number.isInteger(l.fromY) || !Number.isInteger(l.toY) || l.fromY > l.toY || l.fromY < p.minY || l.toY > maxY) out.push({ field: 'layers', message: `${at}: intervalo Y deve estar em ${p.minY}..${maxY} com início ≤ fim` });
+    } else out.push({ field: 'layers', message: `${at}: modo inválido` });
+  });
   p.extraBiomes.forEach((b, i) => {
     if (!isValidRL(b.biome)) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: ID inválido "${b.biome}"` });
     if (Math.abs(b.temperature) > 1 || Math.abs(b.humidity) > 1) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: clima fora de -1..1` });
@@ -141,6 +177,7 @@ export function validateTerrain(type: TerrainPresetType, p: TerrainParams): Terr
 export function terrainReferencedIds(type: TerrainPresetType, p: TerrainParams): { blocks: string[]; biomes: string[] } {
   const info = TERRAIN_PRESETS[type];
   const blocks = TERRAIN_BLOCK_FIELDS.filter((f) => !info.unused.includes(f) && p[f]).map((f) => blockIdOf(p[f]));
+  for (const l of p.layers) if (l.enabled && isValidBlockState(l.block)) blocks.push(blockIdOf(l.block));
   return { blocks: [...new Set(blocks.concat('minecraft:bedrock'))], biomes: [...new Set(zoneBiomes(type, p).map((z) => z.biome))] };
 }
 
@@ -194,6 +231,60 @@ const state = (s: string) => {
 };
 const block = (s: string) => ({ type: 'minecraft:block', result_state: state(s) });
 const cond = (if_true: unknown, then_run: unknown) => ({ type: 'minecraft:condition', if_true, then_run });
+const yAbove = (y: number) => ({ type: 'minecraft:y_above', anchor: { absolute: y }, surface_depth_multiplier: 0, add_stone_depth: false });
+/**
+ * Regra de uma camada. Surface: stone_depth (conta a partir do ar acima, então acompanha o relevo); com cavernas, camadas que
+ * tocam o topo exigem above_preliminary_surface para não pintar o chão das cavernas. Absolute: y_above/not → estrato em todo
+ * bloco sólido do intervalo. Surface rules só substituem blocos sólidos: nunca preenchem cavernas nem ar.
+ */
+function layerRule(l: MaterialLayer, depth: (o: number) => unknown, caveGuard: boolean): unknown {
+  if (l.mode === 'absolute') return cond(yAbove(l.fromY), cond({ type: 'minecraft:not', invert: yAbove(l.toY + 1) }, block(l.block)));
+  let r: unknown = block(l.block);
+  if (l.offset > 0) r = cond({ type: 'minecraft:not', invert: depth(l.offset - 1) }, r);
+  r = cond(depth(l.offset + l.thickness - 1), r);
+  return caveGuard && l.offset === 0 ? cond({ type: 'minecraft:above_preliminary_surface' }, r) : r;
+}
+
+/** Novo ID estável de camada ("layer-N", menor N livre). */
+export function newLayerId(layers: readonly MaterialLayer[]): string {
+  const used = new Set(layers.map((l) => l.id));
+  let n = 1;
+  while (used.has(`layer-${n}`)) n++;
+  return `layer-${n}`;
+}
+
+/**
+ * Bloco resultante em Y numa coluna cujo topo sólido é `top` (modelo TS das mesmas regras exportadas, para preview/vista
+ * lateral). Aproximações: bedrock e camada profunda sem pontilhado; água/praia avaliadas pela coluna.
+ */
+export function materialAt(type: TerrainPresetType, p: TerrainParams, top: number, y: number): string {
+  const info = TERRAIN_PRESETS[type];
+  const d = top - y;
+  if (y <= p.minY + 2) return 'minecraft:bedrock';
+  const nearTop = d <= 0 || (p.subsurfaceDepth > 0 && d <= p.subsurfaceDepth);
+  const wet = info.hasOcean && top < p.seaLevel;
+  if (info.hasOcean && nearTop && (wet || top < p.seaLevel + p.beachHeight)) return blockIdOf(wet ? p.seabedBlock : p.beachBlock);
+  for (const l of p.layers) {
+    if (!l.enabled) continue;
+    if (l.mode === 'absolute' ? y >= l.fromY && y <= l.toY : d >= l.offset && d <= l.offset + l.thickness - 1) return blockIdOf(l.block);
+  }
+  if (d <= 0) return blockIdOf(p.surfaceBlock);
+  if (nearTop) return blockIdOf(p.subsurfaceBlock);
+  if (p.deepBlock && y < p.deepLevel + 4) return blockIdOf(p.deepBlock);
+  return blockIdOf(p.stoneBlock);
+}
+
+/** Coluna de materiais de `top` até min_y (índice 0 = topo), agrupada em faixas para a vista lateral. */
+export function columnBands(type: TerrainPresetType, p: TerrainParams, top: number): { block: string; fromY: number; toY: number }[] {
+  const out: { block: string; fromY: number; toY: number }[] = [];
+  for (let y = top; y >= p.minY; y--) {
+    const b = materialAt(type, p, top, y);
+    const last = out[out.length - 1];
+    if (last && last.block === b) last.fromY = y; else out.push({ block: b, fromY: y, toY: y });
+  }
+  return out;
+}
+
 function round6(v: number) { return Math.round(v * 1e6) / 1e6; }
 
 /** Nomes dos arquivos de ruído que o preset gera (ResourceLocations estáveis). */
@@ -255,13 +346,28 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
       block(p.seabedBlock),
     ],
   } : block(topBlock);
-  const surfaceRule = {
+  const bedrock = cond({ type: 'minecraft:vertical_gradient', random_name: 'minecraft:bedrock_floor', true_at_and_below: { above_bottom: 0 }, false_at_and_above: { above_bottom: 5 } }, block('minecraft:bedrock'));
+  const deep = p.deepBlock ? [cond({ type: 'minecraft:vertical_gradient', random_name: `${id}_deep`, true_at_and_below: { absolute: p.deepLevel }, false_at_and_above: { absolute: p.deepLevel + 8 } }, block(p.deepBlock))] : [];
+  const active = p.layers.filter((l) => l.enabled);
+  const surfaceRule = !active.length ? {
     type: 'minecraft:sequence',
     sequence: [
-      cond({ type: 'minecraft:vertical_gradient', random_name: 'minecraft:bedrock_floor', true_at_and_below: { above_bottom: 0 }, false_at_and_above: { above_bottom: 5 } }, block('minecraft:bedrock')),
+      bedrock,
       cond(depth(0), layer(p.surfaceBlock, false)),
       ...(p.subsurfaceDepth > 0 ? [cond(depth(p.subsurfaceDepth), layer(p.subsurfaceBlock, true))] : []),
-      ...(p.deepBlock ? [cond({ type: 'minecraft:vertical_gradient', random_name: `${id}_deep`, true_at_and_below: { absolute: p.deepLevel }, false_at_and_above: { absolute: p.deepLevel + 8 } }, block(p.deepBlock))] : []),
+      ...deep,
+    ],
+  } : {
+    // Com camadas: praia/fundo do oceano primeiro (preservados), depois camadas na ordem, depois topo/subsuperfície.
+    type: 'minecraft:sequence',
+    sequence: [
+      bedrock,
+      ...(info.hasOcean ? [[0, false], ...(p.subsurfaceDepth > 0 ? [[p.subsurfaceDepth, true]] : [])].map(([d, st]) =>
+        cond(depth(d as number), cond({ type: 'minecraft:not', invert: aboveBeach(st as boolean) }, { type: 'minecraft:sequence', sequence: [cond(aboveWater(st as boolean), block(p.beachBlock)), block(p.seabedBlock)] }))) : []),
+      ...active.map((l) => layerRule(l, depth, p.caves && info.shape !== 'floating')),
+      cond(depth(0), block(p.surfaceBlock)),
+      ...(p.subsurfaceDepth > 0 ? [cond(depth(p.subsurfaceDepth), block(p.subsurfaceBlock))] : []),
+      ...deep,
     ],
   };
   const climateNoise = (suffix: string) => ({ type: 'minecraft:cache_2d', argument: { type: 'minecraft:noise', noise: `${id}_${suffix}`, xz_scale: round6(64 / p.climateScale), y_scale: 0 } });
@@ -328,7 +434,9 @@ export function previewTerrain(type: TerrainPresetType, dimensionId: string, p: 
   const biomePalette: string[] = [];
   const bi = (b: string) => { let i = biomePalette.indexOf(b); if (i < 0) { i = biomePalette.length; biomePalette.push(b); } return i; };
   bi(info.hasOcean ? p.oceanBiome : p.islandBiome); bi(p.islandBiome);
-  const surfacePalette = [p.surfaceBlock, p.beachBlock, p.seabedBlock].map(blockIdOf);
+  const surfacePalette: string[] = [];
+  const si = (b: string) => { let i = surfacePalette.indexOf(b); if (i < 0) { i = surfacePalette.length; surfacePalette.push(b); } return i; };
+  [p.surfaceBlock, p.beachBlock, p.seabedBlock].forEach((b) => si(blockIdOf(b)));
   const n = g.width * g.depth;
   const heights = new Array<number>(n), water = new Array<number>(n), biomes = new Array<number>(n), surface = new Array<number>(n);
   const tw = p.transitionBiome ? p.transitionWidth : 0;
@@ -359,7 +467,7 @@ export function previewTerrain(type: TerrainPresetType, dimensionId: string, p: 
       const ct = climate ? binCenter(climate.t.sample(x, z, climate.f)) : 0, ch = climate ? binCenter(climate.h.sample(x, z, climate.f)) : 0;
       const zone = !info.hasOcean ? 'land' : s < p.islandThreshold - tw ? 'ocean' : s < p.islandThreshold + tw ? 'transition' : 'land';
       biomes[k] = zone === 'transition' ? bi(p.transitionBiome) : bi(nearest(zone === 'ocean' ? oceanC : landC, ct, ch));
-      surface[k] = water[k] ? 2 : !info.hasOcean || top >= p.seaLevel + p.beachHeight ? 0 : 1;
+      surface[k] = si(materialAt(type, p, top, top));
     }
   }
   return { source: 'approximate', dimension: dimensionId, ...g, seaLevel: p.seaLevel, heights, water, biomePalette, biomes, surfacePalette, surface };

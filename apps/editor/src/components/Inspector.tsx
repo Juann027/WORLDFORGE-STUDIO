@@ -2,6 +2,7 @@ import { CALAMIDADE_ADAPTERS } from '@worldforge/calamidade';
 import { analyzeWorldgen, EDITABLE_FIELDS, effectiveDependencies, getPath, importedDimensionResources, isImportedDimension, isTerrainDimension, setPath, switchTerrainPreset, validateProject, worldgenKindOf, type Dependency, type Project, type TerrainDimension } from '@worldforge/project-core';
 import { blockIdOf, isValidBlockState, isValidRL, normalizeBlockState, TERRAIN_PRESETS, TERRAIN_PRESET_TYPES, type TerrainParams, type TerrainPresetType } from '@worldforge/worldgen';
 import { useEditor } from '../state/context';
+import { LayersEditor } from './LayersEditor';
 
 type P = TerrainParams;
 type NumField = { k: keyof P; label: string; min: number; max: number; step: number; tip: string };
@@ -54,7 +55,7 @@ export function Inspector() {
   );
 }
 
-function IdStatus({ id, registry }: { id: string; registry: 'block' | 'biome' }) {
+export function IdStatus({ id, registry }: { id: string; registry: 'block' | 'biome' }) {
   const ed = useEditor();
   if (registry === 'block' ? !isValidBlockState(id) : !isValidRL(id)) return <span className="badge bad" title="ID inválido (formato mod:id ou mod:id[prop=valor])">inválido</span>;
   id = registry === 'block' ? blockIdOf(id) : id;
@@ -64,7 +65,7 @@ function IdStatus({ id, registry }: { id: string; registry: 'block' | 'biome' })
 }
 
 /** Propriedades conhecidas do bloco (registradas ao escolher no navegador de conteúdo). */
-function PropsHint({ value }: { value: string }) {
+export function PropsHint({ value }: { value: string }) {
   const ed = useEditor();
   const props = ed.project.contentRefs?.[blockIdOf(value)]?.properties;
   if (!props || !Object.keys(props).length) return null;
@@ -128,6 +129,7 @@ function DimensionInspector({ index }: { index: number }) {
         ))}
         <p className="hint">Clique num campo e depois num item da paleta (aba Conteúdo: blocos e fluidos de qualquer mod). Propriedades: <code>mod:id[prop=valor]</code>.</p>
       </fieldset>
+      <LayersEditor index={index} />
       <fieldset><legend>Biomas</legend>
         <datalist id="dl-biomes">{biomeOptions(ed).map((b) => <option key={b} value={b} />)}</datalist>
         {BIOMES.filter((f) => used(f.k)).map((f) => (

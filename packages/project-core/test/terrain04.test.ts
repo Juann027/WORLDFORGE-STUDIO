@@ -73,3 +73,21 @@ describe('0.4 terreno, biomas e importação', () => {
     expect(deltaExport(r.project, edited).operations).toEqual([expect.objectContaining({ op: 'add', path })]);
   });
 });
+
+describe('0.4.1 camadas no projeto', () => {
+  it('dependências, AI Context, Delta, troca de preset e projetos antigos', () => {
+    const a = base();
+    const old = parseProject(serializeProject(a).replace(/"layers": \[\],?\n\s*/g, ''));
+    expect((old.dimensions[0] as TerrainDimension).preset.params.layers).toEqual([]);
+    const b = structuredClone(a);
+    const d = b.dimensions[0] as TerrainDimension;
+    d.preset.params.layers = [{ id: 'layer-1', name: 'Mármore', block: 'coolmod:marble', enabled: true, mode: 'absolute', offset: 0, thickness: 1, fromY: 30, toY: 40 }];
+    expect(validateProject(b).filter((i) => i.level === 'error')).toEqual([]);
+    const ai = JSON.parse(String(aiContextExport(b)['manifest.json']));
+    expect(ai.ids.blocksUsed).toContain('coolmod:marble');
+    expect(ai.dependencies.map((x: { id: string }) => x.id)).toContain('coolmod');
+    const delta = deltaExport(a, b);
+    expect(delta.operations).toEqual([expect.objectContaining({ op: 'modify', path: 'data/wf_demo/worldgen/noise_settings/islands.json' })]);
+    expect(switchTerrainPreset(d, 'worldforge:mountains').preset.params.layers).toHaveLength(1);
+  });
+});

@@ -26,7 +26,8 @@ Inspector/aba Biomes → `apply()` (histórico) → `Project` → `previewTerrai
 - Biomas: zonas por continentalidade (oceano / transição / terra) + `extraBiomes` por ponto climático → partição 6×6 temperatura×umidade por zona no `multi_noise` (sem lacunas). Ruídos `_temperature`/`_humidity` só com extras.
 - Biomas do projeto = `resources["data/<ns>/worldgen/biome/<id>.json"]`, editados por `setPath` (preserva features/spawns/desconhecidos). UI: `BiomesPanel.tsx`.
 - Importação: `normalizeImportPath` (src/main/resources, pasta raiz de ZIP); worldgen de JAR entra em `resources` + `resourceOrigins` e só é exportado se modificado (`isUnmodifiedThirdParty`). `analyzeWorldgen` lista editáveis/não suportados; `EDITABLE_FIELDS` alimenta o inspector de dimensão importada.
-- Codecs reais: `npx tsx scripts/preset-packs.ts` → `cd bridge && ./gradlew test --tests '*WorldgenPresetsTest*'` (todos os presets + bioma + clima/transição/cavernas; `-Pwf.packs=<dir>`).
+- Camadas de material (0.4.1): `TerrainParams.layers: MaterialLayer[]` (ID estável `layer-N`, `newLayerId`), modo `surface` (`stone_depth`, acompanha o relevo) ou `absolute` (`y_above`/`not`, estratos). Precedência: bedrock › praia/fundo › camadas na ordem › topo/subsuperfície › profunda › `default_block`. Lista vazia/desligada = surface_rule anterior byte a byte. `materialAt`/`columnBands` = modelo TS (preview + vista lateral em `LayersEditor.tsx`); paleta grava no campo `layer:<id>`. Dimensões importadas não são tocadas.
+- Codecs reais: `npx tsx scripts/preset-packs.ts` → `cd bridge && ./gradlew test --tests '*WorldgenPresetsTest*'` (todos os presets + bioma + clima/transição/cavernas; `materialLayersInRealChunks` gera chunks reais com surface rules e confere blocos por profundidade; `-Pwf.packs=<dir>`).
 
 ## Comandos
 - `npm run dev` · `npm test` (vitest: `packages/*/test`) · `npm run typecheck` · `npm run build`
