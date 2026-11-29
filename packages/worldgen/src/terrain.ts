@@ -28,6 +28,47 @@ export interface MaterialLayer {
   /** Modo absolute: intervalo de Y inclusivo. */
   fromY: number;
   toY: number;
+  /** 0.4.2 — condições procedurais combinadas por AND (opcional; ausente/vazio = comportamento 0.4.1). */
+  conditions?: LayerCondition[];
+  /** 0.4.2 — vários materiais por faixa de ruído; `block` é o fallback quando nenhuma faixa casa. */
+  mix?: LayerMix;
+}
+
+/**
+ * Condições = surface rules nativas do 1.21.1: y_above, biome, noise_threshold, steep, temperature (frio o bastante para nevar).
+ * Umidade/continentalidade/erosão e inclinação em graus NÃO existem como surface rule vanilla (exigiriam Java): indisponíveis.
+ */
+export const LAYER_CONDITION_TYPES = ['y_range', 'biome', 'noise', 'steep', 'cold'] as const;
+export type LayerConditionType = (typeof LAYER_CONDITION_TYPES)[number];
+export const UNAVAILABLE_CONDITIONS: readonly { id: string; label: string; reason: string }[] = [
+  { id: 'humidity', label: 'Umidade/precipitação', reason: 'Sem surface rule vanilla; use a condição de bioma.' },
+  { id: 'continentalness', label: 'Continentalidade/erosão', reason: 'Parâmetros climáticos não são expostos às surface rules no 1.21.1.' },
+  { id: 'slope_degrees', label: 'Inclinação em graus', reason: 'Vanilla só tem "steep" (encosta íngreme, limiar fixo).' },
+];
+export interface LayerCondition {
+  /** ID estável dentro da camada (nomeia o arquivo de ruído). */
+  id: string;
+  type: LayerConditionType;
+  /** Inverte a condição (minecraft:not). */
+  negate?: boolean;
+  fromY?: number; toY?: number;
+  biomes?: string[];
+  /** Ruído: tamanho típico das manchas em blocos (potência de 2 → firstOctave) e faixa de valor aceita. */
+  scale?: number; min?: number; max?: number;
+}
+export interface LayerMaterial { block: string; min: number; max: number }
+export interface LayerMix { scale: number; materials: LayerMaterial[] }
+export const NOISE_SCALES = [4, 8, 16, 32, 64, 128, 256, 512, 1024] as const;
+const LAYER_NOISE_AMPLITUDES = [1, 1, 0.5] as const;
+/** firstOctave do ruído de camada: frequência base = 2^firstOctave ≈ 1/escala. */
+const octaveOf = (scale: number) => -Math.round(Math.log2(scale));
+const layerNoiseName = (dimPath: string, layerId: string, part: string) => `${dimPath}_${layerId}_${part}`.replace(/-/g, '_');
+/** Ruídos que uma camada ativa precisa: [sufixo do arquivo, escala]. */
+function layerNoises(l: MaterialLayer): [string, number][] {
+  const out: [string, number][] = [];
+  for (const c of l.conditions ?? []) if (c.type === 'noise') out.push([c.id, c.scale ?? 64]);
+  if (l.mix?.materials.length) out.push(['mix', l.mix.scale]);
+  return out;
 }
 
 /** Bioma extra posicionado num ponto climático (temperatura × umidade, -1..1) de uma zona do terreno. */
@@ -164,6 +205,23 @@ export function validateTerrain(type: TerrainPresetType, p: TerrainParams): Terr
     } else if (l.mode === 'absolute') {
       if (!Number.isInteger(l.fromY) || !Number.isInteger(l.toY) || l.fromY > l.toY || l.fromY < p.minY || l.toY > maxY) out.push({ field: 'layers', message: `${at}: intervalo Y deve estar em ${p.minY}..${maxY} com início ≤ fim` });
     } else out.push({ field: 'layers', message: `${at}: modo inválido` });
+    const cids = new Set<string>();
+    for (const c of l.conditions ?? []) {
+      const ct = `${at}, condição ${c.type}`;
+      if (!/^[a-z0-9_-]{1,32}$/.test(c.id) || cids.has(c.id)) out.push({ field: 'layers', message: `${ct}: ID inválido ou repetido` });
+      cids.add(c.id);
+      if (!(LAYER_CONDITION_TYPES as readonly string[]).includes(c.type)) out.push({ field: 'layers', message: `${ct}: tipo indisponível` });
+      if (c.type === 'y_range' && (!Number.isInteger(c.fromY) || !Number.isInteger(c.toY) || c.fromY! > c.toY!)) out.push({ field: 'layers', message: `${ct}: intervalo Y inválido` });
+      if (c.type === 'biome' && (!c.biomes?.length || c.biomes.some((b) => !isValidRL(b)))) out.push({ field: 'layers', message: `${ct}: lista de biomas vazia ou com ID inválido` });
+      if (c.type === 'noise' && (!NOISE_SCALES.includes(c.scale as never) || !(typeof c.min === 'number' && typeof c.max === 'number' && c.min <= c.max))) out.push({ field: 'layers', message: `${ct}: escala (potência de 2) ou limiares inválidos` });
+    }
+    if (l.mix) {
+      if (!NOISE_SCALES.includes(l.mix.scale as never)) out.push({ field: 'layers', message: `${at}: escala da mistura inválida` });
+      l.mix.materials.forEach((m, j) => {
+        if (!isValidBlockState(m.block)) out.push({ field: 'layers', message: `${at}, material ${j + 1}: blockstate inválido "${m.block}"` });
+        if (!(m.min <= m.max)) out.push({ field: 'layers', message: `${at}, material ${j + 1}: limiar mínimo > máximo` });
+      });
+    }
   });
   p.extraBiomes.forEach((b, i) => {
     if (!isValidRL(b.biome)) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: ID inválido "${b.biome}"` });
@@ -177,8 +235,13 @@ export function validateTerrain(type: TerrainPresetType, p: TerrainParams): Terr
 export function terrainReferencedIds(type: TerrainPresetType, p: TerrainParams): { blocks: string[]; biomes: string[] } {
   const info = TERRAIN_PRESETS[type];
   const blocks = TERRAIN_BLOCK_FIELDS.filter((f) => !info.unused.includes(f) && p[f]).map((f) => blockIdOf(p[f]));
-  for (const l of p.layers) if (l.enabled && isValidBlockState(l.block)) blocks.push(blockIdOf(l.block));
-  return { blocks: [...new Set(blocks.concat('minecraft:bedrock'))], biomes: [...new Set(zoneBiomes(type, p).map((z) => z.biome))] };
+  const biomes = zoneBiomes(type, p).map((z) => z.biome);
+  for (const l of p.layers) {
+    if (!l.enabled) continue;
+    for (const b of [l.block, ...(l.mix?.materials.map((m) => m.block) ?? [])]) if (isValidBlockState(b)) blocks.push(blockIdOf(b));
+    for (const c of l.conditions ?? []) if (c.type === 'biome') biomes.push(...(c.biomes ?? []).filter(isValidRL));
+  }
+  return { blocks: [...new Set(blocks.concat('minecraft:bedrock'))], biomes: [...new Set(biomes)] };
 }
 
 // ---------------------------------------------------------------- biomas por zona/clima
@@ -237,9 +300,33 @@ const yAbove = (y: number) => ({ type: 'minecraft:y_above', anchor: { absolute: 
  * tocam o topo exigem above_preliminary_surface para não pintar o chão das cavernas. Absolute: y_above/not → estrato em todo
  * bloco sólido do intervalo. Surface rules só substituem blocos sólidos: nunca preenchem cavernas nem ar.
  */
-function layerRule(l: MaterialLayer, depth: (o: number) => unknown, caveGuard: boolean): unknown {
-  if (l.mode === 'absolute') return cond(yAbove(l.fromY), cond({ type: 'minecraft:not', invert: yAbove(l.toY + 1) }, block(l.block)));
-  let r: unknown = block(l.block);
+function layerRule(l: MaterialLayer, depth: (o: number) => unknown, caveGuard: boolean, dimId: string): unknown {
+  const [dns, dpath] = dimId.split(':');
+  const noiseRL = (part: string) => `${dns}:${layerNoiseName(dpath, l.id, part)}`;
+  // Materiais: faixas do ruído de mistura em ordem (primeira vence) e `block` como fallback.
+  let r: unknown = l.mix?.materials.length ? {
+    type: 'minecraft:sequence',
+    sequence: [...l.mix.materials.map((m) => cond({ type: 'minecraft:noise_threshold', noise: noiseRL('mix'), min_threshold: m.min, max_threshold: m.max }, block(m.block))), block(l.block)],
+  } : block(l.block);
+  // Condições (AND): aninhadas da última para a primeira → avaliadas na ordem da lista.
+  for (const c of [...(l.conditions ?? [])].reverse()) {
+    let test: unknown =
+      c.type === 'y_range' ? null
+      : c.type === 'biome' ? { type: 'minecraft:biome', biome_is: c.biomes ?? [] }
+      : c.type === 'noise' ? { type: 'minecraft:noise_threshold', noise: noiseRL(c.id), min_threshold: c.min ?? 0, max_threshold: c.max ?? 1 }
+      : c.type === 'steep' ? { type: 'minecraft:steep' }
+      : { type: 'minecraft:temperature' };
+    if (c.type === 'y_range') {
+      const inside = cond(yAbove(c.fromY ?? 0), cond({ type: 'minecraft:not', invert: yAbove((c.toY ?? 0) + 1) }, r));
+      if (!c.negate) { r = inside; continue; }
+      // NOT (a ≤ y ≤ b) = y < a OU y > b
+      r = { type: 'minecraft:sequence', sequence: [cond({ type: 'minecraft:not', invert: yAbove(c.fromY ?? 0) }, r), cond(yAbove((c.toY ?? 0) + 1), r)] };
+      continue;
+    }
+    if (c.negate) test = { type: 'minecraft:not', invert: test };
+    r = cond(test, r);
+  }
+  if (l.mode === 'absolute') return cond(yAbove(l.fromY), cond({ type: 'minecraft:not', invert: yAbove(l.toY + 1) }, r));
   if (l.offset > 0) r = cond({ type: 'minecraft:not', invert: depth(l.offset - 1) }, r);
   r = cond(depth(l.offset + l.thickness - 1), r);
   return caveGuard && l.offset === 0 ? cond({ type: 'minecraft:above_preliminary_surface' }, r) : r;
@@ -257,7 +344,34 @@ export function newLayerId(layers: readonly MaterialLayer[]): string {
  * Bloco resultante em Y numa coluna cujo topo sólido é `top` (modelo TS das mesmas regras exportadas, para preview/vista
  * lateral). Aproximações: bedrock e camada profunda sem pontilhado; água/praia avaliadas pela coluna.
  */
-export function materialAt(type: TerrainPresetType, p: TerrainParams, top: number, y: number): string {
+/** Contexto opcional do preview. Sem contexto (vista lateral), condições de bioma/ruído/steep/cold contam como atendidas. */
+export interface MaterialContext { x: number; z: number; biome?: string; steep?: boolean; cold?: boolean }
+const noiseCache = new Map<string, Fbm2D>();
+/** Ruído de camada APROXIMADO (mesma estrutura de oitavas; valores ≠ NormalNoise nativo). */
+export function layerNoiseApprox(seed: string, noiseName: string, scale: number, x: number, z: number): number {
+  const key = `${seed}|${noiseName}`;
+  let n = noiseCache.get(key);
+  if (!n) { if (noiseCache.size > 256) noiseCache.clear(); n = new Fbm2D(key, LAYER_NOISE_AMPLITUDES); noiseCache.set(key, n); }
+  return n.sample(x, z, 2 ** octaveOf(scale));
+}
+function layerBlock(p: TerrainParams, l: MaterialLayer, y: number, ctx?: MaterialContext): string | null {
+  const nz = (part: string, scale: number) => layerNoiseApprox(p.seed, `${l.id}_${part}`, scale, ctx!.x, ctx!.z);
+  for (const c of l.conditions ?? []) {
+    let ok: boolean;
+    if (c.type === 'y_range') ok = y >= (c.fromY ?? 0) && y <= (c.toY ?? 0);
+    else if (!ctx) ok = true;
+    else if (c.type === 'biome') ok = !!ctx.biome && (c.biomes ?? []).includes(ctx.biome);
+    else if (c.type === 'noise') { const v = nz(c.id, c.scale ?? 64); ok = v >= (c.min ?? 0) && v <= (c.max ?? 1); }
+    else if (c.type === 'steep') ok = !!ctx.steep;
+    else ok = !!ctx.cold;
+    if (ctx || c.type === 'y_range') { if (c.negate) ok = !ok; }
+    if (!ok) return null;
+  }
+  if (ctx && l.mix?.materials.length) { const v = nz('mix', l.mix.scale); for (const m of l.mix.materials) if (v >= m.min && v <= m.max) return blockIdOf(m.block); }
+  return blockIdOf(l.block);
+}
+
+export function materialAt(type: TerrainPresetType, p: TerrainParams, top: number, y: number, ctx?: MaterialContext): string {
   const info = TERRAIN_PRESETS[type];
   const d = top - y;
   if (y <= p.minY + 2) return 'minecraft:bedrock';
@@ -266,7 +380,7 @@ export function materialAt(type: TerrainPresetType, p: TerrainParams, top: numbe
   if (info.hasOcean && nearTop && (wet || top < p.seaLevel + p.beachHeight)) return blockIdOf(wet ? p.seabedBlock : p.beachBlock);
   for (const l of p.layers) {
     if (!l.enabled) continue;
-    if (l.mode === 'absolute' ? y >= l.fromY && y <= l.toY : d >= l.offset && d <= l.offset + l.thickness - 1) return blockIdOf(l.block);
+    if (l.mode === 'absolute' ? y >= l.fromY && y <= l.toY : d >= l.offset && d <= l.offset + l.thickness - 1) { const b = layerBlock(p, l, y, ctx); if (b) return b; }
   }
   if (d <= 0) return blockIdOf(p.surfaceBlock);
   if (nearTop) return blockIdOf(p.subsurfaceBlock);
@@ -293,6 +407,7 @@ export function terrainNoiseIds(type: TerrainPresetType, dimensionId: string, p:
   const out = [`${id}_${TERRAIN_PRESETS[type].noiseSuffix}`];
   if (p.caves) out.push(`${id}_caves`);
   if (p.extraBiomes.length) out.push(`${id}_temperature`, `${id}_humidity`);
+  for (const l of p.layers) if (l.enabled) for (const [part] of layerNoises(l)) out.push(`${id.split(':')[0]}:${layerNoiseName(parseRL(dimensionId).path, l.id, part)}`);
   return out;
 }
 
@@ -364,7 +479,7 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
       bedrock,
       ...(info.hasOcean ? [[0, false], ...(p.subsurfaceDepth > 0 ? [[p.subsurfaceDepth, true]] : [])].map(([d, st]) =>
         cond(depth(d as number), cond({ type: 'minecraft:not', invert: aboveBeach(st as boolean) }, { type: 'minecraft:sequence', sequence: [cond(aboveWater(st as boolean), block(p.beachBlock)), block(p.seabedBlock)] }))) : []),
-      ...active.map((l) => layerRule(l, depth, p.caves && info.shape !== 'floating')),
+      ...active.map((l) => layerRule(l, depth, p.caves && info.shape !== 'floating', `${ns}:${path}`)),
       cond(depth(0), block(p.surfaceBlock)),
       ...(p.subsurfaceDepth > 0 ? [cond(depth(p.subsurfaceDepth), block(p.subsurfaceBlock))] : []),
       ...deep,
@@ -415,6 +530,7 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
     [`data/${ns}/worldgen/noise/${path}_${info.noiseSuffix}.json`]: { firstOctave: info.noise.firstOctave, amplitudes: [...info.noise.amplitudes] },
   };
   if (p.caves) out[`data/${ns}/worldgen/noise/${path}_caves.json`] = { firstOctave: -6, amplitudes: [1, 0.5] };
+  for (const l of active) for (const [part, scale] of layerNoises(l)) out[`data/${ns}/worldgen/noise/${layerNoiseName(path, l.id, part)}.json`] = { firstOctave: octaveOf(scale), amplitudes: [...LAYER_NOISE_AMPLITUDES] };
   if (climate) for (const s of ['temperature', 'humidity']) out[`data/${ns}/worldgen/noise/${path}_${s}.json`] = { firstOctave: -6, amplitudes: [1, 1, 0.5] };
   out[`data/${ns}/worldgen/noise_settings/${path}.json`] = noiseSettings;
   return out;
@@ -467,7 +583,7 @@ export function previewTerrain(type: TerrainPresetType, dimensionId: string, p: 
       const ct = climate ? binCenter(climate.t.sample(x, z, climate.f)) : 0, ch = climate ? binCenter(climate.h.sample(x, z, climate.f)) : 0;
       const zone = !info.hasOcean ? 'land' : s < p.islandThreshold - tw ? 'ocean' : s < p.islandThreshold + tw ? 'transition' : 'land';
       biomes[k] = zone === 'transition' ? bi(p.transitionBiome) : bi(nearest(zone === 'ocean' ? oceanC : landC, ct, ch));
-      surface[k] = si(materialAt(type, p, top, top));
+      surface[k] = si(materialAt(type, p, top, top, { x, z, biome: biomePalette[biomes[k]] }));
     }
   }
   return { source: 'approximate', dimension: dimensionId, ...g, seaLevel: p.seaLevel, heights, water, biomePalette, biomes, surfacePalette, surface };

@@ -65,7 +65,7 @@ class WorldgenPresetsTest {
         withPack((worldgen, stems) -> {
             Registry<Biome> biomes = worldgen.registryOrThrow(Registries.BIOME);
             // Ilhas: terracotta Y 20..30 (absoluta) precede clay 4..6 abaixo do topo (relativa); diamond desligada.
-            int strata = 0, clay = 0, stone = 0, landCols = 0;
+            int strata = 0, clay = 0, stone = 0, landCols = 0, cliff = 0;
             for (int cx = -8; cx < 8; cx += 2) for (int cz = -8; cz < 8; cz += 2) {
                 ProtoChunk ch = chunk(worldgen, stems, biomes, "ocean_islands", new ChunkPos(cx, cz), null);
                 for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
@@ -84,22 +84,42 @@ class WorldgenPresetsTest {
             }
             System.out.printf("[WorldForge] camadas ilhas: terracotta %d, clay %d, stone %d, colunas de terra %d%n", strata, clay, stone, landCols);
             assertTrue(strata > 1000 && clay > 100 && landCols > 20, "camadas não verificadas o suficiente");
+            // Montanhas: andesite só em encostas íngremes (condição vanilla steep).
+            int tops = 0;
+            for (int cx = -16; cx < 16; cx += 4) for (int cz = -16; cz < 16; cz += 4) {
+                ProtoChunk ch = chunk(worldgen, stems, biomes, "mountains", new ChunkPos(cx, cz), null);
+                for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) { int top = topSolid(ch, x, z); if (top < 64) continue; tops++; if (ch.getBlockState(new BlockPos(x, top, z)).is(Blocks.ANDESITE)) cliff++; }
+            }
+            System.out.printf("[WorldForge] steep: andesite em %d/%d topos%n", cliff, tops);
+            assertTrue(cliff > 0 && cliff < tops / 2, "condição steep: " + cliff + "/" + tops);
 
             // Continentes (cavernas): topo relativo moss_block, estrato tuff -20..-10; surface rules não preenchem ar.
-            int moss = 0, landTop = 0, tuff = 0, air = 0;
-            for (int cx = -6; cx < 6; cx += 3) for (int cz = -6; cz < 6; cz += 3) {
+            // 0.4.2: duna só em deserto (AND bioma) com mistura sand/red_sand; tuff só onde o ruído ≥ 0 (resto deepslate).
+            int moss = 0, landTop = 0, tuff = 0, deepNoTuff = 0, air = 0, sand = 0, redSand = 0;
+            for (int cx = -40; cx < 40; cx += 8) for (int cz = -40; cz < 40; cz += 8) {
                 Set<Long> airBefore = new java.util.HashSet<>();
                 ProtoChunk ch = chunk(worldgen, stems, biomes, "continents", new ChunkPos(cx, cz), airBefore);
-                for (long pos : airBefore) { assertTrue(ch.getBlockState(BlockPos.of(pos)).isAir(), "surface rule preencheu ar em " + BlockPos.of(pos)); air++; }
+                for (long pos : airBefore) {
+                    BlockState st = ch.getBlockState(BlockPos.of(pos));
+                    // Exceção vanilla: icebergs do frozen_ocean (SurfaceSystem.frozenOceanExtension), não surface rules do WorldForge.
+                    if (st.is(Blocks.PACKED_ICE) || st.is(Blocks.SNOW_BLOCK) || st.is(Blocks.BLUE_ICE)) continue;
+                    assertTrue(st.isAir(), "surface rule preencheu ar em " + BlockPos.of(pos) + ": " + st); air++;
+                }
                 for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
                     int top = topSolid(ch, x, z);
-                    if (top >= 66) { landTop++; if (ch.getBlockState(new BlockPos(x, top, z)).is(Blocks.MOSS_BLOCK)) moss++; }
-                    for (int y = -20; y <= -10; y++) { BlockState st = ch.getBlockState(new BlockPos(x, y, z)); if (!st.isAir() && st.getFluidState().isEmpty() && top - y > 3) { assertSame(Blocks.TUFF, st.getBlock(), "estrato profundo y=" + y); tuff++; } }
+                    BlockPos tp = new BlockPos(ch.getPos().getMinBlockX() + x, top, ch.getPos().getMinBlockZ() + z);
+                    Block tb = ch.getBlockState(tp).getBlock();
+                    boolean desert = new BiomeManager(ch, 1337L).getBiome(tp).is(ResourceLocation.parse("minecraft:desert"));
+                    if (top >= 66 && desert) { assertTrue(tb == Blocks.SAND || tb == Blocks.RED_SAND, "duna em deserto: " + tb); if (tb == Blocks.SAND) sand++; else redSand++; }
+                    else if (top >= 66) { landTop++; if (tb == Blocks.MOSS_BLOCK) moss++; assertNotSame(Blocks.RED_SAND, tb, "mistura fora do bioma"); }
+                    for (int y = -20; y <= -10; y++) { BlockState st = ch.getBlockState(new BlockPos(x, y, z)); if (!st.isAir() && st.getFluidState().isEmpty() && top - y > 3) {
+                        assertTrue(st.is(Blocks.TUFF) || st.is(Blocks.DEEPSLATE), "estrato profundo y=" + y + ": " + st); if (st.is(Blocks.TUFF)) tuff++; else deepNoTuff++; } }
                 }
             }
-            System.out.printf("[WorldForge] camadas continentes: moss %d/%d topos de terra, tuff %d, ar preservado %d%n", moss, landTop, tuff, air);
+            System.out.printf("[WorldForge] camadas continentes: moss %d/%d topos de terra, deserto sand %d/red_sand %d, tuff %d × deepslate %d, ar preservado %d%n", moss, landTop, sand, redSand, tuff, deepNoTuff, air);
             assertTrue(landTop > 50 && moss >= landTop * 0.9, "topo relativo não acompanhou o relevo");
-            assertTrue(tuff > 1000 && air > 1000);
+            assertTrue(sand > 20 && redSand > 20, "mistura por ruído sem os dois materiais");
+            assertTrue(tuff > 1000 && deepNoTuff > 1000 && air > 1000, "condição de ruído não dividiu o estrato");
         });
     }
 

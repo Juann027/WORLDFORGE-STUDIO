@@ -162,3 +162,11 @@ button.attention { outline: 2px solid #f2c66d; box-shadow: 0 0 6px #f2c66d88; }
 .sideview .axis { display: flex; flex-direction: column; justify-content: space-between; height: 220px; font-size: 10px; opacity: 0.7; }
 .sideview .col { display: flex; flex-direction: column; align-items: center; width: 44px; }
 .sideview .stack { width: 32px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #0006; }
+/* 0.4.2 — regras procedurais */
+.layer-rules { margin-top: 4px; font-size: 12px; }
+.layer-rules .cond { flex-wrap: wrap; gap: 4px; }
+.layer-rules .cond input[type=number] { width: 56px; }
+.layer-rules .cond.active { outline: 1px solid #4a9eff; }
+.layer-rules .chips code { margin-right: 4px; }
+.distmap { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+.distmap canvas { width: 128px; height: 128px; image-rendering: pixelated; border: 1px solid #0006; }

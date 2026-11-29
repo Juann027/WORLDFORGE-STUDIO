@@ -20,7 +20,14 @@ if (c.preset.type !== 'worldforge:imported') Object.assign(c.preset.params, {
 const L = (id: string, block: string, mode: 'surface' | 'absolute', a: number, b: number) => ({ id, name: id, block, enabled: true, mode, offset: mode === 'surface' ? a : 0, thickness: mode === 'surface' ? b : 1, fromY: mode === 'absolute' ? a : 0, toY: mode === 'absolute' ? b : 0 });
 const oi = p.dimensions.find((d) => d.id === 'wf_presets:ocean_islands')!;
 if (oi.preset.type !== 'worldforge:imported') oi.preset.params.layers = [L('strata', 'minecraft:terracotta', 'absolute', 20, 30), L('clay', 'minecraft:clay', 'surface', 4, 3), { ...L('off', 'minecraft:diamond_block', 'absolute', -60, 200), enabled: false }];
-if (c.preset.type !== 'worldforge:imported') c.preset.params.layers = [L('moss', 'minecraft:moss_block', 'surface', 0, 1), L('tuff', 'minecraft:tuff', 'absolute', -20, -10)];
+if (c.preset.type !== 'worldforge:imported') c.preset.params.layers = [
+  // 0.4.2: bioma (AND) + mistura por ruído com fallback; estrato condicionado a ruído.
+  { ...L('dune', 'minecraft:sand', 'surface', 0, 1), conditions: [{ id: 'c1', type: 'biome' as const, biomes: ['minecraft:desert'] }], mix: { scale: 16, materials: [{ block: 'minecraft:red_sand', min: 0, max: 5 }] } },
+  L('moss', 'minecraft:moss_block', 'surface', 0, 1),
+  { ...L('tuff', 'minecraft:tuff', 'absolute', -20, -10), conditions: [{ id: 'c1', type: 'noise' as const, scale: 32, min: 0, max: 5 }] },
+];
+const mt = p.dimensions.find((d) => d.id === 'wf_presets:mountains')!;
+if (mt.preset.type !== 'worldforge:imported') Object.assign(mt.preset.params, { islandScale: 96, islandHeight: 160 }), mt.preset.params.layers = [{ ...L('cliff', 'minecraft:andesite', 'surface', 0, 2), conditions: [{ id: 'c1', type: 'steep' as const }] }];
 const f = p.dimensions.find((d) => d.id === 'wf_presets:floating_islands')!;
 if (f.preset.type !== 'worldforge:imported') f.preset.params.caves = true;
 const errors = validateProject(p).filter((i) => i.level === 'error');

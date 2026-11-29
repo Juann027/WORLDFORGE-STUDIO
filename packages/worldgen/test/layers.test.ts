@@ -43,3 +43,34 @@ describe('camadas de material', () => {
     expect(newLayerId([L({ id: 'layer-1' }), L({ id: 'layer-3' })])).toBe('layer-2');
   });
 });
+
+describe('regras procedurais (0.4.2)', () => {
+  it('condições AND, negação, mistura com fallback e ruídos gerados', () => {
+    const layer = L({ id: 'layer-2', mode: 'surface', offset: 0, thickness: 1, block: 'minecraft:sand',
+      conditions: [{ id: 'c1', type: 'biome', biomes: ['mymod:dunes'] }, { id: 'c2', type: 'noise', scale: 32, min: -0.2, max: 0.4, negate: true }, { id: 'c3', type: 'steep' }, { id: 'c4', type: 'y_range', fromY: 60, toY: 90 }],
+      mix: { scale: 16, materials: [{ block: 'othermod:glass_sand', min: 0.3, max: 2 }] } });
+    const p = { ...terrainDefaults('worldforge:flat'), layers: [layer] };
+    expect(validateTerrain('worldforge:flat', p)).toEqual([]);
+    const files = generateTerrain('worldforge:flat', 'wf:d', p);
+    expect(files['data/wf/worldgen/noise/d_layer_2_c2.json']).toEqual({ firstOctave: -5, amplitudes: [1, 1, 0.5] });
+    expect(files['data/wf/worldgen/noise/d_layer_2_mix.json']).toEqual({ firstOctave: -4, amplitudes: [1, 1, 0.5] });
+    const r = (rule('worldforge:flat', p).sequence as any[])[1]; // após bedrock
+    expect(r.if_true.type).toBe('minecraft:stone_depth');
+    const biome = r.then_run;
+    expect(biome.if_true).toEqual({ type: 'minecraft:biome', biome_is: ['mymod:dunes'] });
+    expect(biome.then_run.if_true).toEqual({ type: 'minecraft:not', invert: { type: 'minecraft:noise_threshold', noise: 'wf:d_layer_2_c2', min_threshold: -0.2, max_threshold: 0.4 } });
+    expect(biome.then_run.then_run.if_true.type).toBe('minecraft:steep');
+    const mix = biome.then_run.then_run.then_run.then_run.then_run; // y_range → y_above/not → mistura
+    expect(mix.sequence[0].if_true).toMatchObject({ type: 'minecraft:noise_threshold', noise: 'wf:d_layer_2_mix' });
+    expect(mix.sequence.at(-1).result_state.Name).toBe('minecraft:sand');
+    const ids = terrainReferencedIds('worldforge:flat', p);
+    expect(ids.blocks).toContain('othermod:glass_sand');
+    expect(ids.biomes).toContain('mymod:dunes');
+    // Desligada: sem ruídos nem referências.
+    const off = { ...p, layers: [{ ...layer, enabled: false }] };
+    expect(Object.keys(generateTerrain('worldforge:flat', 'wf:d', off)).some((k) => k.includes('layer_2'))).toBe(false);
+    expect(validateTerrain('worldforge:flat', { ...p, layers: [{ ...layer, conditions: [{ id: 'c1', type: 'noise', scale: 30, min: 1, max: 0 }] }] })).toHaveLength(1);
+    // Modelo TS: y fora do intervalo → camada não se aplica.
+    expect(materialAt('worldforge:flat', p, 100, 100, { x: 0, z: 0, biome: 'mymod:dunes', steep: true })).toBe('minecraft:grass_block');
+  });
+});

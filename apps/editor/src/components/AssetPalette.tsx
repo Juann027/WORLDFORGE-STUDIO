@@ -76,7 +76,12 @@ export function AssetPalette() {
       ...(ref ? { contentRefs: { ...q.contentRefs, [blockId]: ref } } : {}),
       dimensions: q.dimensions.map((d, i) => (i === idx && isTerrainDimension(d) ? { ...d, preset: { ...d.preset, params: field.startsWith('layer:')
         // Campo de camada personalizada: "layer:<id>" (mesma paleta/navegador de conteúdo, mesmo passo do histórico).
-        ? { ...d.preset.params, layers: d.preset.params.layers.map((l) => (l.id === field.slice(6) ? { ...l, block: blockId } : l)) }
+        // "layer:<id>" = bloco/fallback da camada; "layer:<id>:mix:<j>" = material j da mistura.
+        ? { ...d.preset.params, layers: d.preset.params.layers.map((l) => {
+          const [, lid, , j] = field.split(':');
+          if (l.id !== lid) return l;
+          return j === undefined || !l.mix ? { ...l, block: blockId } : { ...l, mix: { ...l.mix, materials: l.mix.materials.map((m, k) => (k === Number(j) ? { ...m, block: blockId } : m)) } };
+        }) }
         : { ...d.preset.params, [field]: blockId } } } : d)),
     }));
   };
