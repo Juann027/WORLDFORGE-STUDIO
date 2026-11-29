@@ -1,11 +1,17 @@
 // CLI determinística: wf <new|validate|export|delta> — mesmas funções do editor, sem IA.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { aiContextExport, createProject, deltaExport, fullProjectExport, minecraftExport, parseProject, serializeProject, validateProject, type FileMap } from './index';
 
 const [cmd, ...args] = process.argv.slice(2);
 const opt = (name: string, def?: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : def; };
 const load = (f: string) => parseProject(readFileSync(f, 'utf8'));
+/** Binários guardados em <pasta do projeto>/assets/<path> (NBTs de estruturas etc.). */
+const bins = (f: string) => {
+  const out: Record<string, Uint8Array> = {};
+  for (const a of load(f).assets) { const b = join(dirname(f), 'assets', a.path); if (a.stored && existsSync(b)) out[a.path] = new Uint8Array(readFileSync(b)); }
+  return out;
+};
 function write(out: string, files: FileMap) {
   for (const [p, c] of Object.entries(files)) { const f = join(out, p); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, c); }
   console.log(`${Object.keys(files).length} arquivos → ${out}`);
@@ -29,12 +35,13 @@ switch (cmd) {
   case 'export': {
     const p = load(args[0]);
     const kind = opt('kind', 'minecraft');
-    const files = kind === 'ai' ? aiContextExport(p) : kind === 'full' ? fullProjectExport(p, {}) : minecraftExport(p);
+    const b = bins(args[0]);
+    const files = kind === 'ai' ? aiContextExport(p, b) : kind === 'full' ? fullProjectExport(p, b) : minecraftExport(p, b);
     write(opt('out', `workspace/exports/${p.meta.id}/${kind}`)!, files);
     break;
   }
   case 'delta': {
-    const d = deltaExport(load(args[0]), load(args[1]));
+    const d = deltaExport(load(args[0]), load(args[1]), bins(args[1]));
     write(opt('out', 'workspace/exports/delta')!, d.files);
     break;
   }

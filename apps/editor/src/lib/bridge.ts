@@ -1,5 +1,5 @@
 import type { TerrainSample } from '@worldforge/worldgen';
-import type { ContentKind } from '@worldforge/project-core';
+import type { ContentKind, FileMap } from '@worldforge/project-core';
 
 export interface BridgeHello {
   app: string; protocol: number; bridgeVersion: string; minecraft: string; loader: string; loaderVersion: string;
@@ -96,9 +96,20 @@ export class BridgeClient {
       throw e;
     }
   }
-  apply(body: { namespace: string; dimension: string; seed: string; files: Record<string, string> }) { return this.call<ApplyStatus>('/v1/apply', body, 15000); }
+  /** Texto em `files`; NBTs autorizados em `binaries` (base64) — o Bridge decodifica, valida e grava os bytes intactos. */
+  apply(body: { namespace: string; dimension: string; seed: string; files: FileMap }) {
+    const files: Record<string, string> = {}, binaries: Record<string, string> = {};
+    for (const [k, v] of Object.entries(body.files)) if (typeof v === 'string') files[k] = v; else binaries[k] = toBase64(v);
+    return this.call<ApplyStatus>('/v1/apply', { ...body, files, ...(Object.keys(binaries).length ? { binaries } : {}) }, 30000);
+  }
   applyStatus() { return this.call<ApplyStatus>('/v1/apply/status', undefined, 5000); }
   teleport(dimension: string, x: number, z: number) { return this.call<{ ok: boolean; player: string }>('/v1/teleport', { dimension, x, z }); }
+}
+
+export function toBase64(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
 }
 
 function diagnose(url: string, e: unknown, timeoutMs: number): string {

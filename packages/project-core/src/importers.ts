@@ -24,7 +24,8 @@ export interface ImportReport {
  * "src/main/resources/data/x/..." e "meu_pack/data/x/..." → "data/x/...".
  */
 export function normalizeImportPath(raw: string): string {
-  const path = raw.replace(/\\/g, '/').replace(/^\/+/, '');
+  // 1.21 renomeou data/<ns>/structures → structure.
+  const path = raw.replace(/\\/g, '/').replace(/^\/+/, '').replace(/(^|\/)(data\/[a-z0-9_.-]+\/)structures\/(.+\.nbt)$/, '$1$2structure/$3');
   if (/^(assets|data)\//.test(path) || path.startsWith('META-INF/') || path === 'pack.mcmeta') return path;
   const m = /(?:^|\/)((?:assets|data)\/[a-z0-9_.-]+\/.*)$/.exec(path);
   if (m) return m[1];
@@ -33,6 +34,8 @@ export function normalizeImportPath(raw: string): string {
 }
 
 const MAX_STORED_PNG = 256 * 1024;
+/** Structure NBT do usuário guardado como binário (mesmo limite de MAX_STRUCTURE_NBT). */
+const MAX_STORED_NBT = 1024 * 1024;
 const MAX_ENTRIES = 20000;
 const FUTURE = { '.nbt': 'nbt', '.schem': 'schem', '.bbmodel': 'bbmodel' } as const;
 
@@ -49,8 +52,8 @@ function kindOf(path: string): AssetKind {
   if (path.endsWith('.png')) return 'texture';
   if (/^assets\/[^/]+\/blockstates\//.test(path)) return 'blockstate';
   if (/^assets\/[^/]+\/models\//.test(path)) return 'model';
-  if (path.startsWith('data/')) return 'data';
   for (const [ext, k] of Object.entries(FUTURE)) if (path.endsWith(ext)) return k;
+  if (path.startsWith('data/')) return 'data';
   if (path.endsWith('.json')) return 'json';
   return 'other';
 }
@@ -101,12 +104,18 @@ export function importEntries(project: Project, entries: ImportEntry[], source: 
     if (path.startsWith('META-INF/') || path === 'pack.mcmeta') continue;
     const kind = kindOf(path);
     if (kind === 'other') { ignored.push(path); continue; }
-    if (kind === 'nbt' || kind === 'schem' || kind === 'bbmodel') warnings.push(`${path}: ${kind.toUpperCase()} indexado; edição suportada futuramente.`);
+    if (kind === 'schem' || kind === 'bbmodel') warnings.push(`${path}: ${kind.toUpperCase()} indexado; edição suportada futuramente.`);
     const entry: AssetEntry = { path, kind, origin, source, sha256: sha256(e.bytes), size: e.bytes.length, stored: false };
     if (modId) entry.modId = modId;
     const block = blockIdFromPath(path);
     if (block) entry.blockId = block;
     if (kind === 'texture' && e.bytes.length <= MAX_STORED_PNG) { binaries[path] = e.bytes; entry.stored = true; }
+    // Structure NBT do usuário: bytes guardados intactos (exportados só se uma estrutura ativa o usar). De JAR/vanilla: só índice.
+    if (kind === 'nbt' && /^data\/[a-z0-9_.-]+\/structure\/[a-z0-9_./-]+\.nbt$/.test(path) && EXPORTABLE_ORIGINS.has(origin)) {
+      if (e.bytes.length > MAX_STORED_NBT) warnings.push(`${path}: NBT acima de ${MAX_STORED_NBT / 1024} KiB, só indexado.`);
+      else if (!(e.bytes[0] === 0x1f && e.bytes[1] === 0x8b)) warnings.push(`${path}: não é Structure NBT (gzip), só indexado.`);
+      else { binaries[path] = e.bytes; entry.stored = true; }
+    }
     // JSON de datapack/pacote do usuário vira recurso editável preservado; JSON de JAR/vanilla fica só indexado.
     // Worldgen de JAR de mod também vira recurso editável, marcado com a origem: só é exportado se modificado (override).
     const wg = path.endsWith('.json') ? worldgenKindOf(path) : null;

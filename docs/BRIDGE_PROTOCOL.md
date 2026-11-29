@@ -16,7 +16,7 @@ Segurança: só loopback; `Host` e `Origin` precisam ser `localhost`/`127.0.0.1`
 | `GET /v1/sample/status?id=&have=<passada>` | `{state: running\|done\|cancelled\|timeout\|failed, progress, pass, passes, elapsedMs, threads, metrics[], sample?}` — `sample` só se houver passada nova (`partial` até a última) |
 | `POST /v1/sample/cancel {id}` | cancelamento cooperativo (para em ms; tarefas na fila saem sem trabalhar) |
 | `POST /v1/sample {…}` | compatibilidade: modo fast, até 20 s |
-| `POST /v1/apply {namespace, dimension, seed, files}` (≤ 512 KiB, só cliente) | grava o datapack num mundo NOVO `wf-<ns>-<hash8>` e o cria/abre; mesmo datapack+seed reabre o mesmo mundo |
+| `POST /v1/apply {namespace, dimension, seed, files, binaries?}` (texto ≤ 512 KiB; `binaries` = Structure NBT base64 em `data/<ns>/structure/*.nbt`, ≤ 1 MiB cada/3 MiB total; só cliente) | grava o datapack num mundo NOVO `wf-<ns>-<hash8>` e o cria/abre; mesmo datapack+seed reabre o mesmo mundo |
 | `GET /v1/apply/status` | `{state: idle\|leaving\|creating\|opening\|loading\|ready\|failed, world, action, error}` |
 | `POST /v1/teleport {dimension, x, z}` | teleporta o 1º jogador; só em mundos `wf-*` (409 caso contrário) |
 

@@ -1,4 +1,4 @@
-import type { OresModule, TerrainParams, TerrainPresetType } from '@worldforge/worldgen';
+import type { OresModule, StructureNbtSummary, StructuresModule, TerrainParams, TerrainPresetType } from '@worldforge/worldgen';
 import type { CalamidadeModule } from '@worldforge/calamidade';
 
 export const PROJECT_FORMAT = 'worldforge-project';
@@ -6,7 +6,7 @@ export const PROJECT_FORMAT_VERSION = 1;
 export const PROJECT_FILE = 'worldforge.project.json';
 export const TARGET = { minecraft: '1.21.1', loader: 'neoforge', loaderRange: '[21.1,21.2)', java: 21, packFormat: 48 } as const;
 
-/** Módulos navegáveis. `terrain`, `biomes` (0.4) e `ores` (0.5) têm editor funcional; os demais são reservados. */
+/** Módulos navegáveis. `terrain`, `biomes` (0.4), `ores` (0.5) e `structures` (0.6.1) têm editor funcional; os demais são reservados. */
 export const MODULE_IDS = ['terrain', 'biomes', 'ores', 'structures', 'vegetation', 'mob_spawns', 'atmosphere', 'events', 'calamidade'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
@@ -65,6 +65,8 @@ export interface AssetEntry {
   color?: string;
   /** Conteúdo binário salvo em <projeto>/assets/<path>. */
   stored: boolean;
+  /** Resumo de Structure NBT (dimensões, materiais), calculado na importação. */
+  structure?: StructureNbtSummary;
   [k: string]: unknown;
 }
 
@@ -101,7 +103,7 @@ export interface Project {
   /** Recursos JSON Minecraft importados, por caminho (data/... ou assets/...), preservados verbatim. */
   resources: Record<string, unknown>;
   assets: AssetEntry[];
-  modules: { calamidade: CalamidadeModule; ores?: OresModule; [k: string]: unknown };
+  modules: { calamidade: CalamidadeModule; ores?: OresModule; structures?: StructuresModule; [k: string]: unknown };
   /** ID original (sem propriedades) → origem. Opcional; preservado verbatim. */
   contentRefs?: Record<string, ContentRef>;
   /** Caminho de recurso → origem (recursos de worldgen importados de JARs de mods). */

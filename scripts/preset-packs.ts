@@ -2,8 +2,9 @@
 // para validação nos codecs reais: cd bridge && ./gradlew test --tests '*WorldgenPresetsTest*'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { addBiome, createDimension, createProject, minecraftExport, setPath, validateProject } from '../packages/project-core/src/index';
-import { TERRAIN_PRESET_TYPES } from '../packages/worldgen/src/index';
+import { gzipSync } from 'node:zlib';
+import { addBiome, createDimension, createProject, datapackHash, importEntries, minecraftExport, previewDatapackFiles, setPath, sha256, validateProject, withStructures } from '../packages/project-core/src/index';
+import { STRUCTURE_DEFAULTS, TERRAIN_PRESET_TYPES, encodeStructureNbt, spreadCandidate } from '../packages/worldgen/src/index';
 
 const out = process.argv[2] ?? 'bridge/build/wf-packs/all';
 let p = createProject({ id: 'presets', name: 'Presets 0.4', namespace: 'wf_presets' });
@@ -37,13 +38,26 @@ p.modules.ores = { ores: [
   { id: 'wfglobal', name: 'WF Global', enabled: true, targets: [{ target: 'minecraft:stone', state: 'minecraft:raw_copper_block' }], minY: 0, maxY: 60, distribution: 'uniform', size: 6, count: 4, rarity: 2, discardOnAir: 0.5, biomes: ['minecraft:desert'] },
   { id: 'dia', name: 'Diamante', enabled: true, reuse: 'minecraft:ore_diamond', targets: [], minY: 0, maxY: 0, distribution: 'uniform', size: 0, count: 0, rarity: 1, discardOnAir: 0, biomes: ['wf_presets:mist'] },
 ] };
+// 0.6.1 — estrutura: NBT importado (torre 3×4×3 de ouro + degrau) → jigsaw de peça única no bioma mist; set com frequência < 1.
+const tower = new Uint8Array(gzipSync(encodeStructureNbt({ size: [3, 4, 3], palette: [{ Name: 'minecraft:gold_block' }, { Name: 'minecraft:oak_stairs', Properties: { facing: 'east', half: 'bottom', shape: 'straight', waterlogged: 'false' } }],
+  blocks: [...[0, 1, 2].flatMap((x) => [0, 1, 2].map((z) => ({ pos: [x, 0, z] as [number, number, number], state: 0 }))), ...[1, 2, 3].map((y) => ({ pos: [1, y, 1] as [number, number, number], state: 0 })), { pos: [0, 1, 0], state: 1 }] })));
+const imp = importEntries(p, [{ path: 'data/wf_presets/structure/tower.nbt', bytes: tower }], 'tower.nbt', 'file');
+const spread = { spacing: 6, separation: 2, salt: 4242, frequency: 0.75, spreadType: 'linear' as const };
+p = withStructures(imp.project, {
+  structures: [{ id: 'tower', name: 'Torre', template: 'wf_presets:tower', ...structuredClone(STRUCTURE_DEFAULTS), biomes: ['wf_presets:mist'] }],
+  sets: [{ id: 'towers', name: 'Torres', enabled: true, structures: [{ structure: 'tower', weight: 1 }], ...spread }],
+});
 const errors = validateProject(p).filter((i) => i.level === 'error');
 if (errors.length) { console.error(errors); process.exit(1); }
 rmSync(out, { recursive: true, force: true });
-for (const [k, v] of Object.entries(minecraftExport(p))) {
+for (const [k, v] of Object.entries(minecraftExport(p, imp.binaries))) {
   if (!k.startsWith('datapack/')) continue;
   const dest = join(out, k.slice('datapack/'.length));
   mkdirSync(dirname(dest), { recursive: true });
   writeFileSync(dest, v);
 }
+// Expectativas para o teste Java: hash do Preview (= ClientWorlds.hash), sha do NBT, candidatos random_spread do editor.
+const candidates = [];
+for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) candidates.push({ rx: i, rz: j, ...spreadCandidate(1337n, spread, i, j) });
+writeFileSync(join(out, 'wf-expect.json'), JSON.stringify({ seed: '1337', previewHash: datapackHash(previewDatapackFiles(p, imp.binaries), '1337'), nbtSha256: sha256(tower), nbtPath: 'data/wf_presets/structure/tower.nbt', goldBlocks: 12, candidates }));
 console.log(`datapack: ${out} (${p.dimensions.length} dimensões)`);

@@ -36,6 +36,13 @@ Inspector/aba Biomes → `apply()` (histórico) → `Project` → `previewTerrai
 - Teste: `WorldgenPresetsTest.oresInRealChunks` coloca a placed_feature real (`placeWithBiomeCheck`) num `WorldGenLevel` mínimo (Proxy) sobre ProtoChunks, com tags de bloco ligadas via `TagLoader`.
 - Codecs reais: `npx tsx scripts/preset-packs.ts` → `cd bridge && ./gradlew test --tests '*WorldgenPresetsTest*'` (todos os presets + bioma + clima/transição/cavernas; `materialLayersInRealChunks` gera chunks reais com surface rules e confere blocos por profundidade; `-Pwf.packs=<dir>`).
 
+## Estruturas (0.6.1)
+- `modules.structures {structures: StructureDef[], sets: StructureSetDef[]}` (`worldgen/structures.ts`): template NBT (`data/<ns>/structure/*.nbt`) ou `reuse` de structure existente → `template_pool/<id>` (single_pool_element) + `structure/<id>` (`minecraft:jigsaw`, size 1, start_height + heightmap, terrain_adaptation) → `structure_set/<id>` (`random_spread`, peso por entrada). Leitor/escritor NBT mínimo, `spreadCandidate` (= `RandomSpreadStructurePlacement`).
+- `project-core/src/structures.ts`: `applyStructures` (em `buildResources`), validação (alcance GLOBAL), `binaryResources` (só NBT do usuário, referenciado por estrutura ativa, sha256 conferido). Exports recebem `binaries`: `minecraftExport/aiContextExport/deltaExport/previewDatapackFiles/previewWorldKey(p, …, binaries)`; `datapackHash` = `ClientWorlds.hash` (bytes). NBT entra como arquivo (nunca texto) em Minecraft/AI Context/Delta.
+- Bridge `/v1/apply`: `binaries {caminho: base64}` só `data/<ns>/structure/*.nbt`, validado por `NbtIo.readCompressed` (≤ 1 MiB cada, 3 MiB total), gravado byte a byte.
+- UI: `StructuresPanel.tsx` (biblioteca com caixa isométrica + materiais, conjuntos, mapa de tentativas); paleta grava `structure:<id>:biome|reuse|template` e `set:<id>:add`.
+- Teste: `StructuresTest` (codecs reais, random_spread × editor, geração real do NBT num chunk, fluxo binário do Preview); fixture em `scripts/preset-packs.ts` (`wf-expect.json`).
+
 ## Comandos
 - `npm run dev` · `npm test` (vitest: `packages/*/test`) · `npm run typecheck` · `npm run build`
 - `npm run wf -- new <arq> --ns <ns>` · `validate <proj>` · `export <proj> --kind minecraft|ai|full --out <dir>` · `delta <base> <atual> --out <dir>`

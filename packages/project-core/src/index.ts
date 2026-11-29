@@ -8,3 +8,4 @@ export * from './dimensions';
 export * from './biomes';
 export * from './worldgenImport';
 export * from './ores';
+export * from './structures';

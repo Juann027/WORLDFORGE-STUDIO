@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CONTENT_KINDS, importEntries, isTerrainDimension, setOreField, type ContentKind, type ContentRef, type ImportEntry } from '@worldforge/project-core';
+import { CONTENT_KINDS, importEntries, isTerrainDimension, setOreField, setStructureField, type ContentKind, type ContentRef, type ImportEntry } from '@worldforge/project-core';
 import type { ContentItem, ContentPage } from '../lib/bridge';
 import { useEditor } from '../state/context';
-import { averageColor, readArchive } from '../lib/files';
+import { averageColor, gunzip, readArchive } from '../lib/files';
+import { summarizeStructureNbt } from '@worldforge/worldgen';
 import { workspace } from '../lib/workspace';
 import { blockColor } from '../lib/colors';
 
@@ -52,8 +53,14 @@ export function AssetPalette() {
         }
         const r = importEntries(project, entries, f.name, hint);
         for (const [path, bytes] of Object.entries(r.binaries)) {
-          const color = await averageColor(bytes);
-          if (color) r.project.assets = r.project.assets.map((a) => (a.path === path ? { ...a, color } : a));
+          if (path.endsWith('.nbt')) {
+            // Structure NBT: só o resumo (dimensões/materiais) vai ao projeto; os bytes ficam intactos.
+            try { const structure = summarizeStructureNbt(await gunzip(bytes)); r.project.assets = r.project.assets.map((a) => (a.path === path ? { ...a, structure } : a)); }
+            catch (e) { r.warnings.push(`${path}: NBT ilegível (${(e as Error).message})`); }
+          } else {
+            const color = await averageColor(bytes);
+            if (color) r.project.assets = r.project.assets.map((a) => (a.path === path ? { ...a, color } : a));
+          }
           allBins[path] = bytes;
           if (ed.workspaceOk) await workspace.putAsset(project.meta.id, path, bytes).catch(() => undefined);
         }
@@ -73,6 +80,11 @@ export function AssetPalette() {
     if (ed.activeBlockField?.startsWith('ore:')) {
       const field = ed.activeBlockField;
       return ed.apply(`Ores: ${field} = ${blockId}`, (q) => ({ ...setOreField(q, field, blockId), ...(ref ? { contentRefs: { ...q.contentRefs, [blockId.replace(/^#/, '')]: ref } } : {}) }));
+    }
+    // Aba Structures ("structure:<id>:…" / "set:<id>:add").
+    if (ed.activeBlockField?.startsWith('structure:') || ed.activeBlockField?.startsWith('set:')) {
+      const field = ed.activeBlockField;
+      return ed.apply(`Structures: ${field} = ${blockId}`, (q) => ({ ...setStructureField(q, field, blockId), ...(ref ? { contentRefs: { ...q.contentRefs, [blockId]: ref } } : {}) }));
     }
     if (!ed.activeBlockField || ed.selection.kind !== 'dimension') return ed.notify('Clique primeiro num campo de bloco no Inspector.');
     const idx = ed.selection.index, field = ed.activeBlockField;
@@ -171,6 +183,7 @@ function ContentBrowser({ pick }: { pick: (id: string, ref?: ContentRef) => void
     const text = kind === 'tag' ? `#${it.id}` : it.id;
     // Aba Ores: tags/biomas/placed_features vão direto ao campo ativo (mesmo navegador de conteúdo).
     if (ed.activeBlockField?.startsWith('ore:') && (kind === 'tag' || kind === 'biome' || kind === 'placed_feature')) return pick(text, { kind, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}) });
+    if ((ed.activeBlockField?.startsWith('structure:') || ed.activeBlockField?.startsWith('set:')) && (kind === 'biome' || kind === 'structure')) return pick(it.id, { kind, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}) });
     navigator.clipboard?.writeText(text).then(() => ed.notify(`${text} copiado (editores de ${KIND_LABEL[kind].toLowerCase()} ainda não disponíveis).`)).catch(() => ed.notify(text));
   };
   const nsList = Object.entries(page?.namespaces ?? {});

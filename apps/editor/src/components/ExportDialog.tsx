@@ -19,11 +19,12 @@ export function ExportDialog({ kind, onClose }: { kind: ExportKind; onClose: () 
   const [out, setOut] = useState('');
   const issues = validateProject(ed.project).filter((i) => i.level === 'error');
   const { files, info } = useMemo((): { files: FileMap; info: string[] } => {
+    const bins = Object.fromEntries(ed.binaries);
     if (kind === 'delta') {
-      const d = deltaExport(ed.baseline, ed.project);
+      const d = deltaExport(ed.baseline, ed.project, bins);
       return { files: d.files, info: [...d.changes.map((c) => `${c.op} ${c.path}: ${JSON.stringify(c.before ?? null)} → ${JSON.stringify(c.after ?? null)}`.slice(0, 160)), ...d.operations.map((o) => `${o.op.toUpperCase()} ${o.path}`)] };
     }
-    const f = kind === 'minecraft' ? minecraftExport(ed.project) : kind === 'ai' ? aiContextExport(ed.project) : fullProjectExport(ed.project, Object.fromEntries(ed.binaries));
+    const f = kind === 'minecraft' ? minecraftExport(ed.project, bins) : kind === 'ai' ? aiContextExport(ed.project, bins) : fullProjectExport(ed.project, bins);
     return { files: f, info: [] };
   }, [kind, ed.project, ed.baseline, ed.binaries]);
   const size = Object.values(files).reduce((s, v) => s + (typeof v === 'string' ? v.length : v.length), 0);

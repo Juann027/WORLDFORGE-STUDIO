@@ -41,3 +41,9 @@ export async function averageColor(bytes: Uint8Array): Promise<string | undefine
     return `#${h(r)}${h(gg)}${h(b)}`;
   } catch { return undefined; }
 }
+
+/** Descomprime gzip (Structure NBT) com a API nativa do navegador. */
+export async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
+  const s = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}

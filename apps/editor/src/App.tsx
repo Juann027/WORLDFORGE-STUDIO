@@ -64,7 +64,8 @@ export function App() {
   const approx = useMemo(() => (dim && isTerrainDimension(dim) ? previewTerrain(dim.preset.type, dim.id, dim.preset.params, preview) : null), [dim, preview]);
 
   // Sincronia: chave determinística do datapack atual × nome do mundo aberto (o Bridge nomeia wf-<ns>-<hash8>).
-  const expectedKey = useMemo(() => (dim ? previewWorldKey(project, dim.id) : null), [project, dim]);
+  const bins = useMemo(() => Object.fromEntries(binariesRef.current), [binVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const expectedKey = useMemo(() => (dim ? previewWorldKey(project, dim.id, bins) : null), [project, dim, bins]);
   const world = bridge.status === 'on' && bridge.hello?.server.running ? bridge.hello.server.levelName : undefined;
   const ownWorld = (w?: string | null) => !!w && w.includes(`${project.meta.namespace.replace(/\./g, '_')}-`);
   const sync: EditorApi['sync'] = !world ? { state: 'none', expected: expectedKey }
@@ -105,7 +106,7 @@ export function App() {
     selection, select, module, setModule, bridge, connectBridge,
     disconnectBridge: () => setBridge({ status: 'off', blocks: new Set(), biomes: [], dimensions: [] }),
     binaries: binariesRef.current,
-    addBinaries: (b) => { for (const [k, v] of Object.entries(b)) binariesRef.current.set(k, v); setBinVersion(binVersion + 1); },
+    addBinaries: (b) => { for (const [k, v] of Object.entries(b)) binariesRef.current.set(k, v); setBinVersion((v) => v + 1); },
     preview, setPreview: (p) => { nativeAbort.current?.abort(); setPreview(p); setNative(null); setNativeJob(null); },
     approx, native, nativeJob, applyStep,
     requestNative: async (dimension, mode) => {
@@ -136,8 +137,8 @@ export function App() {
       if (!client || !d) return;
       try {
         setApplyStep('Exportando datapack…');
-        if (workspaceOk) await workspace.writeExport(project.meta.id, 'minecraft', minecraftExport(project)).catch(() => undefined);
-        const files = previewDatapackFiles(project);
+        if (workspaceOk) await workspace.writeExport(project.meta.id, 'minecraft', minecraftExport(project, bins)).catch(() => undefined);
+        const files = previewDatapackFiles(project, bins);
         let st: ApplyStatus = await client.apply({ namespace: project.meta.namespace, dimension, seed: dimensionSeed(d), files });
         const labels: Record<string, string> = {
           leaving: 'Saindo do mundo descartável atual…', creating: `Criando mundo descartável ${st.world}…`, opening: `Abrindo ${st.world}…`,

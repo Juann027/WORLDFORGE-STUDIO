@@ -2,7 +2,8 @@ import { generateTerrain, mergePreserving, stringifyResource } from '@worldforge
 import { dimensionNoiseIds, dimensionReferencedIds, dimensionSeed, isTerrainDimension } from './dimensions';
 import { isUnmodifiedThirdParty } from './worldgenImport';
 import { applyOres, oresOf, orePlans } from './ores';
-import { oreReferencedIds } from '@worldforge/worldgen';
+import { applyStructures, authorizedTemplates as authorizedTemplatesMeta, binaryResources, structureIdsForAi, structureSetPlans, structuresOf } from './structures';
+import { oreReferencedIds, structureReferencedIds } from '@worldforge/worldgen';
 import { calamidadeRequirements } from '@worldforge/calamidade';
 import { diffValues, type ValueChange } from './diff';
 import { EXPORTABLE_ORIGINS } from './importers';
@@ -12,6 +13,8 @@ import { PROJECT_FILE, TARGET, type Dependency, type Project } from './schema';
 
 export const GENERATOR = 'worldforge-studio 0.4.0';
 export type FileMap = Record<string, string | Uint8Array>;
+/** Binários do projeto por caminho lógico (assets guardados). NBTs autorizados entram nos exports como arquivos. */
+export type Binaries = Readonly<Record<string, Uint8Array>>;
 
 const sortKeys = <T>(m: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1)));
 
@@ -29,6 +32,7 @@ export function buildResources(p: Project): Record<string, string> {
     }
   }
   applyOres(p, out); // minérios: features + UNDERGROUND_ORES dos biomas do projeto + biome modifiers p/ externos
+  applyStructures(p, out); // estruturas: template_pool de peça única + structure jigsaw + structure_set
   return sortKeys(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, stringifyResource(v)])));
 }
 
@@ -52,6 +56,17 @@ export function moddedRefs(p: Project): { id: string; kind: string; mod: string;
     if (!o.enabled) continue;
     const r = oreReferencedIds(o);
     for (const [kind, ids] of [['block', r.blocks], ['tag', r.tags], ['biome', r.biomes], ['placed_feature', r.features]] as const) for (const id of ids) {
+      const [ns, path] = id.split(':');
+      if (!path || BUILTIN_NS.has(ns) || own.has(ns) || out.has(id)) continue;
+      if (kind === 'biome' && `data/${ns}/worldgen/biome/${path}.json` in p.resources) continue;
+      const ref = p.contentRefs?.[id];
+      out.set(id, { id, kind, mod: ref?.mod ?? ns, ...(ref?.modVersion ? { modVersion: ref.modVersion } : {}) });
+    }
+  }
+  for (const s of structuresOf(p)) {
+    if (!s.enabled) continue;
+    const r = structureReferencedIds(s);
+    for (const [kind, ids] of [['biome', r.biomes], ['structure_template', r.templates], ['structure', r.structures]] as const) for (const id of ids) {
       const [ns, path] = id.split(':');
       if (!path || BUILTIN_NS.has(ns) || own.has(ns) || out.has(id)) continue;
       if (kind === 'biome' && `data/${ns}/worldgen/biome/${path}.json` in p.resources) continue;
@@ -83,13 +98,19 @@ function destinations(p: Project) {
   return { mod: 'src/main/resources/', datapack: `<mundo>/datapacks/${p.meta.namespace}/`, resourcepack: `resourcepacks/${p.meta.namespace}/` };
 }
 
-function fileOps(files: Record<string, string>) {
-  return Object.entries(files).map(([path, c]) => ({ op: 'write' as const, path, sha256: sha256(c), bytes: new TextEncoder().encode(c).length }));
+const byteLen = (c: string | Uint8Array) => (typeof c === 'string' ? new TextEncoder().encode(c).length : c.length);
+function fileOps(files: FileMap) {
+  return Object.entries(files).map(([path, c]) => ({ op: 'write' as const, path, sha256: sha256(c), bytes: byteLen(c), ...(typeof c === 'string' ? {} : { binary: true }) }));
+}
+
+/** Recursos do pack: JSON (texto) + NBTs autorizados (bytes intactos), ordenados por caminho. */
+export function packFiles(p: Project, binaries: Binaries = {}): FileMap {
+  return sortKeys<string | Uint8Array>({ ...buildResources(p), ...binaryResources(p, binaries).files });
 }
 
 /** Minecraft Export: datapack (e resourcepack se houver JSON de assets) prontos para uso. */
-export function minecraftExport(p: Project): FileMap {
-  const res = buildResources(p);
+export function minecraftExport(p: Project, binaries: Binaries = {}): FileMap {
+  const res = packFiles(p, binaries);
   const files: FileMap = {};
   const data = Object.entries(res).filter(([k]) => k.startsWith('data/'));
   const assets = Object.entries(res).filter(([k]) => k.startsWith('assets/'));
@@ -130,7 +151,9 @@ function unsupported(p: Project): string[] {
     'Hot reload de registries e regeneração segura de chunks existentes.',
     'Density functions ou chunk generators customizados em Java (JSON importado é preservado, sem editor visual).',
     ...(oresOf(p).some((o) => o.enabled && o.biomes.length) ? ['Minérios em biomas externos usam biome modifiers NeoForge (alcance global); exigem NeoForge e valem em todas as dimensões que usam esses biomas.'] : []),
-    'Editores Structures, Vegetation, Mob Spawns, Atmosphere e Events ainda não disponíveis (biomas vanilla mantêm suas features).',
+    ...(structureSetPlans(p).some((x) => x.global) ? ['structure_sets com biomas externos ou structures reutilizadas têm alcance global (todas as dimensões cujos biomas aceitem a estrutura).'] : []),
+    ...(structuresOf(p).length ? ['Estruturas: uma peça (template_pool de peça única, jigsaw size 1); cidades/dungeons compostas, processors e edição de NBT não suportados.'] : []),
+    'Editores Vegetation, Mob Spawns, Atmosphere e Events ainda não disponíveis (biomas vanilla mantêm suas features).',
     ...calamidadeRequirements(p.modules.calamidade).unsupported,
   ];
 }
@@ -148,6 +171,7 @@ function idsOf(p: Project) {
     noiseSettings: p.dimensions.filter(isTerrainDimension).map((d) => d.id),
     noises: p.dimensions.flatMap(dimensionNoiseIds),
     ...(oresOf(p).some((o) => o.enabled) ? { ores: orePlans(p, new Set(Object.keys(buildResources(p)))).map((x) => ({ id: x.ore.id, feature: x.feature, ...(x.ore.reuse ? { reused: true } : {}), biomes: x.local, ...(x.global.length ? { globalBiomes: x.global } : {}) })) } : {}),
+    ...(structuresOf(p).some((s) => s.enabled) ? structureIdsForAi(p) : {}),
     ...(p.dimensions.some((d) => !isTerrainDimension(d)) ? { importedDimensions: p.dimensions.filter((d) => !isTerrainDimension(d)).map((d) => d.id) } : {}),
     blocksUsed: [...blocks].sort(),
     biomesUsed: [...biomes].sort(),
@@ -190,9 +214,9 @@ function applyMd(title: string, m: { operations: { op: string; path: string }[];
   return lines.join('\n');
 }
 
-/** AI Context: pacote compacto e aplicável — manifest.json, AI_APPLY.md e os recursos gerados (sem binários). */
-export function aiContextExport(p: Project): FileMap {
-  const res = buildResources(p);
+/** AI Context: pacote compacto e aplicável — manifest.json, AI_APPLY.md e os recursos gerados (NBTs como arquivos, nunca texto). */
+export function aiContextExport(p: Project, binaries: Binaries = {}): FileMap {
+  const res = packFiles(p, binaries);
   const operations = fileOps(res);
   const manifest = {
     kind: 'worldforge-ai-context', formatVersion: 1, generator: GENERATOR, target: TARGET,
@@ -215,13 +239,18 @@ export function aiContextExport(p: Project): FileMap {
 export interface DeltaResult { files: FileMap; changes: ValueChange[]; operations: { op: 'add' | 'modify' | 'remove'; path: string; baseSha256?: string; sha256?: string }[] }
 
 /** Delta: só o que mudou entre dois estados (parâmetros e arquivos), com hashes da base e manifesto de aplicação. */
-export function deltaExport(base: Project, current: Project): DeltaResult {
-  const ra = buildResources(base), rb = buildResources(current);
+export function deltaExport(base: Project, current: Project, binaries: Binaries = {}): DeltaResult {
+  // Base: hashes dos NBTs pelos metadados (bytes antigos não são necessários); atual: bytes verificados.
+  const ha: Record<string, string> = Object.fromEntries(Object.entries(buildResources(base)).map(([k, v]) => [k, sha256(v)]));
+  for (const a of authorizedTemplatesMeta(base)) ha[a.path] = a.sha256;
+  const rb = packFiles(current, binaries);
+  const hb: Record<string, string> = Object.fromEntries(Object.entries(rb).map(([k, v]) => [k, sha256(v)]));
+  for (const a of authorizedTemplatesMeta(current)) if (!(a.path in hb)) hb[a.path] = a.sha256; // bytes indisponíveis: não remover por engano
   const operations: DeltaResult['operations'] = [];
-  for (const path of [...new Set([...Object.keys(ra), ...Object.keys(rb)])].sort()) {
-    if (!(path in rb)) operations.push({ op: 'remove', path, baseSha256: sha256(ra[path]) });
-    else if (!(path in ra)) operations.push({ op: 'add', path, sha256: sha256(rb[path]) });
-    else if (ra[path] !== rb[path]) operations.push({ op: 'modify', path, baseSha256: sha256(ra[path]), sha256: sha256(rb[path]) });
+  for (const path of [...new Set([...Object.keys(ha), ...Object.keys(hb)])].sort()) {
+    if (!(path in hb)) operations.push({ op: 'remove', path, baseSha256: ha[path] });
+    else if (!(path in ha)) operations.push({ op: 'add', path, sha256: hb[path] });
+    else if (ha[path] !== hb[path]) operations.push({ op: 'modify', path, baseSha256: ha[path], sha256: hb[path] });
   }
   const strip = (p: Project) => ({ ...p, meta: { ...p.meta, revision: 0 } });
   const changes = diffValues(strip(base), strip(current));
@@ -233,7 +262,7 @@ export function deltaExport(base: Project, current: Project): DeltaResult {
     destinations: destinations(current),
     changes,
     operations,
-    unchangedFiles: Object.keys(rb).filter((k) => ra[k] === rb[k]).length,
+    unchangedFiles: Object.keys(hb).filter((k) => ha[k] === hb[k]).length,
     dependencies: effectiveDependencies(current),
     ...(modded(current).length ? { moddedRefs: modded(current) } : {}),
     constraints: [...CONSTRAINTS, ...(modded(current).length ? [MODDED_CONSTRAINT] : []), 'Antes de MODIFY/REMOVE, conferir que o sha256 do arquivo de destino é baseSha256; se diferir, parar e relatar.'],
@@ -248,14 +277,14 @@ export function deltaExport(base: Project, current: Project): DeltaResult {
       ...(operations.length === 0 ? ['', 'Nenhum arquivo Minecraft mudou.'] : []),
     ]),
   };
-  for (const o of operations) if (o.op !== 'remove') files[`files/${o.path}`] = rb[o.path];
+  for (const o of operations) if (o.op !== 'remove' && o.path in rb) files[`files/${o.path}`] = rb[o.path];
   return { files, changes, operations };
 }
 
 /** Arquivos do datapack como o Bridge recebe em /v1/apply (caminhos relativos à raiz do datapack). */
-export function previewDatapackFiles(p: Project): Record<string, string> {
-  const files: Record<string, string> = {};
-  for (const [k, v] of Object.entries(minecraftExport(p))) if (k.startsWith('datapack/') && typeof v === 'string') files[k.slice('datapack/'.length)] = v;
+export function previewDatapackFiles(p: Project, binaries: Binaries = {}): FileMap {
+  const files: FileMap = {};
+  for (const [k, v] of Object.entries(minecraftExport(p, binaries))) if (k.startsWith('datapack/')) files[k.slice('datapack/'.length)] = v;
   return files;
 }
 
@@ -263,17 +292,21 @@ export function previewDatapackFiles(p: Project): Record<string, string> {
  * Sufixo do mundo descartável que o Bridge cria para este datapack + seed ("<ns>-<hash8>"), espelhando
  * ClientWorlds.hash: sha256(seed, (caminho \0 conteúdo \0)* em ordem). Mesmo sufixo = Minecraft roda estes parâmetros.
  */
-export function previewWorldKey(p: Project, dimensionId: string): string | null {
+export function previewWorldKey(p: Project, dimensionId: string, binaries: Binaries = {}): string | null {
   const d = p.dimensions.find((x) => x.id === dimensionId);
   if (!d) return null;
   let seed: string;
   try { seed = BigInt(dimensionSeed(d)).toString(); } catch { return null; }
-  const files = previewDatapackFiles(p);
+  return `${p.meta.namespace.replace(/\./g, '_')}-${datapackHash(previewDatapackFiles(p, binaries), seed).slice(0, 8)}`;
+}
+
+/** = ClientWorlds.hash: sha256(seed, (caminho \0 bytes \0)* em ordem de caminho); texto em UTF-8, binários intactos. */
+export function datapackHash(files: FileMap, seed: string): string {
   const enc = new TextEncoder();
   const parts: Uint8Array[] = [enc.encode(seed)];
-  for (const k of Object.keys(files).sort()) parts.push(enc.encode(k), new Uint8Array([0]), enc.encode(files[k]), new Uint8Array([0]));
+  for (const k of Object.keys(files).sort()) { const v = files[k]; parts.push(enc.encode(k), new Uint8Array([0]), typeof v === 'string' ? enc.encode(v) : v, new Uint8Array([0])); }
   const all = new Uint8Array(parts.reduce((n, x) => n + x.length, 0));
   let o = 0;
   for (const x of parts) { all.set(x, o); o += x.length; }
-  return `${p.meta.namespace.replace(/\./g, '_')}-${sha256(all).slice(0, 8)}`;
+  return sha256(all);
 }

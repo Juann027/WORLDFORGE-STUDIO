@@ -35,7 +35,12 @@ final class ClientWorlds {
     static final String MARKER = "worldforge-disposable.json";
     private static final Pattern NS = Pattern.compile("^[a-z0-9_][a-z0-9_.-]{0,63}$");
     private static final Pattern FILE = Pattern.compile("^(pack\\.mcmeta|data/[a-z0-9_][a-z0-9_.-]*/[a-z0-9_][a-z0-9_./-]*\\.json)$");
+    /** Binários aceitos: só Structure NBT (gzip) em data/<ns>/structure/. Limites espelham project-core/structures.ts. */
+    private static final Pattern BINARY = Pattern.compile("^data/[a-z0-9_][a-z0-9_.-]*/structure/[a-z0-9_][a-z0-9_./-]*\\.nbt$");
     static final int MAX_FILES = 200;
+    static final int MAX_TEXT_TOTAL = 512 * 1024;
+    static final int MAX_BINARY = 1024 * 1024;
+    static final int MAX_BINARY_TOTAL = 3 * 1024 * 1024;
 
     private static volatile String state = "idle"; // idle|leaving|creating|opening|ready|failed
     private static volatile String world, dimension, error, action;
@@ -49,14 +54,28 @@ final class ClientWorlds {
         dimension = req.has("dimension") ? req.get("dimension").getAsString() : ns + ":islands";
         try { seed = Long.parseLong(req.get("seed").getAsString()); } catch (RuntimeException e) { throw new BridgeException(400, "seed inválida"); }
         if (!req.has("files") || !req.get("files").isJsonObject()) throw new BridgeException(400, "files ausente");
-        Map<String, String> files = new TreeMap<>();
+        Map<String, byte[]> files = new TreeMap<>();
+        long text = 0, bin = 0;
         for (Map.Entry<String, JsonElement> e : req.getAsJsonObject("files").entrySet()) {
             String p = e.getKey();
             if (!FILE.matcher(p).matches() || p.contains("..") || p.contains("//")) throw new BridgeException(400, "caminho não permitido: " + p);
             String content = e.getValue().getAsString();
             try { JsonParser.parseString(content); } catch (RuntimeException ex) { throw new BridgeException(400, "JSON inválido: " + p); }
-            files.put(p, content);
+            byte[] b = content.getBytes(StandardCharsets.UTF_8);
+            text += b.length;
+            files.put(p, b);
         }
+        if (req.has("binaries")) {
+            if (!req.get("binaries").isJsonObject()) throw new BridgeException(400, "binaries inválido");
+            for (Map.Entry<String, JsonElement> e : req.getAsJsonObject("binaries").entrySet()) {
+                String p = e.getKey();
+                if (!BINARY.matcher(p).matches() || p.contains("..") || p.contains("//") || files.containsKey(p)) throw new BridgeException(400, "binário não permitido: " + p);
+                byte[] b = decodeNbt(p, e.getValue().getAsString());
+                bin += b.length;
+                files.put(p, b);
+            }
+        }
+        if (text > MAX_TEXT_TOTAL || bin > MAX_BINARY_TOTAL) throw new BridgeException(413, "datapack excede o limite (texto ≤ 512 KiB, NBT ≤ 3 MiB)");
         if (files.isEmpty() || files.size() > MAX_FILES || !files.containsKey("pack.mcmeta")) throw new BridgeException(400, "datapack precisa de pack.mcmeta e ≤ " + MAX_FILES + " arquivos");
         String hash = hash(files, seed);
         String name = config.disposablePrefix() + ns.replace('.', '_') + "-" + hash.substring(0, 8);
@@ -86,14 +105,26 @@ final class ClientWorlds {
         return status();
     }
 
-    private static void writePack(Path dir, String ns, Map<String, String> files, String hash) {
+    /** Base64 → bytes; exige gzip válido que o leitor NBT do Minecraft aceite (com limite de memória). Bytes ficam intactos. */
+    static byte[] decodeNbt(String path, String b64) {
+        byte[] b;
+        try { b = java.util.Base64.getDecoder().decode(b64); } catch (IllegalArgumentException e) { throw new BridgeException(400, "base64 inválido: " + path); }
+        if (b.length == 0 || b.length > MAX_BINARY) throw new BridgeException(413, "NBT acima de " + (MAX_BINARY / 1024) + " KiB: " + path);
+        try {
+            net.minecraft.nbt.CompoundTag tag = net.minecraft.nbt.NbtIo.readCompressed(new java.io.ByteArrayInputStream(b), net.minecraft.nbt.NbtAccounter.create(64L * 1024 * 1024));
+            if (!tag.contains("size", net.minecraft.nbt.Tag.TAG_LIST)) throw new IOException("sem size");
+        } catch (IOException | RuntimeException e) { throw new BridgeException(400, "Structure NBT inválido: " + path); }
+        return b;
+    }
+
+    private static void writePack(Path dir, String ns, Map<String, byte[]> files, String hash) {
         try {
             Path pack = dir.resolve("datapacks").resolve("worldforge_" + ns).normalize();
-            for (Map.Entry<String, String> e : files.entrySet()) {
+            for (Map.Entry<String, byte[]> e : files.entrySet()) {
                 Path f = pack.resolve(e.getKey()).normalize();
                 if (!f.startsWith(pack)) throw new BridgeException(400, "caminho fora do datapack");
                 Files.createDirectories(f.getParent());
-                Files.writeString(f, e.getValue(), StandardCharsets.UTF_8);
+                Files.write(f, e.getValue());
             }
             JsonObject m = new JsonObject();
             m.addProperty("createdBy", "worldforge_bridge");
@@ -107,13 +138,14 @@ final class ClientWorlds {
         }
     }
 
-    private static String hash(Map<String, String> files, long seed) {
+    /** sha256(seed, (caminho \0 bytes \0)* em ordem) — texto em UTF-8, igual ao previewWorldKey do editor. */
+    static String hash(Map<String, byte[]> files, long seed) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             md.update(Long.toString(seed).getBytes(StandardCharsets.UTF_8));
-            for (Map.Entry<String, String> e : files.entrySet()) {
+            for (Map.Entry<String, byte[]> e : files.entrySet()) {
                 md.update(e.getKey().getBytes(StandardCharsets.UTF_8)); md.update((byte) 0);
-                md.update(e.getValue().getBytes(StandardCharsets.UTF_8)); md.update((byte) 0);
+                md.update(e.getValue()); md.update((byte) 0);
             }
             return HexFormat.of().formatHex(md.digest());
         } catch (Exception e) { throw new IllegalStateException(e); }

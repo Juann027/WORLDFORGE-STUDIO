@@ -1,6 +1,7 @@
 import { TERRAIN_PRESETS, TERRAIN_PRESET_VERSION, canonicalize, isObject, isTerrainPreset, isValidNamespace, isValidRL, parseRL, validateTerrain, type TerrainParams, type TerrainPresetType } from '@worldforge/worldgen';
 import { validateBiome, biomeIdOfPath } from './biomes';
 import { validateOres } from './ores';
+import { validateStructures } from './structures';
 import { isImportedDimension, isTerrainDimension } from './dimensions';
 import { defaultCalamidadeModule, calamidadeRequirements } from '@worldforge/calamidade';
 import { PROJECT_FORMAT, PROJECT_FORMAT_VERSION, TARGET, type DimensionDef, type Issue, type Project } from './schema';
@@ -79,6 +80,7 @@ export function validateProject(p: Project): Issue[] {
   for (const path of Object.keys(p.resources)) if (!/^(data|assets)\/[a-z0-9_.-]+\/[a-z0-9_./-]+\.json$/.test(path)) err(`resources["${path}"]`, 'Caminho de recurso inválido.');
   for (const [path, json] of Object.entries(p.resources)) if (biomeIdOfPath(path)) out.push(...validateBiome(path, json));
   out.push(...validateOres(p));
+  out.push(...validateStructures(p));
   const cal = calamidadeRequirements(p.modules.calamidade);
   if (cal.dependency && !p.dependencies.some((d) => d.id === cal.dependency!.id)) out.push({ level: 'warning', path: 'dependencies', message: 'Calamidade habilitado sem dependência declarada (será adicionada na exportação).' });
   return out;
