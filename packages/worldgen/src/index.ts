@@ -4,3 +4,4 @@ export * from './noise';
 export * from './sample';
 export * from './oceanIslands';
 export * from './terrain';
+export * from './ores';

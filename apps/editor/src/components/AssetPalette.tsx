@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CONTENT_KINDS, importEntries, isTerrainDimension, type ContentKind, type ContentRef, type ImportEntry } from '@worldforge/project-core';
+import { CONTENT_KINDS, importEntries, isTerrainDimension, setOreField, type ContentKind, type ContentRef, type ImportEntry } from '@worldforge/project-core';
 import type { ContentItem, ContentPage } from '../lib/bridge';
 import { useEditor } from '../state/context';
 import { averageColor, readArchive } from '../lib/files';
@@ -69,6 +69,11 @@ export function AssetPalette() {
 
   /** Atribui ao campo ativo; `ref` (navegador de conteúdo) guarda mod/versão/propriedades no mesmo passo do histórico. */
   const pick = (blockId: string, ref?: ContentRef) => {
+    // Campos da aba Ores ("ore:<id>:…"): independem da seleção da hierarquia.
+    if (ed.activeBlockField?.startsWith('ore:')) {
+      const field = ed.activeBlockField;
+      return ed.apply(`Ores: ${field} = ${blockId}`, (q) => ({ ...setOreField(q, field, blockId), ...(ref ? { contentRefs: { ...q.contentRefs, [blockId.replace(/^#/, '')]: ref } } : {}) }));
+    }
     if (!ed.activeBlockField || ed.selection.kind !== 'dimension') return ed.notify('Clique primeiro num campo de bloco no Inspector.');
     const idx = ed.selection.index, field = ed.activeBlockField;
     ed.apply(`Paleta: ${field} = ${blockId}`, (q) => ({
@@ -164,6 +169,8 @@ function ContentBrowser({ pick }: { pick: (id: string, ref?: ContentRef) => void
     if (kind === 'block') return pick(it.id, refOf(it, 'block'));
     if (kind === 'fluid' && it.block) return pick(it.block, { kind: 'fluid', mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}) });
     const text = kind === 'tag' ? `#${it.id}` : it.id;
+    // Aba Ores: tags/biomas/placed_features vão direto ao campo ativo (mesmo navegador de conteúdo).
+    if (ed.activeBlockField?.startsWith('ore:') && (kind === 'tag' || kind === 'biome' || kind === 'placed_feature')) return pick(text, { kind, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}) });
     navigator.clipboard?.writeText(text).then(() => ed.notify(`${text} copiado (editores de ${KIND_LABEL[kind].toLowerCase()} ainda não disponíveis).`)).catch(() => ed.notify(text));
   };
   const nsList = Object.entries(page?.namespaces ?? {});

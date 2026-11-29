@@ -30,6 +30,13 @@ const mt = p.dimensions.find((d) => d.id === 'wf_presets:mountains')!;
 if (mt.preset.type !== 'worldforge:imported') Object.assign(mt.preset.params, { islandScale: 96, islandHeight: 160 }), mt.preset.params.layers = [{ ...L('cliff', 'minecraft:andesite', 'surface', 0, 2), conditions: [{ id: 'c1', type: 'steep' as const }] }];
 const f = p.dimensions.find((d) => d.id === 'wf_presets:floating_islands')!;
 if (f.preset.type !== 'worldforge:imported') f.preset.params.caves = true;
+// 0.5 — minérios: bioma do projeto (injeção direta), bioma externo (biome modifier global) e reuso de feature vanilla.
+p.modules.ores = { ores: [
+  { id: 'wfgold', name: 'WF Gold', enabled: true, targets: [{ target: '#minecraft:stone_ore_replaceables', state: 'minecraft:raw_gold_block' }, { target: '#minecraft:deepslate_ore_replaceables', state: 'minecraft:raw_iron_block' }],
+    minY: -40, maxY: 40, distribution: 'triangle', size: 9, count: 40, rarity: 1, discardOnAir: 0, biomes: ['wf_presets:mist'] },
+  { id: 'wfglobal', name: 'WF Global', enabled: true, targets: [{ target: 'minecraft:stone', state: 'minecraft:raw_copper_block' }], minY: 0, maxY: 60, distribution: 'uniform', size: 6, count: 4, rarity: 2, discardOnAir: 0.5, biomes: ['minecraft:desert'] },
+  { id: 'dia', name: 'Diamante', enabled: true, reuse: 'minecraft:ore_diamond', targets: [], minY: 0, maxY: 0, distribution: 'uniform', size: 0, count: 0, rarity: 1, discardOnAir: 0, biomes: ['wf_presets:mist'] },
+] };
 const errors = validateProject(p).filter((i) => i.level === 'error');
 if (errors.length) { console.error(errors); process.exit(1); }
 rmSync(out, { recursive: true, force: true });

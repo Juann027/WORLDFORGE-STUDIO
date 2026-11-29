@@ -1,12 +1,13 @@
 import { CALAMIDADE_ADAPTERS, CALAMIDADE_API, detectCalamidade } from '@worldforge/calamidade';
 import type { ModuleId } from '@worldforge/project-core';
 import { BiomesPanel } from './BiomesPanel';
+import { OresPanel } from './OresPanel';
 import { useEditor } from '../state/context';
 
 const MODULES: { id: ModuleId; label: string; status: 'ativo' | 'leitura' | 'planejado' }[] = [
   { id: 'terrain', label: 'Terrain', status: 'ativo' },
   { id: 'biomes', label: 'Biomes', status: 'ativo' },
-  { id: 'ores', label: 'Ores', status: 'planejado' },
+  { id: 'ores', label: 'Ores', status: 'ativo' },
   { id: 'structures', label: 'Structures', status: 'planejado' },
   { id: 'vegetation', label: 'Vegetation', status: 'planejado' },
   { id: 'mob_spawns', label: 'Mob Spawns', status: 'planejado' },
@@ -27,6 +28,7 @@ export function ModulePanel() {
   const ed = useEditor();
   const m = MODULES.find((x) => x.id === ed.module)!;
   if (m.id === 'biomes') return <BiomesPanel />;
+  if (m.id === 'ores') return <OresPanel />;
   if (m.id === 'calamidade') {
     const det = ed.bridge.hello ? detectCalamidade(ed.bridge.hello.mods) : null;
     return (

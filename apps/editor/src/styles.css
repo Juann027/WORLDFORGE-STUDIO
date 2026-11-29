@@ -170,3 +170,10 @@ button.attention { outline: 2px solid #f2c66d; box-shadow: 0 0 6px #f2c66d88; }
 .layer-rules .chips code { margin-right: 4px; }
 .distmap { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
 .distmap canvas { width: 128px; height: 128px; image-rendering: pixelated; border: 1px solid #0006; }
+/* 0.5 — Ores */
+.node.off { opacity: 0.5; }
+.ore-chart { display: flex; flex-direction: column; gap: 0; margin: 6px 0; max-width: 360px; }
+.ore-row { display: flex; align-items: center; height: 5px; }
+.ore-row small { width: 48px; font-size: 9px; text-align: right; padding-right: 4px; }
+.ore-row span { display: block; height: 4px; }
+input.active { outline: 1px solid #4a9eff; }

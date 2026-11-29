@@ -7,3 +7,4 @@ export * from './sha256';
 export * from './dimensions';
 export * from './biomes';
 export * from './worldgenImport';
+export * from './ores';

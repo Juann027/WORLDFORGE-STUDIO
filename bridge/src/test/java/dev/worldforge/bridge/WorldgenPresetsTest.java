@@ -23,6 +23,7 @@ import net.minecraft.world.level.levelgen.RandomState;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -123,6 +124,96 @@ class WorldgenPresetsTest {
         });
     }
 
+    /**
+     * 0.5: minérios. Biome modifier global carrega no registry NeoForge; o bioma do projeto recebe as features em
+     * UNDERGROUND_ORES; em chunks reais o veio só aparece no bioma associado, dentro da faixa Y e só sobre os targets.
+     */
+    @Test
+    void oresInRealChunks() throws Exception {
+        withPack((worldgen, stems) -> {
+            Registry<Biome> biomes = worldgen.registryOrThrow(Registries.BIOME);
+            var modifiers = worldgen.registryOrThrow(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.BIOME_MODIFIERS);
+            assertTrue(modifiers.containsKey(ResourceLocation.parse("wf_presets:ore_wfglobal")), "biome modifier global não carregou");
+            var placedReg = worldgen.registryOrThrow(Registries.PLACED_FEATURE);
+            var mist = biomes.getHolderOrThrow(net.minecraft.resources.ResourceKey.create(Registries.BIOME, ResourceLocation.parse("wf_presets:mist")));
+            var step = mist.value().getGenerationSettings().features().get(net.minecraft.world.level.levelgen.GenerationStep.Decoration.UNDERGROUND_ORES.ordinal());
+            Set<String> inStep = new TreeSet<>();
+            step.forEach((h) -> inStep.add(h.unwrapKey().orElseThrow().location().toString()));
+            assertTrue(inStep.containsAll(Set.of("wf_presets:ore_wfgold", "minecraft:ore_diamond")), "UNDERGROUND_ORES do bioma: " + inStep);
+            var ore = placedReg.getHolderOrThrow(net.minecraft.resources.ResourceKey.create(Registries.PLACED_FEATURE, ResourceLocation.parse("wf_presets:ore_wfgold"))).value();
+
+            NoiseBasedChunkGenerator gen = (NoiseBasedChunkGenerator) stems.get(ResourceLocation.parse("wf_presets:continents")).generator();
+            int mistChunks = 0, otherChunks = 0, gold = 0, iron = 0, otherChanged = 0;
+            for (int cx = -48; cx < 48 && (mistChunks < 6 || otherChunks < 6); cx += 6) for (int cz = -48; cz < 48 && (mistChunks < 6 || otherChunks < 6); cz += 6) {
+                java.util.Map<Long, ProtoChunk> cache = new java.util.HashMap<>();
+                var level = FakeLevel.create(cache, (pos) -> chunk(worldgen, stems, biomes, "continents", pos, null), worldgen, 1337L);
+                ProtoChunk center = FakeLevel.at(cache, (pos) -> chunk(worldgen, stems, biomes, "continents", pos, null), new ChunkPos(cx, cz));
+                int mistPts = 0;
+                for (int[] o : new int[][]{{0, 0}, {15, 0}, {0, 15}, {15, 15}, {8, 8}})
+                    if (level.getBiome(new BlockPos(center.getPos().getMinBlockX() + o[0], 0, center.getPos().getMinBlockZ() + o[1])).is(mist.unwrapKey().orElseThrow())) mistPts++;
+                boolean isMist = mistPts == 5, isOther = mistPts == 0;
+                if (!(isMist && mistChunks < 6) && !(isOther && otherChunks < 6)) continue;
+                for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) FakeLevel.at(cache, (pos) -> chunk(worldgen, stems, biomes, "continents", pos, null), new ChunkPos(cx + dx, cz + dz));
+                java.util.Map<Long, BlockState> before = new java.util.HashMap<>();
+                for (ProtoChunk ch : cache.values()) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = -64; y <= 64; y++) {
+                    BlockPos bp = new BlockPos(ch.getPos().getMinBlockX() + x, y, ch.getPos().getMinBlockZ() + z); before.put(bp.asLong(), ch.getBlockState(bp)); }
+                net.minecraft.world.level.levelgen.WorldgenRandom rnd = new net.minecraft.world.level.levelgen.WorldgenRandom(new net.minecraft.world.level.levelgen.XoroshiroRandomSource(1337L));
+                rnd.setDecorationSeed(1337L, center.getPos().getMinBlockX(), center.getPos().getMinBlockZ());
+                ore.placeWithBiomeCheck(level, gen, rnd, new BlockPos(center.getPos().getMinBlockX(), 0, center.getPos().getMinBlockZ()));
+                for (var e : before.entrySet()) {
+                    BlockPos bp = BlockPos.of(e.getKey());
+                    BlockState now = cache.get(ChunkPos.asLong(bp.getX() >> 4, bp.getZ() >> 4)).getBlockState(bp);
+                    if (now == e.getValue()) continue;
+                    if (isOther) { otherChanged++; continue; }
+                    assertTrue(bp.getY() >= -40 - 9 && bp.getY() <= 40 + 9, "minério fora da faixa Y: " + bp);
+                    if (now.is(Blocks.RAW_GOLD_BLOCK)) { assertTrue(e.getValue().is(net.minecraft.tags.BlockTags.STONE_ORE_REPLACEABLES), "target pedra violado: " + e.getValue()); gold++; }
+                    else if (now.is(Blocks.RAW_IRON_BLOCK)) { assertTrue(e.getValue().is(net.minecraft.tags.BlockTags.DEEPSLATE_ORE_REPLACEABLES), "target deepslate violado: " + e.getValue()); iron++; }
+                    else fail("bloco inesperado " + now + " em " + bp);
+                }
+                if (isMist) mistChunks++; else otherChunks++;
+            }
+            System.out.printf("[WorldForge] minérios: %d chunks mist → raw_gold %d, raw_iron %d; %d chunks fora → %d blocos alterados; UNDERGROUND_ORES %s%n", mistChunks, gold, iron, otherChunks, otherChanged, inStep);
+            assertTrue(mistChunks >= 3 && otherChunks >= 3, "amostra insuficiente de biomas");
+            assertTrue(gold > 50 && iron > 50, "minério não gerado sobre os dois targets");
+            assertEquals(0, otherChanged, "minério fora do bioma associado");
+        });
+    }
+
+    /** WorldGenLevel mínimo sobre ProtoChunks isolados (Proxy): o suficiente para PlacedFeature/OreFeature. */
+    static final class FakeLevel {
+        static ProtoChunk at(java.util.Map<Long, ProtoChunk> cache, java.util.function.Function<ChunkPos, ProtoChunk> gen, ChunkPos p) {
+            return cache.computeIfAbsent(p.toLong(), (k) -> gen.apply(p));
+        }
+        static net.minecraft.world.level.WorldGenLevel create(java.util.Map<Long, ProtoChunk> cache, java.util.function.Function<ChunkPos, ProtoChunk> gen, RegistryAccess access, long seed) {
+            Object[] self = new Object[1];
+            java.lang.reflect.InvocationHandler h = (proxy, m, a) -> {
+                switch (m.getName()) {
+                    case "getChunk": if (a.length >= 3) return at(cache, gen, new ChunkPos((int) a[0], (int) a[1])); break;
+                    case "getBlockState": { BlockPos p = (BlockPos) a[0]; return at(cache, gen, new ChunkPos(p)).getBlockState(p); }
+                    case "getFluidState": { BlockPos p = (BlockPos) a[0]; return at(cache, gen, new ChunkPos(p)).getFluidState(p); }
+                    case "setBlock": if (a.length == 4) { BlockPos p = (BlockPos) a[0]; at(cache, gen, new ChunkPos(p)).setBlockState(p, (BlockState) a[1], false); return true; } break;
+                    case "getMinBuildHeight": return -64;
+                    case "getHeight": if (a == null || a.length == 0) return 384; if (a.length == 3) return at(cache, gen, new ChunkPos((int) a[1] >> 4, (int) a[2] >> 4)).getHeight((net.minecraft.world.level.levelgen.Heightmap.Types) a[0], (int) a[1] & 15, (int) a[2] & 15) + 1; break;
+                    case "getSeed": return seed;
+                    case "registryAccess": return access;
+                    case "isClientSide": return false;
+                    case "ensureCanWrite": return true;
+                    case "getBiomeManager": return new BiomeManager((net.minecraft.world.level.WorldGenLevel) self[0], seed);
+                    case "getUncachedNoiseBiome": return at(cache, gen, new ChunkPos((int) a[0] >> 2, (int) a[2] >> 2)).getNoiseBiome((int) a[0], (int) a[1], (int) a[2]);
+                    case "getRandom": return net.minecraft.util.RandomSource.create(seed);
+                    case "hashCode": return System.identityHashCode(proxy);
+                    case "equals": return proxy == a[0];
+                    case "toString": return "FakeLevel";
+                    default:
+                }
+                if (m.isDefault()) return java.lang.reflect.InvocationHandler.invokeDefault(proxy, m, a);
+                throw new UnsupportedOperationException("FakeLevel: " + m);
+            };
+            self[0] = java.lang.reflect.Proxy.newProxyInstance(FakeLevel.class.getClassLoader(), new Class<?>[]{net.minecraft.world.level.WorldGenLevel.class}, h);
+            return (net.minecraft.world.level.WorldGenLevel) self[0];
+        }
+    }
+
     static int topSolid(ProtoChunk ch, int x, int z) {
         for (int y = ch.getMaxBuildHeight() - 1; y >= ch.getMinBuildHeight(); y--) {
             BlockState st = ch.getBlockState(new BlockPos(x, y, z));
@@ -159,11 +250,22 @@ class WorldgenPresetsTest {
         PathPackResources wf = new PathPackResources(new PackLocationInfo("worldforge", Component.literal("worldforge"), PackSource.WORLD, Optional.empty()), pack);
         try (MultiPackResourceManager rm = new MultiPackResourceManager(PackType.SERVER_DATA, List.of(ServerPacksSource.createVanillaPackSource(), wf))) {
             LayeredRegistryAccess<RegistryLayer> layers = RegistryLayer.createRegistryAccess();
-            RegistryAccess.Frozen worldgen = RegistryDataLoader.load(rm, layers.getAccessForLoading(RegistryLayer.WORLDGEN), RegistryDataLoader.WORLDGEN_REGISTRIES);
+            // Mesma lista que o servidor NeoForge usa: vanilla + registries de datapack do NeoForge (biome_modifier).
+            RegistryAccess.Frozen worldgen = RegistryDataLoader.load(rm, layers.getAccessForLoading(RegistryLayer.WORLDGEN), net.neoforged.neoforge.registries.DataPackRegistriesHooks.getDataPackRegistries());
             layers = layers.replaceFrom(RegistryLayer.WORLDGEN, worldgen);
             RegistryAccess.Frozen dims = RegistryDataLoader.load(rm, layers.getAccessForLoading(RegistryLayer.DIMENSIONS), RegistryDataLoader.DIMENSION_REGISTRIES);
+            bindBlockTags(rm);
             body.run(worldgen, dims.registryOrThrow(Registries.LEVEL_STEM));
         }
+    }
+
+    /** Tags de bloco (vanilla + pack) ligadas como no reload do servidor: tag_match dos minérios depende delas. */
+    static void bindBlockTags(MultiPackResourceManager rm) {
+        var reg = net.minecraft.core.registries.BuiltInRegistries.BLOCK;
+        var loader = new net.minecraft.tags.TagLoader<Holder<Block>>((id) -> reg.getHolder(net.minecraft.resources.ResourceKey.create(Registries.BLOCK, id)), Registries.tagsDirPath(Registries.BLOCK));
+        java.util.Map<net.minecraft.tags.TagKey<Block>, List<Holder<Block>>> tags = new java.util.HashMap<>();
+        loader.loadAndBuild(rm).forEach((id, hs) -> tags.put(net.minecraft.tags.TagKey.create(Registries.BLOCK, id), List.copyOf(hs)));
+        reg.bindTags(tags);
     }
 
     @Test

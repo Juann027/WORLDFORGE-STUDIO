@@ -1,6 +1,8 @@
 import { generateTerrain, mergePreserving, stringifyResource } from '@worldforge/worldgen';
 import { dimensionNoiseIds, dimensionReferencedIds, dimensionSeed, isTerrainDimension } from './dimensions';
 import { isUnmodifiedThirdParty } from './worldgenImport';
+import { applyOres, oresOf, orePlans } from './ores';
+import { oreReferencedIds } from '@worldforge/worldgen';
 import { calamidadeRequirements } from '@worldforge/calamidade';
 import { diffValues, type ValueChange } from './diff';
 import { EXPORTABLE_ORIGINS } from './importers';
@@ -26,6 +28,7 @@ export function buildResources(p: Project): Record<string, string> {
       out[path] = path in p.resources ? mergePreserving(p.resources[path], json) : json;
     }
   }
+  applyOres(p, out); // minérios: features + UNDERGROUND_ORES dos biomas do projeto + biome modifiers p/ externos
   return sortKeys(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, stringifyResource(v)])));
 }
 
@@ -41,6 +44,17 @@ export function moddedRefs(p: Project): { id: string; kind: string; mod: string;
       const [ns, path] = id.split(':');
       if (!path || BUILTIN_NS.has(ns) || own.has(ns) || out.has(id)) continue;
       if (kind === 'biome' && `data/${ns}/worldgen/biome/${path}.json` in p.resources) continue; // fornecido pelo próprio projeto
+      const ref = p.contentRefs?.[id];
+      out.set(id, { id, kind, mod: ref?.mod ?? ns, ...(ref?.modVersion ? { modVersion: ref.modVersion } : {}) });
+    }
+  }
+  for (const o of oresOf(p)) {
+    if (!o.enabled) continue;
+    const r = oreReferencedIds(o);
+    for (const [kind, ids] of [['block', r.blocks], ['tag', r.tags], ['biome', r.biomes], ['placed_feature', r.features]] as const) for (const id of ids) {
+      const [ns, path] = id.split(':');
+      if (!path || BUILTIN_NS.has(ns) || own.has(ns) || out.has(id)) continue;
+      if (kind === 'biome' && `data/${ns}/worldgen/biome/${path}.json` in p.resources) continue;
       const ref = p.contentRefs?.[id];
       out.set(id, { id, kind, mod: ref?.mod ?? ns, ...(ref?.modVersion ? { modVersion: ref.modVersion } : {}) });
     }
@@ -115,7 +129,8 @@ function unsupported(p: Project): string[] {
     'Seed própria por dimensão (1.21.1 usa a seed do mundo).',
     'Hot reload de registries e regeneração segura de chunks existentes.',
     'Density functions ou chunk generators customizados em Java (JSON importado é preservado, sem editor visual).',
-    'Editores Ores, Structures, Vegetation, Mob Spawns, Atmosphere e Events ainda não disponíveis (biomas vanilla mantêm suas features).',
+    ...(oresOf(p).some((o) => o.enabled && o.biomes.length) ? ['Minérios em biomas externos usam biome modifiers NeoForge (alcance global); exigem NeoForge e valem em todas as dimensões que usam esses biomas.'] : []),
+    'Editores Structures, Vegetation, Mob Spawns, Atmosphere e Events ainda não disponíveis (biomas vanilla mantêm suas features).',
     ...calamidadeRequirements(p.modules.calamidade).unsupported,
   ];
 }
@@ -126,11 +141,13 @@ const MODDED_CONSTRAINT = 'IDs de outros mods (ids.modded/moddedRefs) exigem os 
 function idsOf(p: Project) {
   const blocks = new Set<string>(), biomes = new Set<string>();
   for (const d of p.dimensions) { const r = dimensionReferencedIds(d); r.blocks.forEach((b) => blocks.add(b)); r.biomes.forEach((b) => biomes.add(b)); }
+  for (const o of oresOf(p)) if (o.enabled) { const r = oreReferencedIds(o); r.blocks.forEach((b) => blocks.add(b)); r.biomes.forEach((b) => biomes.add(b)); }
   return {
     dimensions: p.dimensions.map((d) => d.id),
     dimensionTypes: p.dimensions.filter(isTerrainDimension).map((d) => d.id),
     noiseSettings: p.dimensions.filter(isTerrainDimension).map((d) => d.id),
     noises: p.dimensions.flatMap(dimensionNoiseIds),
+    ...(oresOf(p).some((o) => o.enabled) ? { ores: orePlans(p, new Set(Object.keys(buildResources(p)))).map((x) => ({ id: x.ore.id, feature: x.feature, ...(x.ore.reuse ? { reused: true } : {}), biomes: x.local, ...(x.global.length ? { globalBiomes: x.global } : {}) })) } : {}),
     ...(p.dimensions.some((d) => !isTerrainDimension(d)) ? { importedDimensions: p.dimensions.filter((d) => !isTerrainDimension(d)).map((d) => d.id) } : {}),
     blocksUsed: [...blocks].sort(),
     biomesUsed: [...biomes].sort(),
