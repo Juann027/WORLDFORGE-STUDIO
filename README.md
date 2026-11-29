@@ -19,14 +19,14 @@ Abra http://127.0.0.1:5173 (ou execute `scripts\start-editor.bat`). Projetos e e
 cd bridge
 gradlew.bat runClient
 ```
-Ou `scripts\start-bridge.bat`. A instância fica em `bridge\run\client` (nunca usa seus saves reais). Alternativa: `gradlew.bat jar` e copiar `bridge\build\libs\worldforge_bridge-0.1.0.jar` para a pasta `mods` de uma instância NeoForge 21.1 de testes.
+Ou `scripts\start-bridge.bat`. A instância fica em `bridge\run\client` (nunca usa seus saves reais). Alternativa: `gradlew.bat jar` e copiar `bridge\build\libs\worldforge_bridge-0.2.0.jar` para a pasta `mods` de uma instância NeoForge 21.1 de testes.
 
 No editor: **Minecraft › Conectar ao Bridge… › Ler token da instância** (ou cole o token de `<pasta do jogo>\worldforge-bridge\session.json`) › **Conectar**. No menu principal do jogo já aparecem versão, mods e blocos; biomas/dimensões e amostras exigem um mundo aberto.
 
 ## Testar a dimensão no Minecraft
-1. Editor: **Exportar › Minecraft Export › Gravar** → `workspace\exports\<id>\minecraft\datapack`.
-2. Jogo: Novo mundo, nome começando com **`wf-`** (ex.: `wf-ilhas`), seed do projeto (Inspector › Seed), **Pacotes de dados** › abrir pasta › copiar a pasta `datapack` › ativar › criar (aceitar o aviso experimental).
-3. Editor: **Viewport › Dimensão nativa** = `<ns>:islands` › **Obter amostra nativa** → aba **Comparar**. **Ver no jogo** teleporta você para o centro (só em mundos `wf-*`).
+Com o Bridge conectado (pode estar no menu principal): **Viewport › ▶ Preview in Minecraft**. O editor exporta o datapack, o Bridge cria um mundo descartável `wf-<ns>-<hash>` (seed do projeto, criativo, pacífico), o Minecraft o carrega e você é teleportado para a dimensão. Mesmo worldgen ⇒ mesmo mundo reaproveitado; worldgen alterado ⇒ mundo novo (1.21.1 exige recriação; mundos antigos `wf-*` ficam em `saves` para você apagar). Se um mundo não descartável estiver aberto, saia para o menu antes.
+
+Amostra nativa: escolha **Fast / Balanced / Detailed** › **Obter amostra nativa** (progressiva, com progresso, tempo e **Cancelar**) › aba **Comparar**.
 
 ## Comandos
 - `npm test` — testes essenciais (worldgen, projeto, import, exports, delta) · `npm run typecheck` · `npm run build`

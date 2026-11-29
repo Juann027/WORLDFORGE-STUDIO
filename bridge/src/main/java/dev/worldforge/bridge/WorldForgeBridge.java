@@ -26,7 +26,7 @@ public final class WorldForgeBridge {
             // Revalida com o mundo aberto (cenário em que o editor costuma conectar).
             BridgeServer.selfCheckAsync("mundo aberto", true);
         });
-        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> server = null);
+        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> { server = null; Sampler.clearCache(); });
     }
 
     static MinecraftServer server() { return server; }

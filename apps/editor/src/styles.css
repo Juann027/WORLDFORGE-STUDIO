@@ -127,3 +127,8 @@ pre.list { background: #15171b; padding: 6px; font-size: 11px; max-height: 180px
 ul.pick { list-style: none; padding: 0; } ul.pick button { width: 100%; text-align: left; margin: 2px 0; }
 .toast { position: fixed; bottom: 34px; right: 16px; max-width: 520px; background: var(--bg3); border: 1px solid var(--acc); padding: 8px 12px; border-radius: 4px; z-index: 60; box-shadow: 0 6px 20px #0008; cursor: pointer; }
 .toast.error { border-color: var(--bad); }
+.jobbar { display: flex; align-items: center; gap: 10px; padding: 4px 10px; background: var(--bg2); border-bottom: 1px solid var(--line); font-size: 12px; flex-wrap: wrap; }
+.jobbar .progress { width: 180px; height: 8px; background: #15171b; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.jobbar .progress div { height: 100%; background: var(--good); transition: width .25s; }
+.jobbar.running .progress div { background: var(--acc); }
+.jobbar.failed .progress div, .jobbar.timeout .progress div { background: var(--bad); }

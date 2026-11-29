@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.worldforge'
-version = '0.1.0'
+version = '0.2.0'
 base { archivesName = 'worldforge_bridge' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -38,5 +38,7 @@ dependencies {
 test {
     useJUnitPlatform()
     systemProperty 'wf.datapack', file(providers.gradleProperty('wf.datapack').getOrElse('../examples/ocean-islands/minecraft-export/datapack')).absolutePath
+    systemProperty 'wf.bench', providers.gradleProperty('wf.bench').getOrElse('false')
+    testLogging { showStandardStreams = true }
     systemProperty 'wf.sampleOut', layout.buildDirectory.file('native-sample.json').get().asFile.absolutePath
 }

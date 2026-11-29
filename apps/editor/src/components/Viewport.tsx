@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { compareSamples, type TerrainSample } from '@worldforge/worldgen';
+import { compareSamples, previewOceanIslands, type TerrainSample } from '@worldforge/worldgen';
+import type { SampleMode } from '../lib/bridge';
 import { useEditor } from '../state/context';
 import { paintSample, type ViewMode } from './render';
 import { Viewport3D } from './Viewport3D';
@@ -8,14 +9,24 @@ type Layout = 'approx' | 'native' | 'compare' | '3d';
 
 export function Viewport() {
   const ed = useEditor();
-  const [mode, setMode] = useState<ViewMode>('surface');
+  const [viewMode, setMode] = useState<ViewMode>('surface');
   const [layout, setLayout] = useState<Layout>('approx');
   const dims = ed.bridge.dimensions;
   const projectDim = ed.project.dimensions[ed.selection.kind === 'dimension' ? ed.selection.index : 0]?.id ?? '';
   const [dimension, setDimension] = useState('');
   const target = dimension || (dims.includes(projectDim) ? projectDim : dims[0] ?? projectDim);
   const pv = ed.preview;
-  const cmp = useMemo(() => (ed.approx && ed.native ? compareSamples(ed.approx, ed.native) : null), [ed.approx, ed.native]);
+  const [mode, setSampleMode] = useState<SampleMode>('balanced');
+  const pdef = ed.project.dimensions.find((d) => d.id === projectDim);
+  // Na comparação, o aproximado é recalculado na MESMA grade da passada nativa exibida (progressiva).
+  const approxView = useMemo(() => (ed.native && pdef && layout !== 'approx'
+    ? previewOceanIslands(pdef.id, pdef.preset.params, { centerX: pv.centerX, centerZ: pv.centerZ, size: ed.native.width * ed.native.step, step: ed.native.step })
+    : ed.approx), [ed.native, ed.approx, pdef, layout, pv.centerX, pv.centerZ]);
+  const cmp = useMemo(() => (approxView && ed.native ? compareSamples(approxView, ed.native) : null), [approxView, ed.native]);
+  const job = ed.nativeJob;
+  const busy = job?.state === 'running';
+  const [, tick] = useState(0);
+  useEffect(() => { if (!busy) return; const t = setInterval(() => tick((x) => x + 1), 200); return () => clearInterval(t); }, [busy]);
   const running = ed.bridge.status === 'on' && ed.bridge.hello?.server.running;
   const num = (k: keyof typeof pv, v: number) => ed.setPreview({ ...pv, [k]: v });
 
@@ -27,26 +38,49 @@ export function Viewport() {
         <label>Área<select value={pv.size} onChange={(e) => num('size', Number(e.target.value))}>{[128, 256, 512, 1024, 2048, 4096].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
         <label>Passo<select value={pv.step} onChange={(e) => num('step', Number(e.target.value))}>{[1, 2, 4, 8, 16, 32].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
         <span className="sep" />
-        <div className="seg">{(['surface', 'height', 'biome'] as ViewMode[]).map((m) => <button key={m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)}>{{ surface: 'Superfície', height: 'Altura', biome: 'Bioma' }[m]}</button>)}</div>
+        <div className="seg">{(['surface', 'height', 'biome'] as ViewMode[]).map((m) => <button key={m} className={viewMode === m ? 'on' : ''} onClick={() => setMode(m)}>{{ surface: 'Superfície', height: 'Altura', biome: 'Bioma' }[m]}</button>)}</div>
         <div className="seg">{(['approx', 'native', 'compare', '3d'] as Layout[]).map((m) => <button key={m} className={layout === m ? 'on' : ''} onClick={() => setLayout(m)}>{{ approx: 'Aproximado', native: 'Nativo', compare: 'Comparar', '3d': '3D' }[m]}</button>)}</div>
       </div>
       <div className="toolbar">
         <label>Dimensão nativa<select value={target} onChange={(e) => setDimension(e.target.value)} disabled={!running}>
           {[...new Set([projectDim, ...dims])].filter(Boolean).map((d) => <option key={d} value={d}>{d}{dims.includes(d) ? '' : ' (não carregada)'}</option>)}
         </select></label>
-        <button className="primary" disabled={!running || ed.nativeBusy || !dims.includes(target)} onClick={() => { ed.requestNative(target); if (layout === 'approx') setLayout('compare'); }}>{ed.nativeBusy ? 'Amostrando…' : 'Obter amostra nativa'}</button>
+        <div className="seg" title="Fast: 32×32 · Balanced: 32→64 · Detailed: 32→64→128 (progressivo)">{(['fast', 'balanced', 'detailed'] as SampleMode[]).map((m) => <button key={m} className={mode === m ? 'on' : ''} disabled={busy} onClick={() => setSampleMode(m)}>{{ fast: 'Fast', balanced: 'Balanced', detailed: 'Detailed' }[m]}</button>)}</div>
+        {busy
+          ? <button className="danger" onClick={ed.cancelNative}>Cancelar</button>
+          : <button className="primary" disabled={!running || !dims.includes(target)} onClick={() => { ed.requestNative(target, mode); if (layout === 'approx') setLayout('compare'); }}>Obter amostra nativa</button>}
+        <button disabled={ed.bridge.status !== 'on' || !!ed.applyStep || !pdef} title="Exporta o datapack, cria/abre um mundo descartável wf-* e entra na dimensão"
+          onClick={() => ed.previewInMinecraft(projectDim)}>▶ Preview in Minecraft</button>
         <button disabled={!running || !dims.includes(target) || !ed.bridge.hello?.server.disposable} title="Teleporta o jogador local para o centro (só mundos descartáveis wf-*)"
           onClick={() => ed.bridge.client!.teleport(target, pv.centerX, pv.centerZ).then((r) => ed.notify(`${r.player} teleportado para ${target}`)).catch((e) => ed.notify(String(e.message), 'error'))}>Ver no jogo</button>
-        <span className="hint">{ed.bridge.status !== 'on' ? 'Conecte o Bridge para amostras nativas.' : !running ? 'Abra um mundo no Minecraft.' : !dims.includes(projectDim) ? `${projectDim} não está carregada: aplique o datapack num mundo novo wf-*.` : ''}</span>
+        <span className="hint">{ed.applyStep ?? (ed.bridge.status !== 'on' ? 'Conecte o Bridge para amostras nativas.' : !running ? 'Abra um mundo ou use ▶ Preview in Minecraft.' : !dims.includes(projectDim) ? `${projectDim} não está carregada: use ▶ Preview in Minecraft.` : '')}</span>
       </div>
+      {job && <JobBar />}
       {cmp && <div className="compare-stats">Δ altura média <b>{cmp.meanAbsHeightDiff.toFixed(1)}</b> · máx <b>{cmp.maxAbsHeightDiff}</b> · terra aprox {(cmp.landA * 100).toFixed(0)}% × nativo {(cmp.landB * 100).toFixed(0)}% · água/terra coincide {(cmp.waterAgreement * 100).toFixed(0)}% <span className="hint">(o preview local usa ruído próprio: espere formas diferentes, mesma escala e proporção)</span></div>}
       <div className={`views ${layout === 'compare' ? 'two' : ''}`}>
         {layout === '3d' ? (ed.native ?? ed.approx) && <Viewport3D sample={(ed.native ?? ed.approx)!} colors={ed.blockColors} />
           : <>
-            {(layout === 'approx' || layout === 'compare') && <SampleView sample={ed.approx} mode={mode} />}
-            {(layout === 'native' || layout === 'compare') && <SampleView sample={ed.native} mode={mode} empty="Sem amostra nativa. Use “Obter amostra nativa”." />}
+            {(layout === 'approx' || layout === 'compare') && <SampleView sample={approxView} mode={viewMode} />}
+            {(layout === 'native' || layout === 'compare') && <SampleView sample={ed.native} mode={viewMode} empty={busy ? 'Aguardando a primeira passada nativa…' : 'Sem amostra nativa. Use “Obter amostra nativa”.'} />}
           </>}
       </div>
+    </div>
+  );
+}
+
+function JobBar() {
+  const ed = useEditor();
+  const j = ed.nativeJob!;
+  const busy = j.state === 'running';
+  const elapsed = busy ? Date.now() - j.startedAt : j.elapsedMs ?? 0;
+  const last = j.metrics?.[j.metrics.length - 1];
+  const label = { running: 'amostrando', done: 'concluída', cancelled: 'cancelada', timeout: 'limite do modo', failed: 'falhou' }[j.state];
+  return (
+    <div className={`jobbar ${j.state}`}>
+      <div className="progress"><div style={{ width: `${Math.round((j.progress ?? 0) * 100)}%` }} /></div>
+      <span>NATIVO {j.mode} · {label} · {Math.round((j.progress ?? 0) * 100)}% · passada {j.pass ?? 0}/{j.passes ?? '?'} · {(elapsed / 1000).toFixed(1)} s</span>
+      {last && <span className="hint">última passada: {last.n}² em {(last.passMs / 1000).toFixed(1)} s · {last.generated} geradas ({last.msPerGeneratedColumn} ms/col, {last.threads} threads) · {last.loaded} de chunks carregados · {last.cacheHits} do cache</span>}
+      {(j.error || (j.state === 'cancelled' && j.cancelReason)) && <span className="err">{j.error ?? j.cancelReason}</span>}
     </div>
   );
 }
@@ -60,7 +94,7 @@ function SampleView({ sample, mode, empty }: { sample: TerrainSample | null; mod
   const native = sample.source === 'native';
   return (
     <div className="sample">
-      <div className={`badge-src ${native ? 'native' : 'approx'}`}>{native ? `NATIVO · Minecraft · ${sample.dimension}${sample.surfaceSource ? ` · superfície ${sample.surfaceSource}` : ''}` : 'APROXIMADO · preview local (não é o gerador do Minecraft)'}</div>
+      <div className={`badge-src ${native ? 'native' : 'approx'}`}>{native ? `NATIVO · Minecraft · ${sample.dimension}${(sample as { partial?: boolean }).partial ? ` · prévia parcial ${sample.width}²` : ''}${sample.surfaceSource ? ` · superfície ${sample.surfaceSource}` : ''}` : 'APROXIMADO · preview local (não é o gerador do Minecraft)'}</div>
       <canvas ref={ref} onMouseLeave={() => setHover('')} onMouseMove={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
         const i = Math.floor(((e.clientX - r.left) / r.width) * sample.width), j = Math.floor(((e.clientY - r.top) / r.height) * sample.depth);

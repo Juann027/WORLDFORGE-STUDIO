@@ -10,6 +10,22 @@ export interface BridgeHello {
 
 export const BRIDGE_PROTOCOL = 1;
 
+export type SampleMode = 'fast' | 'balanced' | 'detailed';
+export interface SampleMetric { pass: number; n: number; step: number; points: number; reused: number; loaded: number; cacheHits: number; generated: number; loadedMs: number; generatorMs: number; msPerGeneratedColumn: number; passMs: number; threads: number }
+export interface SampleStatus {
+  id: string; state: 'running' | 'done' | 'cancelled' | 'timeout' | 'failed'; mode: SampleMode;
+  progress: number; pass: number; passes: number; elapsedMs: number; threads: number;
+  error?: string; cancelReason?: string; metrics: SampleMetric[];
+  sample?: TerrainSample & { pass: number; passes: number; partial: boolean };
+}
+export interface SampleRequestBody { dimension: string; centerX: number; centerZ: number; size: number; step: number; mode: SampleMode }
+export interface ApplyStatus { state: 'idle' | 'leaving' | 'creating' | 'opening' | 'loading' | 'ready' | 'failed'; world?: string; dimension?: string; action?: string; error?: string }
+
+const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((ok, fail) => {
+  const t = setTimeout(ok, ms);
+  signal?.addEventListener('abort', () => { clearTimeout(t); fail(new DOMException('cancelado', 'AbortError')); }, { once: true });
+});
+
 /** Cliente HTTP do WorldForge Bridge (127.0.0.1, token Bearer). */
 export class BridgeClient {
   constructor(readonly url: string, private readonly token: string) {
@@ -38,9 +54,29 @@ export class BridgeClient {
   ping() { return this.call<{ app: string; protocol: number }>('/v1/ping', undefined, 3000); }
   async hello() { await this.ping(); return this.call<BridgeHello>('/v1/hello', undefined, 5000); }
   async registry(name: 'block' | 'biome' | 'dimension' | 'dimension_type' | 'noise_settings') { return (await this.call<{ ids: string[] }>(`/v1/registry/${name}`)).ids; }
-  sample(dimension: string, centerX: number, centerZ: number, size: number, step: number) {
-    return this.call<TerrainSample>('/v1/sample', { dimension, centerX, centerZ, size, step });
+  /**
+   * Amostra nativa progressiva: inicia o job e consulta o status (~300 ms) até terminar.
+   * Abortar o signal cancela o job no Bridge (cancelamento cooperativo real, nada fica rodando).
+   */
+  async runSample(req: SampleRequestBody, onUpdate: (s: SampleStatus) => void, signal: AbortSignal): Promise<SampleStatus> {
+    let st = await this.call<SampleStatus>('/v1/sample/start', req, 10000);
+    onUpdate(st);
+    let have = 0;
+    try {
+      while (st.state === 'running') {
+        await sleep(300, signal);
+        st = await this.call<SampleStatus>(`/v1/sample/status?id=${st.id}&have=${have}`, undefined, 10000);
+        if (st.sample) have = st.sample.pass;
+        onUpdate(st);
+      }
+      return st;
+    } catch (e) {
+      if (signal.aborted) await this.call('/v1/sample/cancel', { id: st.id }, 3000).catch(() => undefined);
+      throw e;
+    }
   }
+  apply(body: { namespace: string; dimension: string; seed: string; files: Record<string, string> }) { return this.call<ApplyStatus>('/v1/apply', body, 15000); }
+  applyStatus() { return this.call<ApplyStatus>('/v1/apply/status', undefined, 5000); }
   teleport(dimension: string, x: number, z: number) { return this.call<{ ok: boolean; player: string }>('/v1/teleport', { dimension, x, z }); }
 }
 

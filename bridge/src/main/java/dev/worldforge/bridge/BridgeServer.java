@@ -15,7 +15,10 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
+import java.net.URLDecoder;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
@@ -27,6 +30,8 @@ import java.util.regex.Pattern;
 final class BridgeServer {
     static final int PROTOCOL = 1;
     static final int MAX_BODY = 16 * 1024;
+    /** Só /v1/apply leva o datapack no corpo. */
+    static final int MAX_APPLY_BODY = 512 * 1024;
     private static final Pattern LOCAL_ORIGIN = Pattern.compile("^http://(localhost|127\\.0\\.0\\.1)(:\\d{1,5})?$");
     private static final Pattern LOCAL_HOST = Pattern.compile("^(localhost|127\\.0\\.0\\.1)(:\\d{1,5})?$");
     private static final Gson GSON = new Gson();
@@ -194,10 +199,16 @@ final class BridgeServer {
             String path = ex.getRequestURI().getPath();
             if (path.equals("/v1/ping")) { send(ex, 200, ops.ping()); return; }
             if (!authorized(ex.getRequestHeaders().getFirst("Authorization"))) { send(ex, 401, error("token inválido")); return; }
-            JsonObject body = method.equals("POST") ? readBody(ex) : new JsonObject();
+            JsonObject body = method.equals("POST") ? readBody(ex, path.equals("/v1/apply") ? MAX_APPLY_BODY : MAX_BODY) : new JsonObject();
+            Map<String, String> q = query(ex.getRequestURI().getRawQuery());
             JsonObject out = switch (method + " " + path) {
                 case "GET /v1/hello" -> ops.hello();
                 case "POST /v1/sample" -> ops.sample(body);
+                case "POST /v1/sample/start" -> ops.sampleStart(body);
+                case "GET /v1/sample/status" -> ops.sampleStatus(q.getOrDefault("id", ""), parseInt(q.get("have")));
+                case "POST /v1/sample/cancel" -> ops.sampleCancel(body);
+                case "POST /v1/apply" -> ops.apply(body);
+                case "GET /v1/apply/status" -> ops.applyStatus();
                 case "POST /v1/teleport" -> ops.teleport(body);
                 default -> {
                     if (method.equals("GET") && path.startsWith("/v1/registry/")) yield ops.registry(path.substring("/v1/registry/".length()));
@@ -221,10 +232,24 @@ final class BridgeServer {
         return MessageDigest.isEqual(token, header.substring(7).trim().getBytes(StandardCharsets.UTF_8));
     }
 
-    private static JsonObject readBody(HttpExchange ex) throws IOException {
+    private static Map<String, String> query(String raw) {
+        Map<String, String> m = new HashMap<>();
+        if (raw == null) return m;
+        for (String kv : raw.split("&")) {
+            int i = kv.indexOf('=');
+            if (i > 0) m.put(URLDecoder.decode(kv.substring(0, i), StandardCharsets.UTF_8), URLDecoder.decode(kv.substring(i + 1), StandardCharsets.UTF_8));
+        }
+        return m;
+    }
+
+    private static int parseInt(String s) {
+        try { return s == null ? 0 : Integer.parseInt(s); } catch (NumberFormatException e) { return 0; }
+    }
+
+    private static JsonObject readBody(HttpExchange ex, int max) throws IOException {
         try (InputStream in = ex.getRequestBody()) {
-            byte[] b = in.readNBytes(MAX_BODY + 1);
-            if (b.length > MAX_BODY) throw new BridgeException(413, "corpo excede " + MAX_BODY + " bytes");
+            byte[] b = in.readNBytes(max + 1);
+            if (b.length > max) throw new BridgeException(413, "corpo excede " + max + " bytes");
             if (b.length == 0) return new JsonObject();
             try { return JsonParser.parseString(new String(b, StandardCharsets.UTF_8)).getAsJsonObject(); }
             catch (RuntimeException e) { throw new BridgeException(400, "JSON inválido"); }

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { createProject, serializeProject, type ModuleId, type Project } from '@worldforge/project-core';
+import { createProject, minecraftExport, serializeProject, type ModuleId, type Project } from '@worldforge/project-core';
 import { previewOceanIslands, type TerrainSample } from '@worldforge/worldgen';
 import { historyReducer } from './state/history';
 import { EditorCtx, type BridgeState, type EditorApi, type PreviewRequest, type Selection } from './state/context';
-import { BridgeClient, BRIDGE_PROTOCOL } from './lib/bridge';
+import { BridgeClient, BRIDGE_PROTOCOL, type ApplyStatus } from './lib/bridge';
 import { workspace } from './lib/workspace';
 import { MenuBar } from './components/MenuBar';
 import { Hierarchy } from './components/Hierarchy';
@@ -31,7 +31,9 @@ export function App() {
   const [binVersion, setBinVersion] = useState(0);
   const [preview, setPreview] = useState<PreviewRequest>({ centerX: 0, centerZ: 0, size: 512, step: 4 });
   const [native, setNative] = useState<TerrainSample | null>(null);
-  const [nativeBusy, setNativeBusy] = useState(false);
+  const [nativeJob, setNativeJob] = useState<EditorApi['nativeJob']>(null);
+  const nativeAbort = useRef<AbortController | null>(null);
+  const [applyStep, setApplyStep] = useState<string | null>(null);
   const [activeBlockField, setActiveBlockField] = useState<string | null>(null);
   const [baseline, setBaseline] = useState<Project>(project);
   const [saved, setSaved] = useState(() => serializeProject(project));
@@ -92,14 +94,68 @@ export function App() {
     disconnectBridge: () => setBridge({ status: 'off', blocks: new Set(), biomes: [], dimensions: [] }),
     binaries: binariesRef.current,
     addBinaries: (b) => { for (const [k, v] of Object.entries(b)) binariesRef.current.set(k, v); setBinVersion(binVersion + 1); },
-    preview, setPreview: (p) => { setPreview(p); setNative(null); },
-    approx, native, nativeBusy,
-    requestNative: async (dimension) => {
+    preview, setPreview: (p) => { nativeAbort.current?.abort(); setPreview(p); setNative(null); setNativeJob(null); },
+    approx, native, nativeJob, applyStep,
+    requestNative: async (dimension, mode) => {
       if (!bridge.client) return;
-      setNativeBusy(true);
-      try { setNative(await bridge.client.sample(dimension, preview.centerX, preview.centerZ, preview.size, preview.step)); }
-      catch (e) { notify(String((e as Error).message), 'error'); }
-      finally { setNativeBusy(false); }
+      nativeAbort.current?.abort();
+      const ctl = new AbortController();
+      nativeAbort.current = ctl;
+      setNative(null);
+      setNativeJob({ state: 'running', mode, startedAt: Date.now(), progress: 0 });
+      try {
+        const end = await bridge.client.runSample({ dimension, ...preview, mode }, (st) => {
+          setNativeJob((j) => ({ ...j, ...st, mode, startedAt: j?.startedAt ?? Date.now() }));
+          if (st.sample) setNative(st.sample);
+        }, ctl.signal);
+        if (end.state === 'timeout') notify(`Amostra ${mode} atingiu o limite do modo; mostrando a última passada completa.`, 'error');
+        if (end.state === 'failed') notify(`Amostra falhou no Bridge: ${end.error}`, 'error');
+        if (end.state === 'cancelled' && end.cancelReason && !ctl.signal.aborted) notify(`Amostra cancelada: ${end.cancelReason}`, 'error');
+      } catch (e) {
+        if (ctl.signal.aborted) setNativeJob((j) => (j ? { ...j, state: 'cancelled', cancelReason: 'cancelada pelo editor' } : j));
+        else { setNativeJob((j) => (j ? { ...j, state: 'failed', error: String((e as Error).message) } : j)); notify(String((e as Error).message), 'error'); }
+      }
+    },
+    cancelNative: () => nativeAbort.current?.abort(),
+    previewInMinecraft: async (dimension) => {
+      const client = bridge.client;
+      const d = project.dimensions.find((x) => x.id === dimension);
+      if (!client || !d) return;
+      try {
+        setApplyStep('Exportando datapack…');
+        const mc = minecraftExport(project);
+        if (workspaceOk) await workspace.writeExport(project.meta.id, 'minecraft', mc).catch(() => undefined);
+        const files: Record<string, string> = {};
+        for (const [k, v] of Object.entries(mc)) if (k.startsWith('datapack/') && typeof v === 'string') files[k.slice('datapack/'.length)] = v;
+        let st: ApplyStatus = await client.apply({ namespace: project.meta.namespace, dimension, seed: d.preset.params.seed, files });
+        const labels: Record<string, string> = {
+          leaving: 'Saindo do mundo descartável atual…', creating: `Criando mundo descartável ${st.world}…`, opening: `Abrindo ${st.world}…`,
+          loading: `Minecraft carregando ${st.world} (worldgen novo exige mundo novo no 1.21.1)…`,
+        };
+        const t0 = Date.now();
+        while (st.state !== 'ready') {
+          if (st.state === 'failed') throw new Error(`Minecraft não abriu o mundo: ${st.error ?? 'erro desconhecido'}`);
+          if (Date.now() - t0 > 180000) throw new Error('O Minecraft não terminou de carregar o mundo em 3 min.');
+          setApplyStep(labels[st.state] ?? st.state);
+          await new Promise((r) => setTimeout(r, 700));
+          st = await client.applyStatus().catch(() => st); // durante a troca de mundo o Bridge pode demorar a responder
+        }
+        setApplyStep(`Entrando em ${dimension}…`);
+        const hello = await client.hello();
+        const dims = await client.registry('dimension');
+        setBridge((b) => ({ ...b, hello, dimensions: dims }));
+        client.registry('biome').then((biomes) => setBridge((b) => ({ ...b, biomes }))).catch(() => undefined);
+        if (!dims.includes(dimension)) throw new Error(`O mundo ${st.world} abriu, mas ${dimension} não foi carregada — veja o log do Minecraft (erros do datapack).`);
+        for (let i = 0; ; i++) {
+          try { await client.teleport(dimension, preview.centerX, preview.centerZ); break; }
+          catch (e) { if (i >= 10 || !String((e as Error).message).includes('nenhum jogador')) throw e; await new Promise((r) => setTimeout(r, 1000)); }
+        }
+        notify(`Você está em ${dimension} no mundo ${st.world}${st.action === 'already-open' ? ' (mesmo datapack, mundo reaproveitado)' : ''}.`);
+      } catch (e) {
+        notify(String((e as Error).message), 'error');
+      } finally {
+        setApplyStep(null);
+      }
     },
     clearNative: () => setNative(null),
     blockColors, activeBlockField, setActiveBlockField,
@@ -112,7 +168,7 @@ export function App() {
   const lifecycle = {
     load: async (p: Project, label = 'Abrir projeto') => {
       dispatch({ type: 'reset', project: p, label });
-      setSaved(serializeProject(p)); setBaseline(p); setNative(null); select({ kind: 'dimension', index: 0 });
+      setSaved(serializeProject(p)); setBaseline(p); setNative(null); setNativeJob(null); select({ kind: 'dimension', index: 0 });
       binariesRef.current.clear();
       if (workspaceOk) {
         const base = await workspace.load(p.meta.id, 'delta-base');

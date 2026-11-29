@@ -14,7 +14,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkGenerator;
@@ -23,7 +22,6 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.neoforged.fml.ModList;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,8 +40,6 @@ final class Operations {
 
     private final BridgeConfig config;
     private final String bridgeVersion;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "WorldForge-Bridge-Sampler"); t.setDaemon(true); t.setPriority(Thread.MIN_PRIORITY); return t; });
-    private final AtomicBoolean busy = new AtomicBoolean();
 
     Operations(BridgeConfig config, String bridgeVersion) { this.config = config; this.bridgeVersion = bridgeVersion; }
 
@@ -77,10 +73,11 @@ final class Operations {
         }
         o.add("server", srv);
         JsonArray opsArr = new JsonArray();
-        for (String s : List.of("GET /v1/hello", "GET /v1/registry/{" + String.join("|", REGISTRIES) + "}", "POST /v1/sample", "POST /v1/teleport")) opsArr.add(s);
+        for (String s : List.of("GET /v1/hello", "GET /v1/registry/{" + String.join("|", REGISTRIES) + "}", "POST /v1/sample/start", "GET /v1/sample/status?id=&have=", "POST /v1/sample/cancel", "POST /v1/sample", "POST /v1/teleport", "POST /v1/apply", "GET /v1/apply/status")) opsArr.add(s);
         o.add("operations", opsArr);
         JsonObject lim = new JsonObject();
         lim.addProperty("maxPoints", MAX_POINTS);
+        lim.addProperty("samplerThreads", Sampler.threads());
         lim.addProperty("maxSize", MAX_SIZE);
         lim.addProperty("maxBody", BridgeServer.MAX_BODY);
         o.add("limits", lim);
@@ -111,93 +108,93 @@ final class Operations {
         return o;
     }
 
-    JsonObject sample(JsonObject req) {
+    // ---- amostragem nativa por job (progressiva, cancelável) ----
+    private final ExecutorService jobRunner = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "WorldForge-Sampler-Job"); t.setDaemon(true); t.setPriority(Thread.MIN_PRIORITY); return t; });
+    private volatile Sampler.Job current;
+
+    /** Inicia uma amostra. Uma por vez: a anterior é cancelada (nada acumula na fila). */
+    JsonObject sampleStart(JsonObject req) {
         MinecraftServer server = requireServer();
         ServerLevel level = level(server, str(req, "dimension", "minecraft:overworld"));
-        int step = Math.max(1, num(req, "step", 4));
-        int size = Math.min(MAX_SIZE, Math.max(step, num(req, "size", 256)));
-        int n = (int) Math.ceil(size / (double) step);
-        if ((long) n * n > MAX_POINTS) n = (int) Math.floor(Math.sqrt(MAX_POINTS));
-        int half = (n * step) / 2;
-        int ox = num(req, "centerX", 0) - half, oz = num(req, "centerZ", 0) - half;
-        if (!busy.compareAndSet(false, true)) throw new BridgeException(429, "amostra em andamento");
-        try {
-            final int w = n;
-            return CompletableFuture.supplyAsync(() -> sampleOff(server, level, ox, oz, w, step), worker).get(60, TimeUnit.SECONDS);
-        } catch (java.util.concurrent.TimeoutException e) {
-            throw new BridgeException(504, "amostra excedeu 60 s; reduza size ou aumente step");
-        } catch (java.util.concurrent.ExecutionException e) {
-            throw e.getCause() instanceof RuntimeException r ? r : new RuntimeException(e.getCause());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new BridgeException(503, "interrompido");
-        } finally {
-            busy.set(false);
-        }
+        Sampler.Mode mode = Sampler.Mode.parse(str(req, "mode", "balanced"));
+        Sampler.Plan plan = Sampler.plan(num(req, "centerX", 0), num(req, "centerZ", 0), num(req, "size", 512), num(req, "step", 4), mode);
+        Sampler.GenSource src = Sampler.GenSource.of(level.dimension().location().toString(), level.getChunkSource().getGenerator(),
+            level.getChunkSource().randomState(), level, level.getSeed());
+        Sampler.Job old = current;
+        if (old != null) old.cancel("substituída por nova amostra");
+        Sampler.Job job = new Sampler.Job(src, plan, mode, loadedReader(server, level));
+        current = job;
+        jobRunner.execute(() -> { if (!job.stop()) job.run(); else job.state = "cancelled"; });
+        return job.status(Integer.MAX_VALUE);
     }
 
-    /** Fora da thread do servidor: só funções puras do gerador (coluna base + bioma do ruído). Não gera nem salva chunks. */
-    private JsonObject sampleOff(MinecraftServer server, ServerLevel level, int ox, int oz, int n, int step) {
-        ChunkGenerator gen = level.getChunkSource().getGenerator();
-        RandomState rs = level.getChunkSource().randomState();
-        int minY = gen.getMinY(), maxY = minY + gen.getGenDepth() - 1, sea = gen.getSeaLevel();
-        int[] heights = new int[n * n], water = new int[n * n], biomes = new int[n * n], surface = new int[n * n];
-        Map<String, Integer> biomePal = new LinkedHashMap<>(), surfPal = new LinkedHashMap<>();
-        for (int j = 0; j < n; j++) {
-            for (int i = 0; i < n; i++) {
-                int x = ox + i * step, z = oz + j * step, k = j * n + i;
-                NoiseColumn col = gen.getBaseColumn(x, z, level, rs);
-                int y = maxY;
-                while (y > minY && col.getBlock(y).isAir()) y--;
-                boolean fluid = false;
-                while (y > minY && !col.getBlock(y).getFluidState().isEmpty() && !blocksMotion(col.getBlock(y))) { fluid = true; y--; }
-                heights[k] = y;
-                water[k] = fluid ? 1 : 0;
-                surface[k] = idx(surfPal, BuiltInRegistries.BLOCK.getKey(col.getBlock(y).getBlock()).toString());
-                Holder<Biome> b = gen.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(Math.max(y, sea)), QuartPos.fromBlock(z), rs.sampler());
-                biomes[k] = idx(biomePal, b.unwrapKey().map(key -> key.location().toString()).orElse("?"));
-            }
-        }
-        int loaded = refineLoadedSurface(server, level, ox, oz, n, step, heights, surface, surfPal);
+    JsonObject sampleStatus(String id, int have) {
+        Sampler.Job job = current;
+        if (job == null || !job.id.equals(id)) throw new BridgeException(404, "amostra " + id + " não existe mais (substituída ou Bridge reiniciado)");
+        job.lastPollNs = System.nanoTime();
+        return job.status(have);
+    }
+
+    JsonObject sampleCancel(JsonObject req) {
+        Sampler.Job job = current;
+        String id = str(req, "id", "");
+        if (job != null && (id.isEmpty() || job.id.equals(id))) job.cancel("cancelada pelo editor");
         JsonObject o = new JsonObject();
-        o.addProperty("source", "native");
-        o.addProperty("dimension", level.dimension().location().toString());
-        o.addProperty("originX", ox);
-        o.addProperty("originZ", oz);
-        o.addProperty("step", step);
-        o.addProperty("width", n);
-        o.addProperty("depth", n);
-        o.addProperty("seaLevel", sea);
-        o.add("heights", arr(heights));
-        o.add("water", arr(water));
-        o.add("biomePalette", keys(biomePal));
-        o.add("biomes", arr(biomes));
-        o.add("surfacePalette", keys(surfPal));
-        o.add("surface", arr(surface));
-        o.addProperty("surfaceSource", loaded == 0 ? "base" : loaded == n * n ? "loaded" : "mixed:" + loaded);
+        o.addProperty("ok", true);
         return o;
     }
 
-    /** Na thread do servidor e apenas para chunks JÁ carregados: troca o bloco base pelo bloco real (com surface rules). */
-    private int refineLoadedSurface(MinecraftServer server, ServerLevel level, int ox, int oz, int n, int step, int[] heights, int[] surface, Map<String, Integer> pal) {
-        try {
-            return server.submit(() -> {
-                int c = 0;
-                BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-                for (int k = 0; k < n * n; k++) {
-                    int x = ox + (k % n) * step, z = oz + (k / n) * step;
-                    LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
-                    if (chunk == null) continue;
-                    BlockState s = chunk.getBlockState(pos.set(x, heights[k], z));
-                    if (s.isAir()) continue;
-                    surface[k] = idx(pal, BuiltInRegistries.BLOCK.getKey(s.getBlock()).toString());
-                    c++;
-                }
-                return c;
-            }).get(5, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            return 0;
+    /** Compatibilidade (protocolo 1): modo fast, espera até 20 s pela primeira grade completa. */
+    JsonObject sample(JsonObject req) {
+        if (!req.has("mode")) req.addProperty("mode", "fast");
+        String id = sampleStart(req).get("id").getAsString();
+        long end = System.nanoTime() + 20_000_000_000L;
+        while (System.nanoTime() < end) {
+            Sampler.Job job = current;
+            if (job == null || !job.id.equals(id)) throw new BridgeException(409, "amostra substituída");
+            job.lastPollNs = System.nanoTime();
+            if (!job.state.equals("running")) {
+                if (job.latest != null) return job.latest;
+                throw new BridgeException(500, "amostra " + job.state + (job.error != null ? ": " + job.error : ""));
+            }
+            try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
         }
+        current.cancel("tempo da chamada síncrona esgotado");
+        throw new BridgeException(504, "amostra rápida não terminou em 20 s; use /v1/sample/start (progressiva)");
+    }
+
+    /**
+     * Chunks já carregados: lidos na thread do servidor em fatias de no máximo 2 ms, sem gerar nada.
+     * Se o servidor não atender em 500 ms (ocupado/travado), desiste e o gerador cobre os pontos restantes.
+     */
+    private static Sampler.LoadedReader loadedReader(MinecraftServer server, ServerLevel level) {
+        return (points, cancelled) -> {
+            Map<Long, Sampler.Col> out = new java.util.concurrent.ConcurrentHashMap<>();
+            java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger();
+            AtomicBoolean abandon = new AtomicBoolean();
+            while (next.get() < points.length && !cancelled.getAsBoolean()) {
+                CompletableFuture<Void> f = server.submit(() -> {
+                    if (abandon.get()) return;
+                    long end = System.nanoTime() + 2_000_000;
+                    BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+                    while (System.nanoTime() < end) {
+                        int i = next.getAndIncrement();
+                        if (i >= points.length) return;
+                        int x = Sampler.px(points[i]), z = Sampler.pz(points[i]);
+                        LevelChunk c = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+                        if (c == null) continue;
+                        int y = c.getHeight(Heightmap.Types.OCEAN_FLOOR, x & 15, z & 15);
+                        BlockState top = c.getBlockState(pos.set(x, y, z));
+                        boolean water = !c.getBlockState(pos.set(x, y + 1, z)).getFluidState().isEmpty();
+                        String biome = c.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(y), QuartPos.fromBlock(z)).unwrapKey().map(k -> k.location().toString()).orElse("?");
+                        out.put(points[i], new Sampler.Col(y, water, BuiltInRegistries.BLOCK.getKey(top.getBlock()).toString(), biome, 'l'));
+                    }
+                });
+                try { f.get(500, TimeUnit.MILLISECONDS); }
+                catch (Exception e) { abandon.set(true); break; }
+            }
+            return out;
+        };
     }
 
     JsonObject teleport(JsonObject req) {
@@ -225,6 +222,18 @@ final class Operations {
         } catch (Exception e) {
             throw new BridgeException(504, "teleporte não concluído: " + e);
         }
+    }
+
+    // ---- Preview in Minecraft: mundo descartável com o datapack (só no cliente) ----
+    JsonObject apply(JsonObject req) {
+        if (!net.neoforged.fml.loading.FMLEnvironment.dist.isClient())
+            throw new BridgeException(409, "apply só no cliente (singleplayer); em servidor dedicado copie o datapack manualmente");
+        return ClientWorlds.apply(req, config);
+    }
+
+    JsonObject applyStatus() {
+        if (!net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) throw new BridgeException(409, "apply só no cliente");
+        return ClientWorlds.status();
     }
 
     private boolean isDisposable(String levelName) {
