@@ -132,3 +132,14 @@ ul.pick { list-style: none; padding: 0; } ul.pick button { width: 100%; text-ali
 .jobbar .progress div { height: 100%; background: var(--good); transition: width .25s; }
 .jobbar.running .progress div { background: var(--acc); }
 .jobbar.failed .progress div, .jobbar.timeout .progress div { background: var(--bad); }
+/* Sincronia editor × Minecraft */
+.syncbar { font-size: 12px; padding: 4px 8px; border-radius: 3px; margin: 2px 0; background: var(--bg3); color: var(--dim); }
+.syncbar.synced { background: #1d3a27; color: #8fe0a8; } .syncbar.outdated { background: #54401a; color: #f2c66d; }
+.badge-src.stale { background: #5a2323; color: #f59a9a; }
+button.attention { outline: 2px solid #f2c66d; box-shadow: 0 0 6px #f2c66d88; }
+.content-item { display: flex; gap: 6px; align-items: center; padding: 2px 4px; cursor: pointer; font-size: 12px; }
+.content-item:hover { background: var(--bg3); }
+.content-item .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.content-item small { color: var(--dim); }
+.content-filters { display: flex; gap: 4px; flex-wrap: wrap; padding: 2px 4px; }
+.content-filters select, .content-filters input { flex: 1; min-width: 70px; }

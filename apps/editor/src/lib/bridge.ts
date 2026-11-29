@@ -1,4 +1,5 @@
 import type { TerrainSample } from '@worldforge/worldgen';
+import type { ContentKind } from '@worldforge/project-core';
 
 export interface BridgeHello {
   app: string; protocol: number; bridgeVersion: string; minecraft: string; loader: string; loaderVersion: string;
@@ -20,6 +21,21 @@ export interface SampleStatus {
 }
 export interface SampleRequestBody { dimension: string; centerX: number; centerZ: number; size: number; step: number; mode: SampleMode }
 export interface ApplyStatus { state: 'idle' | 'leaving' | 'creating' | 'opening' | 'loading' | 'ready' | 'failed'; world?: string; dimension?: string; action?: string; error?: string }
+
+export type { ContentKind };
+
+/** Item de /v1/content/{kind}. Campos extras variam por tipo (só dados, nunca assets). */
+export interface ContentItem {
+  id: string; ns: string; mod: string;
+  properties?: Record<string, string[]>; defaults?: Record<string, string>; color?: string; render?: 'cube' | 'complex'; fluid?: string; // block
+  source?: boolean; block?: string; // fluid
+  category?: string; width?: number; height?: number; // entity
+  temperature?: number; precipitation?: boolean; // biome
+  type?: string; step?: string; structures?: string[]; placement?: string; feature?: string; configuredFeature?: string; // worldgen
+  registry?: string; size?: number; values?: string[]; // tag
+}
+export interface ContentPage { kind: ContentKind; total: number; offset: number; limit: number; registry?: string; namespaces: Record<string, { count: number; mod: string }>; items: ContentItem[] }
+export interface ContentQuery { q?: string; ns?: string; mod?: string; offset?: number; limit?: number; registry?: string }
 
 const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((ok, fail) => {
   const t = setTimeout(ok, ms);
@@ -54,6 +70,11 @@ export class BridgeClient {
   ping() { return this.call<{ app: string; protocol: number }>('/v1/ping', undefined, 3000); }
   async hello() { await this.ping(); return this.call<BridgeHello>('/v1/hello', undefined, 5000); }
   async registry(name: 'block' | 'biome' | 'dimension' | 'dimension_type' | 'noise_settings') { return (await this.call<{ ids: string[] }>(`/v1/registry/${name}`)).ids; }
+  /** Conteúdo vanilla + mods (busca/namespace/mod/paginação). Registries de datapack exigem mundo aberto. */
+  content(kind: ContentKind, q: ContentQuery = {}) {
+    const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]));
+    return this.call<ContentPage>(`/v1/content/${kind}?${qs}`, undefined, 10000);
+  }
   /**
    * Amostra nativa progressiva: inicia o job e consulta o status (~300 ms) até terminar.
    * Abortar o signal cancela o job no Bridge (cancelamento cooperativo real, nada fica rodando).

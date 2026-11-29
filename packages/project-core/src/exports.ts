@@ -25,8 +25,37 @@ export function buildResources(p: Project): Record<string, string> {
   return sortKeys(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, stringifyResource(v)])));
 }
 
+const BUILTIN_NS = new Set(['minecraft', 'neoforge', 'c']);
+
+/** IDs de outros mods referenciados pelo worldgen exportado (blocos/biomas), com o mod dono. */
+export function moddedRefs(p: Project): { id: string; kind: string; mod: string; modVersion?: string }[] {
+  const own = new Set([p.meta.namespace, ...p.dimensions.map((d) => d.id.split(':')[0])]);
+  const out = new Map<string, { id: string; kind: string; mod: string; modVersion?: string }>();
+  for (const d of p.dimensions) {
+    const r = referencedIds(d.preset.params);
+    for (const [kind, ids] of [['block', r.blocks], ['biome', r.biomes]] as const) for (const id of ids) {
+      const [ns, path] = id.split(':');
+      if (!path || BUILTIN_NS.has(ns) || own.has(ns) || out.has(id)) continue;
+      if (kind === 'biome' && `data/${ns}/worldgen/biome/${path}.json` in p.resources) continue; // fornecido pelo próprio projeto
+      const ref = p.contentRefs?.[id];
+      out.set(id, { id, kind, mod: ref?.mod ?? ns, ...(ref?.modVersion ? { modVersion: ref.modVersion } : {}) });
+    }
+  }
+  return [...out.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
 export function effectiveDependencies(p: Project): Dependency[] {
   const deps = [...p.dependencies];
+  const byMod = new Map<string, { ids: string[]; version?: string }>();
+  for (const r of moddedRefs(p)) {
+    if (BUILTIN_NS.has(r.mod)) continue;
+    const e = byMod.get(r.mod) ?? { ids: [] };
+    e.ids.push(r.id); e.version ??= r.modVersion;
+    byMod.set(r.mod, e);
+  }
+  for (const [mod, e] of byMod) if (!deps.some((d) => d.id === mod)) {
+    deps.push({ id: mod, kind: 'mod', versionRange: e.version ? `[${e.version},)` : '*', required: true, reason: `Referenciado: ${e.ids.slice(0, 5).join(', ')}${e.ids.length > 5 ? ` +${e.ids.length - 5}` : ''}` });
+  }
   const cal = calamidadeRequirements(p.modules.calamidade);
   if (cal.dependency && !deps.some((d) => d.id === cal.dependency!.id)) deps.push({ kind: 'mod', ...cal.dependency });
   return deps;
@@ -87,6 +116,9 @@ function unsupported(p: Project): string[] {
   ];
 }
 
+const modded = (p: Project) => moddedRefs(p).map(({ id, kind, mod }) => ({ id, kind, mod }));
+const MODDED_CONSTRAINT = 'IDs de outros mods (ids.modded/moddedRefs) exigem os mods de dependencies instalados; assets desses mods não são incluídos nem devem ser copiados.';
+
 function idsOf(p: Project) {
   const blocks = new Set<string>(), biomes = new Set<string>();
   for (const d of p.dimensions) { const r = referencedIds(d.preset.params); r.blocks.forEach((b) => blocks.add(b)); r.biomes.forEach((b) => biomes.add(b)); }
@@ -97,6 +129,7 @@ function idsOf(p: Project) {
     noises: p.dimensions.map((d) => `${d.id}_islands`),
     blocksUsed: [...blocks].sort(),
     biomesUsed: [...biomes].sort(),
+    ...(modded(p).length ? { modded: modded(p) } : {}),
   };
 }
 
@@ -148,7 +181,7 @@ export function aiContextExport(p: Project): FileMap {
     parameters: Object.fromEntries(p.dimensions.map((d) => [d.id, { preset: d.preset.type, version: d.preset.version, ...d.preset.params }])),
     operations,
     filesToChange: operations.map((o) => o.path),
-    constraints: CONSTRAINTS,
+    constraints: moddedRefs(p).length ? [...CONSTRAINTS, MODDED_CONSTRAINT] : CONSTRAINTS,
     validation: validationSteps(p),
     unsupported: unsupported(p),
   };
@@ -180,7 +213,8 @@ export function deltaExport(base: Project, current: Project): DeltaResult {
     operations,
     unchangedFiles: Object.keys(rb).filter((k) => ra[k] === rb[k]).length,
     dependencies: effectiveDependencies(current),
-    constraints: [...CONSTRAINTS, 'Antes de MODIFY/REMOVE, conferir que o sha256 do arquivo de destino é baseSha256; se diferir, parar e relatar.'],
+    ...(modded(current).length ? { moddedRefs: modded(current) } : {}),
+    constraints: [...CONSTRAINTS, ...(modded(current).length ? [MODDED_CONSTRAINT] : []), 'Antes de MODIFY/REMOVE, conferir que o sha256 do arquivo de destino é baseSha256; se diferir, parar e relatar.'],
     validation: validationSteps(current),
     unsupported: unsupported(current),
   };
@@ -194,4 +228,30 @@ export function deltaExport(base: Project, current: Project): DeltaResult {
   };
   for (const o of operations) if (o.op !== 'remove') files[`files/${o.path}`] = rb[o.path];
   return { files, changes, operations };
+}
+
+/** Arquivos do datapack como o Bridge recebe em /v1/apply (caminhos relativos à raiz do datapack). */
+export function previewDatapackFiles(p: Project): Record<string, string> {
+  const files: Record<string, string> = {};
+  for (const [k, v] of Object.entries(minecraftExport(p))) if (k.startsWith('datapack/') && typeof v === 'string') files[k.slice('datapack/'.length)] = v;
+  return files;
+}
+
+/**
+ * Sufixo do mundo descartável que o Bridge cria para este datapack + seed ("<ns>-<hash8>"), espelhando
+ * ClientWorlds.hash: sha256(seed, (caminho \0 conteúdo \0)* em ordem). Mesmo sufixo = Minecraft roda estes parâmetros.
+ */
+export function previewWorldKey(p: Project, dimensionId: string): string | null {
+  const d = p.dimensions.find((x) => x.id === dimensionId);
+  if (!d) return null;
+  let seed: string;
+  try { seed = BigInt(d.preset.params.seed).toString(); } catch { return null; }
+  const files = previewDatapackFiles(p);
+  const enc = new TextEncoder();
+  const parts: Uint8Array[] = [enc.encode(seed)];
+  for (const k of Object.keys(files).sort()) parts.push(enc.encode(k), new Uint8Array([0]), enc.encode(files[k]), new Uint8Array([0]));
+  const all = new Uint8Array(parts.reduce((n, x) => n + x.length, 0));
+  let o = 0;
+  for (const x of parts) { all.set(x, o); o += x.length; }
+  return `${p.meta.namespace.replace(/\./g, '_')}-${sha256(all).slice(0, 8)}`;
 }

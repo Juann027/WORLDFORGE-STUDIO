@@ -29,14 +29,15 @@ export function Viewport() {
   useEffect(() => { if (!busy) return; const t = setInterval(() => tick((x) => x + 1), 200); return () => clearInterval(t); }, [busy]);
   const running = ed.bridge.status === 'on' && ed.bridge.hello?.server.running;
   const num = (k: keyof typeof pv, v: number) => ed.setPreview({ ...pv, [k]: v });
+  const needsPreview = ed.bridge.status === 'on' && !!pdef && ed.sync.state !== 'synced';
 
   return (
     <div className="viewport">
       <div className="toolbar">
-        <label>X<input type="number" value={pv.centerX} step={64} onChange={(e) => num('centerX', Number(e.target.value))} /></label>
-        <label>Z<input type="number" value={pv.centerZ} step={64} onChange={(e) => num('centerZ', Number(e.target.value))} /></label>
-        <label>Área<select value={pv.size} onChange={(e) => num('size', Number(e.target.value))}>{[128, 256, 512, 1024, 2048, 4096].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
-        <label>Passo<select value={pv.step} onChange={(e) => num('step', Number(e.target.value))}>{[1, 2, 4, 8, 16, 32].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
+        <label title="Centro da área de preview (blocos)">X<input type="number" value={pv.centerX} step={64} onChange={(e) => num('centerX', Number(e.target.value))} /></label>
+        <label title="Centro da área de preview (blocos)">Z<input type="number" value={pv.centerZ} step={64} onChange={(e) => num('centerZ', Number(e.target.value))} /></label>
+        <label title="Área: lado do quadrado amostrado, em blocos. Maior = mais contexto, amostra nativa mais lenta.">Área<select value={pv.size} onChange={(e) => num('size', Number(e.target.value))}>{[128, 256, 512, 1024, 2048, 4096].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
+        <label title="Passo: distância entre pontos amostrados. 1 = cada bloco (detalhe máximo); maior = mais rápido e mais grosseiro.">Passo<select value={pv.step} onChange={(e) => num('step', Number(e.target.value))}>{[1, 2, 4, 8, 16, 32].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
         <span className="sep" />
         <div className="seg">{(['surface', 'height', 'biome'] as ViewMode[]).map((m) => <button key={m} className={viewMode === m ? 'on' : ''} onClick={() => setMode(m)}>{{ surface: 'Superfície', height: 'Altura', biome: 'Bioma' }[m]}</button>)}</div>
         <div className="seg">{(['approx', 'native', 'compare', '3d'] as Layout[]).map((m) => <button key={m} className={layout === m ? 'on' : ''} onClick={() => setLayout(m)}>{{ approx: 'Aproximado', native: 'Nativo', compare: 'Comparar', '3d': '3D' }[m]}</button>)}</div>
@@ -45,27 +46,46 @@ export function Viewport() {
         <label>Dimensão nativa<select value={target} onChange={(e) => setDimension(e.target.value)} disabled={!running}>
           {[...new Set([projectDim, ...dims])].filter(Boolean).map((d) => <option key={d} value={d}>{d}{dims.includes(d) ? '' : ' (não carregada)'}</option>)}
         </select></label>
-        <div className="seg" title="Fast: 32×32 · Balanced: 32→64 · Detailed: 32→64→128 (progressivo)">{(['fast', 'balanced', 'detailed'] as SampleMode[]).map((m) => <button key={m} className={mode === m ? 'on' : ''} disabled={busy} onClick={() => setSampleMode(m)}>{{ fast: 'Fast', balanced: 'Balanced', detailed: 'Detailed' }[m]}</button>)}</div>
+        <div className="seg">{(['fast', 'balanced', 'detailed'] as SampleMode[]).map((m) => <button key={m} title={MODE_TIPS[m]} className={mode === m ? 'on' : ''} disabled={busy} onClick={() => setSampleMode(m)}>{{ fast: 'Fast', balanced: 'Balanced', detailed: 'Detailed' }[m]}</button>)}</div>
         {busy
           ? <button className="danger" onClick={ed.cancelNative}>Cancelar</button>
           : <button className="primary" disabled={!running || !dims.includes(target)} onClick={() => { ed.requestNative(target, mode); if (layout === 'approx') setLayout('compare'); }}>Obter amostra nativa</button>}
-        <button disabled={ed.bridge.status !== 'on' || !!ed.applyStep || !pdef} title="Exporta o datapack, cria/abre um mundo descartável wf-* e entra na dimensão"
+        <button className={needsPreview ? 'attention' : ''} disabled={ed.bridge.status !== 'on' || !!ed.applyStep || !pdef} title="Exporta o datapack, cria/abre um mundo descartável wf-* e entra na dimensão"
           onClick={() => ed.previewInMinecraft(projectDim)}>▶ Preview in Minecraft</button>
         <button disabled={!running || !dims.includes(target) || !ed.bridge.hello?.server.disposable} title="Teleporta o jogador local para o centro (só mundos descartáveis wf-*)"
           onClick={() => ed.bridge.client!.teleport(target, pv.centerX, pv.centerZ).then((r) => ed.notify(`${r.player} teleportado para ${target}`)).catch((e) => ed.notify(String(e.message), 'error'))}>Ver no jogo</button>
         <span className="hint">{ed.applyStep ?? (ed.bridge.status !== 'on' ? 'Conecte o Bridge para amostras nativas.' : !running ? 'Abra um mundo ou use ▶ Preview in Minecraft.' : !dims.includes(projectDim) ? `${projectDim} não está carregada: use ▶ Preview in Minecraft.` : '')}</span>
       </div>
+      {ed.bridge.status === 'on' && pdef && !ed.applyStep && <SyncBar />}
       {job && <JobBar />}
       {cmp && <div className="compare-stats">Δ altura média <b>{cmp.meanAbsHeightDiff.toFixed(1)}</b> · máx <b>{cmp.maxAbsHeightDiff}</b> · terra aprox {(cmp.landA * 100).toFixed(0)}% × nativo {(cmp.landB * 100).toFixed(0)}% · água/terra coincide {(cmp.waterAgreement * 100).toFixed(0)}% <span className="hint">(o preview local usa ruído próprio: espere formas diferentes, mesma escala e proporção)</span></div>}
       <div className={`views ${layout === 'compare' ? 'two' : ''}`}>
         {layout === '3d' ? (ed.native ?? ed.approx) && <Viewport3D sample={(ed.native ?? ed.approx)!} colors={ed.blockColors} />
           : <>
             {(layout === 'approx' || layout === 'compare') && <SampleView sample={approxView} mode={viewMode} />}
-            {(layout === 'native' || layout === 'compare') && <SampleView sample={ed.native} mode={viewMode} empty={busy ? 'Aguardando a primeira passada nativa…' : 'Sem amostra nativa. Use “Obter amostra nativa”.'} />}
+            {(layout === 'native' || layout === 'compare') && <SampleView sample={ed.native} stale={ed.nativeStale} mode={viewMode} empty={busy ? 'Aguardando a primeira passada nativa…' : 'Sem amostra nativa. Use “Obter amostra nativa”.'} />}
           </>}
       </div>
     </div>
   );
+}
+
+const MODE_TIPS: Record<SampleMode, string> = {
+  fast: 'Fast: uma passada 32×32 — resposta em segundos, forma geral.',
+  balanced: 'Balanced: 32 → 64 progressivo — bom equilíbrio para ajustar parâmetros.',
+  detailed: 'Detailed: 32 → 64 → 128 progressivo — mais fiel, mais lento.',
+};
+
+/** Parâmetros do editor × datapack que o Minecraft está rodando. */
+function SyncBar() {
+  const { sync } = useEditor();
+  const msg = {
+    synced: `✓ Minecraft em dia: o mundo ${sync.world} roda exatamente estes parâmetros.`,
+    outdated: `⚠ Parâmetros alterados desde o último Preview: o mundo ${sync.world} roda o datapack antigo. Clique ▶ Preview in Minecraft para aplicar.`,
+    other: `O mundo aberto (${sync.world}) não é deste projeto. Clique ▶ Preview in Minecraft para ver estes parâmetros no jogo.`,
+    none: 'Nenhum mundo aberto. Clique ▶ Preview in Minecraft para aplicar o datapack num mundo descartável.',
+  }[sync.state];
+  return <div className={`syncbar ${sync.state}`}>{msg}</div>;
 }
 
 function JobBar() {
@@ -85,7 +105,7 @@ function JobBar() {
   );
 }
 
-function SampleView({ sample, mode, empty }: { sample: TerrainSample | null; mode: ViewMode; empty?: string }) {
+function SampleView({ sample, mode, empty, stale }: { sample: TerrainSample | null; mode: ViewMode; empty?: string; stale?: boolean }) {
   const ed = useEditor();
   const ref = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<string>('');
@@ -94,6 +114,7 @@ function SampleView({ sample, mode, empty }: { sample: TerrainSample | null; mod
   const native = sample.source === 'native';
   return (
     <div className="sample">
+      {stale && <div className="badge-src stale" title="Os parâmetros mudaram depois desta amostra: ela mostra o datapack antigo">DESATUALIZADA · parâmetros mudaram — ▶ Preview in Minecraft e nova amostra</div>}
       <div className={`badge-src ${native ? 'native' : 'approx'}`}>{native ? `NATIVO · Minecraft · ${sample.dimension}${(sample as { partial?: boolean }).partial ? ` · prévia parcial ${sample.width}²` : ''}${sample.surfaceSource ? ` · superfície ${sample.surfaceSource}` : ''}` : 'APROXIMADO · preview local (não é o gerador do Minecraft)'}</div>
       <canvas ref={ref} onMouseLeave={() => setHover('')} onMouseMove={(e) => {
         const r = e.currentTarget.getBoundingClientRect();

@@ -11,6 +11,7 @@ Segurança: só loopback; `Host` e `Origin` precisam ser `localhost`/`127.0.0.1`
 | `GET /v1/ping` | `{app, protocol}` (sem token) |
 | `GET /v1/hello` | versão MC/NeoForge/Bridge, `mods[]`, `server{running, levelName, disposable, players, dimensions[]}`, `operations`, `limits` |
 | `GET /v1/registry/{block\|biome\|dimension\|dimension_type\|noise_settings}` | `{registry, count, ids[]}` (≤ 20000; exceto `block`, exige mundo aberto) |
+| `GET /v1/content/{block\|fluid\|entity\|biome\|tag\|structure\|structure_set\|configured_feature\|placed_feature\|density_function}?q=&ns=&mod=&offset=&limit=(≤500)&registry=` | `{kind, total, offset, limit, namespaces{ns:{count,mod}}, items[{id, ns, mod, …detalhes}]}`; bloco: `properties`, `defaults`, `color` (map color), `render` cube/complex; entidade: `category`, `width`, `height`; tag: `registry`, `size`, `values`. Só dados, nunca assets. Registries de datapack: 409 sem mundo |
 | `POST /v1/sample/start {dimension, centerX, centerZ, size, step, mode: fast\|balanced\|detailed}` | status do job (`id`). Um job por vez: o anterior é cancelado |
 | `GET /v1/sample/status?id=&have=<passada>` | `{state: running\|done\|cancelled\|timeout\|failed, progress, pass, passes, elapsedMs, threads, metrics[], sample?}` — `sample` só se houver passada nova (`partial` até a última) |
 | `POST /v1/sample/cancel {id}` | cancelamento cooperativo (para em ms; tarefas na fila saem sem trabalhar) |

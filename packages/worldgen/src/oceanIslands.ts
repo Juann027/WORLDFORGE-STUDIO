@@ -1,5 +1,5 @@
 import { Fbm2D } from './noise';
-import { isValidRL, parseRL } from './resourceLocation';
+import { blockIdOf, isValidBlockState, isValidRL, parseBlockState, parseRL } from './resourceLocation';
 import { sampleGrid, type SampleRequest, type TerrainSample } from './sample';
 
 export const OCEAN_ISLANDS_PRESET = 'worldforge:ocean_islands';
@@ -71,17 +71,23 @@ export function validateOceanIslands(p: OceanIslandsParams): ParamIssue[] {
   if (p.islandHeight < 1 || p.islandHeight > 512) out.push({ field: 'islandHeight', message: 'Amplitude entre 1 e 512.' });
   if (p.oceanDepth < 1 || p.seaLevel - p.oceanDepth <= p.minY + 5) out.push({ field: 'oceanDepth', message: 'Fundo do oceano abaixo da camada de bedrock.' });
   if (p.subsurfaceDepth < 0 || p.subsurfaceDepth > 32) out.push({ field: 'subsurfaceDepth', message: 'Profundidade de subsuperfície 0..32.' });
-  for (const f of [...BLOCK_FIELDS, ...BIOME_FIELDS]) if (!isValidRL(p[f])) out.push({ field: f, message: `ID inválido: "${p[f]}"` });
+  for (const f of BLOCK_FIELDS) if (!isValidBlockState(p[f])) out.push({ field: f, message: `Blockstate inválido: "${p[f]}"` });
+  for (const f of BIOME_FIELDS) if (!isValidRL(p[f])) out.push({ field: f, message: `ID inválido: "${p[f]}"` });
   return out;
 }
 
 /** Blocos e biomas que o worldgen exportado referencia (para checagem contra registries reais). */
 export function referencedIds(p: OceanIslandsParams): { blocks: string[]; biomes: string[] } {
-  return { blocks: [...new Set(BLOCK_FIELDS.map((f) => p[f]).concat('minecraft:bedrock'))], biomes: [...new Set(BIOME_FIELDS.map((f) => p[f]))] };
+  return { blocks: [...new Set(BLOCK_FIELDS.map((f) => blockIdOf(p[f])).concat('minecraft:bedrock'))], biomes: [...new Set(BIOME_FIELDS.map((f) => p[f]))] };
 }
 
-const state = (name: string) => (name === 'minecraft:water' || name === 'minecraft:lava' ? { Name: name, Properties: { level: '0' } } : { Name: name });
-const block = (name: string) => ({ type: 'minecraft:block', result_state: { Name: name } });
+/** BlockState JSON; propriedades digitadas ("mod:x[axis=y]") são preservadas verbatim. */
+const state = (s: string) => {
+  const { id, properties } = parseBlockState(s);
+  if (properties) return { Name: id, Properties: properties };
+  return id === 'minecraft:water' || id === 'minecraft:lava' ? { Name: id, Properties: { level: '0' } } : { Name: id };
+};
+const block = (s: string) => ({ type: 'minecraft:block', result_state: state(s) });
 const cond = (if_true: unknown, then_run: unknown) => ({ type: 'minecraft:condition', if_true, then_run });
 
 /**
@@ -182,7 +188,7 @@ export function previewOceanIslands(dimensionId: string, p: OceanIslandsParams, 
   const freq = 1 / p.islandScale;
   const maxY = p.minY + p.height - 1;
   const floorY = p.seaLevel - p.oceanDepth;
-  const surfacePalette = [p.surfaceBlock, p.beachBlock, p.seabedBlock];
+  const surfacePalette = [p.surfaceBlock, p.beachBlock, p.seabedBlock].map(blockIdOf);
   const biomePalette = [p.oceanBiome, p.islandBiome];
   const n = g.width * g.depth;
   const heights = new Array<number>(n), water = new Array<number>(n), biomes = new Array<number>(n), surface = new Array<number>(n);

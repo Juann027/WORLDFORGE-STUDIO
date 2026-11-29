@@ -1,21 +1,21 @@
 import { CALAMIDADE_ADAPTERS } from '@worldforge/calamidade';
-import { validateProject, type Dependency, type Project } from '@worldforge/project-core';
-import { isValidRL, normalizeRL, OCEAN_ISLANDS_DEFAULTS, type OceanIslandsParams } from '@worldforge/worldgen';
+import { effectiveDependencies, validateProject, type Dependency, type Project } from '@worldforge/project-core';
+import { blockIdOf, isValidBlockState, isValidRL, normalizeBlockState, OCEAN_ISLANDS_DEFAULTS, type OceanIslandsParams } from '@worldforge/worldgen';
 import { useEditor } from '../state/context';
 
-type NumField = { k: keyof OceanIslandsParams; label: string; min: number; max: number; step: number };
+type NumField = { k: keyof OceanIslandsParams; label: string; min: number; max: number; step: number; tip: string };
 const NUMS: { group: string; fields: NumField[] }[] = [
   { group: 'Altura', fields: [
-    { k: 'seaLevel', label: 'Nível do mar', min: -64, max: 256, step: 1 },
-    { k: 'minY', label: 'min_y', min: -128, max: 0, step: 16 },
-    { k: 'height', label: 'height', min: 128, max: 512, step: 16 },
+    { k: 'seaLevel', label: 'Nível do mar', min: -64, max: 256, step: 1, tip: 'Altura Y da superfície da água.' },
+    { k: 'minY', label: 'min_y', min: -128, max: 0, step: 16, tip: 'Y mais baixo do mundo (múltiplo de 16). Bedrock fica aqui.' },
+    { k: 'height', label: 'height', min: 128, max: 512, step: 16, tip: 'Altura total construível a partir de min_y (múltiplo de 16).' },
   ] },
   { group: 'Ilhas', fields: [
-    { k: 'islandScale', label: 'Escala (blocos)', min: 32, max: 1024, step: 8 },
-    { k: 'islandThreshold', label: 'Distribuição (limiar)', min: -0.6, max: 0.8, step: 0.01 },
-    { k: 'islandHeight', label: 'Amplitude do relevo', min: 4, max: 160, step: 1 },
-    { k: 'oceanDepth', label: 'Profundidade do oceano', min: 4, max: 100, step: 1 },
-    { k: 'beachHeight', label: 'Altura da praia', min: 0, max: 8, step: 1 },
+    { k: 'islandScale', label: 'Escala (blocos)', min: 32, max: 1024, step: 8, tip: 'Tamanho típico das ilhas. Maior = ilhas maiores e mais espaçadas.' },
+    { k: 'islandThreshold', label: 'Distribuição (limiar)', min: -0.6, max: 0.8, step: 0.01, tip: 'Quanto do ruído vira terra. Maior = menos terra (mais oceano).' },
+    { k: 'islandHeight', label: 'Amplitude do relevo', min: 4, max: 160, step: 1, tip: 'Quanto as ilhas sobem acima do mar. Maior = montanhas mais altas.' },
+    { k: 'oceanDepth', label: 'Profundidade do oceano', min: 4, max: 100, step: 1, tip: 'Distância do nível do mar até o fundo plano do oceano.' },
+    { k: 'beachHeight', label: 'Altura da praia', min: 0, max: 8, step: 1, tip: 'Faixa acima do mar coberta pelo bloco de praia.' },
   ] },
 ];
 const BLOCKS: { k: keyof OceanIslandsParams; label: string }[] = [
@@ -44,10 +44,19 @@ export function Inspector() {
 
 function IdStatus({ id, registry }: { id: string; registry: 'block' | 'biome' }) {
   const ed = useEditor();
-  if (!isValidRL(id)) return <span className="badge bad" title="ResourceLocation inválida">inválido</span>;
+  if (registry === 'block' ? !isValidBlockState(id) : !isValidRL(id)) return <span className="badge bad" title="ID inválido (formato mod:id ou mod:id[prop=valor])">inválido</span>;
+  id = registry === 'block' ? blockIdOf(id) : id;
   if (ed.bridge.status !== 'on' || (registry === 'biome' && !ed.bridge.biomes.length)) return <span className="badge" title="Conecte o Bridge para validar contra o registry real">?</span>;
   const ok = registry === 'block' ? ed.bridge.blocks.has(id) : ed.bridge.biomes.includes(id);
   return ok ? <span className="badge good" title="Registrado no Minecraft conectado">registrado</span> : <span className="badge warn" title="Não existe no registry do Minecraft conectado">ausente</span>;
+}
+
+/** Propriedades conhecidas do bloco (registradas ao escolher no navegador de conteúdo). */
+function PropsHint({ value }: { value: string }) {
+  const ed = useEditor();
+  const props = ed.project.contentRefs?.[blockIdOf(value)]?.properties;
+  if (!props || !Object.keys(props).length) return null;
+  return <span className="badge" title={Object.entries(props).map(([k, v]) => `${k}: ${v.join(' | ')}`).join('\n')}>props</span>;
 }
 
 function DimensionInspector({ index }: { index: number }) {
@@ -64,7 +73,7 @@ function DimensionInspector({ index }: { index: number }) {
       <p className="hint">Preset <code>{d.preset.type}</code> v{d.preset.version}</p>
       {issues.map((i) => <p key={i.path} className="err small">{i.path.split('.').pop()}: {i.message}</p>)}
       <fieldset><legend>Geral</legend>
-        <label className="inline">Seed
+        <label className="inline" title="Seed: define o ruído das ilhas. No 1.21.1 é a seed do mundo — o Preview in Minecraft cria o mundo com ela.">Seed
           <input value={p.seed} onChange={(e) => set('seed', e.target.value.trim())} />
           <button className="icon" title="Seed aleatória" onClick={() => set('seed', String(Math.floor(Math.random() * 2 ** 31) * (Math.random() < 0.5 ? -1 : 1)), 'Seed aleatória')}>🎲</button>
         </label>
@@ -73,13 +82,13 @@ function DimensionInspector({ index }: { index: number }) {
       {NUMS.map((g) => (
         <fieldset key={g.group}><legend>{g.group}</legend>
           {g.fields.map((f) => (
-            <label key={f.k} className="slider">
+            <label key={f.k} className="slider" title={f.tip}>
               <span>{f.label}</span>
               <input type="range" min={f.min} max={f.max} step={f.step} value={p[f.k] as number} onChange={(e) => set(f.k, Number(e.target.value) as never)} />
               <input type="number" step={f.step} value={p[f.k] as number} onChange={(e) => set(f.k, Number(e.target.value) as never)} />
             </label>
           ))}
-          {g.group === 'Ilhas' && <label className="slider"><span>Camadas de subsuperfície</span><input type="range" min={0} max={8} value={p.subsurfaceDepth} onChange={(e) => set('subsurfaceDepth', Number(e.target.value))} /><input type="number" value={p.subsurfaceDepth} onChange={(e) => set('subsurfaceDepth', Number(e.target.value))} /></label>}
+          {g.group === 'Ilhas' && <label className="slider" title="Quantos blocos de subsuperfície ficam sob a superfície antes da pedra."><span>Camadas de subsuperfície</span><input type="range" min={0} max={8} value={p.subsurfaceDepth} onChange={(e) => set('subsurfaceDepth', Number(e.target.value))} /><input type="number" value={p.subsurfaceDepth} onChange={(e) => set('subsurfaceDepth', Number(e.target.value))} /></label>}
         </fieldset>
       ))}
       <fieldset><legend>Blocos</legend>
@@ -88,11 +97,12 @@ function DimensionInspector({ index }: { index: number }) {
           <label key={f.k} className={`inline ${ed.activeBlockField === f.k ? 'active' : ''}`}>
             <span className="lbl">{f.label}</span>
             <input list="dl-blocks" value={p[f.k] as string} onFocus={() => ed.setActiveBlockField(f.k)}
-              onChange={(e) => set(f.k, e.target.value as never)} onBlur={(e) => { try { set(f.k, normalizeRL(e.target.value) as never); } catch { /* fica inválido e sinalizado */ } }} />
+              onChange={(e) => set(f.k, e.target.value as never)} onBlur={(e) => { try { set(f.k, normalizeBlockState(e.target.value) as never); } catch { /* fica inválido e sinalizado */ } }} />
             <IdStatus id={p[f.k] as string} registry="block" />
+            <PropsHint value={p[f.k] as string} />
           </label>
         ))}
-        <p className="hint">Clique num campo e depois num item da paleta para atribuir.</p>
+        <p className="hint">Clique num campo e depois num item da paleta (aba Conteúdo: blocos de qualquer mod). Propriedades: <code>mod:id[prop=valor]</code>.</p>
       </fieldset>
       <fieldset><legend>Biomas</legend>
         <datalist id="dl-biomes">{ed.bridge.biomes.map((b) => <option key={b} value={b} />)}</datalist>
@@ -146,6 +156,10 @@ function DependenciesInspector() {
   return (
     <>
       <h3>🔗 Dependências</h3>
+      {effectiveDependencies(ed.project).filter((d) => !deps.some((x) => x.id === d.id)).map((d) => (
+        <div key={d.id} className="dep"><div><b>{d.id}</b> <small>mod · inferida dos IDs usados</small> {ed.bridge.status === 'on' && (mods.has(d.id) ? <span className="badge good">{mods.get(d.id)}</span> : <span className="badge warn">não carregado</span>)}</div>
+          <p className="hint">{d.versionRange} · {d.reason}</p></div>
+      ))}
       {deps.map((d, i) => (
         <div key={d.id} className="dep">
           <div><b>{d.id}</b> <small>{d.kind}</small> {ed.bridge.status === 'on' && (mods.has(d.id) ? <span className="badge good">{mods.get(d.id)}</span> : <span className="badge warn">não carregado</span>)}</div>

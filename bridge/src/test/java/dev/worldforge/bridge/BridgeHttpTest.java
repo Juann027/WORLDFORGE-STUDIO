@@ -49,6 +49,17 @@ class BridgeHttpTest {
         assertEquals(200, blocks.statusCode());
         assertTrue(blocks.body().contains("minecraft:grass_block"));
         assertEquals(404, call("GET", "/v1/registry/item", "segredo", null, null).statusCode());
+        HttpResponse<String> grass = call("GET", "/v1/content/block?q=grass_block&limit=5", "segredo", null, null);
+        assertEquals(200, grass.statusCode(), grass.body());
+        assertTrue(grass.body().contains("\"id\":\"minecraft:grass_block\"") && grass.body().contains("\"snowy\":[\"true\",\"false\"]"), grass.body());
+        assertTrue(grass.body().contains("\"render\":\"cube\"") && grass.body().contains("\"mod\":\"minecraft\""), grass.body());
+        HttpResponse<String> page = call("GET", "/v1/content/block?ns=minecraft&offset=10&limit=3", "segredo", null, null);
+        assertTrue(page.body().contains("\"offset\":10") && page.body().contains("\"limit\":3") && page.body().contains("\"namespaces\""), page.body());
+        HttpResponse<String> zombie = call("GET", "/v1/content/entity?q=zombie&limit=50", "segredo", null, null);
+        assertTrue(zombie.body().contains("\"category\":\"monster\"") && zombie.body().contains("\"height\""), zombie.body());
+        assertTrue(call("GET", "/v1/content/fluid?q=water", "segredo", null, null).body().contains("\"block\":\"minecraft:water\""));
+        assertEquals(409, call("GET", "/v1/content/biome", "segredo", null, null).statusCode());
+        assertEquals(404, call("GET", "/v1/content/recipe", "segredo", null, null).statusCode());
         assertEquals(404, call("POST", "/v1/exec", "segredo", null, "{}").statusCode());
         assertEquals(409, call("POST", "/v1/sample", "segredo", null, "{}").statusCode());
         assertEquals(204, call("OPTIONS", "/v1/sample", null, "http://localhost:5173", null).statusCode());

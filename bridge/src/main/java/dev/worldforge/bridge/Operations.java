@@ -73,7 +73,7 @@ final class Operations {
         }
         o.add("server", srv);
         JsonArray opsArr = new JsonArray();
-        for (String s : List.of("GET /v1/hello", "GET /v1/registry/{" + String.join("|", REGISTRIES) + "}", "POST /v1/sample/start", "GET /v1/sample/status?id=&have=", "POST /v1/sample/cancel", "POST /v1/sample", "POST /v1/teleport", "POST /v1/apply", "GET /v1/apply/status")) opsArr.add(s);
+        for (String s : List.of("GET /v1/hello", "GET /v1/registry/{" + String.join("|", REGISTRIES) + "}", "GET /v1/content/{" + String.join("|", Content.KINDS) + "}?q=&ns=&mod=&offset=&limit=&registry=", "POST /v1/sample/start", "GET /v1/sample/status?id=&have=", "POST /v1/sample/cancel", "POST /v1/sample", "POST /v1/teleport", "POST /v1/apply", "GET /v1/apply/status")) opsArr.add(s);
         o.add("operations", opsArr);
         JsonObject lim = new JsonObject();
         lim.addProperty("maxPoints", MAX_POINTS);
@@ -107,6 +107,9 @@ final class Operations {
         o.add("ids", ids);
         return o;
     }
+
+    /** Conteúdo vanilla + mods com busca (q), namespace (ns), mod e paginação (offset/limit). */
+    JsonObject content(String kind, Map<String, String> params) { return Content.query(kind, params); }
 
     // ---- amostragem nativa por job (progressiva, cancelável) ----
     private final ExecutorService jobRunner = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "WorldForge-Sampler-Job"); t.setDaemon(true); t.setPriority(Thread.MIN_PRIORITY); return t; });

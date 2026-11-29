@@ -49,6 +49,21 @@ export interface AssetEntry {
   [k: string]: unknown;
 }
 
+/** Tipos de conteúdo consultáveis no Bridge (registries do Minecraft carregado, vanilla e mods). */
+export const CONTENT_KINDS = ['block', 'fluid', 'entity', 'biome', 'tag', 'structure', 'structure_set', 'configured_feature', 'placed_feature', 'density_function'] as const;
+export type ContentKind = (typeof CONTENT_KINDS)[number];
+
+/** Referência a conteúdo de outro mod, registrada ao escolher no navegador. Só metadados: nunca assets. */
+export interface ContentRef {
+  kind: ContentKind;
+  /** Mod dono (resolvido pelo Bridge); fallback = namespace. */
+  mod: string;
+  modVersion?: string;
+  /** Propriedades do blockstate e valores possíveis, como o Bridge reportou. */
+  properties?: Record<string, string[]>;
+  [k: string]: unknown;
+}
+
 export interface Project {
   format: typeof PROJECT_FORMAT;
   formatVersion: number;
@@ -68,6 +83,8 @@ export interface Project {
   resources: Record<string, unknown>;
   assets: AssetEntry[];
   modules: { calamidade: CalamidadeModule; [k: string]: unknown };
+  /** ID original (sem propriedades) → origem. Opcional; preservado verbatim. */
+  contentRefs?: Record<string, ContentRef>;
   [k: string]: unknown;
 }
 

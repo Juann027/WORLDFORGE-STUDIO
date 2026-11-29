@@ -12,6 +12,15 @@ Editor visual local de dimensões/worldgen para **Minecraft 1.21.1 · NeoForge 2
 - Nunca executar código de JARs importados; nunca exportar/redistribuir assets vanilla ou de JARs de terceiros.
 - Preservar campos desconhecidos de JSON importado (`mergePreserving`) e ResourceLocations estáveis.
 
+## Regra permanente — Lightweight Rendering
+WorldForge não é um substituto do renderer Minecraft.
+- Blocos simples: textura ou cor. Blocos complexos: cubos com cor representativa.
+- Mobs: placeholders, identificadores e dimensões aproximadas.
+- Estruturas pesadas: caixas delimitadoras ou representação simplificada.
+- Efeitos Calamidade: marcadores.
+- Modelos complexos, GeckoLib, shaders e renderizadores personalizados ficam a cargo do Minecraft real.
+- A simplificação visual nunca altera os dados exportados (IDs, blockstates, propriedades, dependências). Não implementar renderer universal de mods.
+
 ## Comandos
 - `npm install` · `npm run dev` (editor em http://127.0.0.1:5173) · `npm test` · `npm run typecheck` · `npm run build`
 - CLI: `npm run wf -- validate|export|delta …` (ver REPO_MAP)

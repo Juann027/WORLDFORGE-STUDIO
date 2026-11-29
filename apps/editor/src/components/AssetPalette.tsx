@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { importEntries, type ImportEntry } from '@worldforge/project-core';
+import { useEffect, useMemo, useState } from 'react';
+import { CONTENT_KINDS, importEntries, type ContentKind, type ContentRef, type ImportEntry } from '@worldforge/project-core';
+import type { ContentItem, ContentPage } from '../lib/bridge';
 import { useEditor } from '../state/context';
 import { averageColor, readArchive } from '../lib/files';
 import { workspace } from '../lib/workspace';
@@ -8,7 +9,7 @@ import { blockColor } from '../lib/colors';
 export function AssetPalette() {
   const ed = useEditor();
   const [filter, setFilter] = useState('');
-  const [tab, setTab] = useState<'assets' | 'registry'>('assets');
+  const [tab, setTab] = useState<'assets' | 'registry' | 'content'>('assets');
   const textures = ed.project.assets.filter((a) => a.kind === 'texture' && a.blockId);
   const ns = ed.project.meta.namespace;
 
@@ -47,10 +48,15 @@ export function AssetPalette() {
     inp.click();
   };
 
-  const pick = (blockId: string) => {
+  /** Atribui ao campo ativo; `ref` (navegador de conteúdo) guarda mod/versão/propriedades no mesmo passo do histórico. */
+  const pick = (blockId: string, ref?: ContentRef) => {
     if (!ed.activeBlockField || ed.selection.kind !== 'dimension') return ed.notify('Clique primeiro num campo de bloco no Inspector.');
     const idx = ed.selection.index, field = ed.activeBlockField;
-    ed.apply(`Paleta: ${field} = ${blockId}`, (q) => ({ ...q, dimensions: q.dimensions.map((d, i) => (i === idx ? { ...d, preset: { ...d.preset, params: { ...d.preset.params, [field]: blockId } } } : d)) }));
+    ed.apply(`Paleta: ${field} = ${blockId}`, (q) => ({
+      ...q,
+      ...(ref ? { contentRefs: { ...q.contentRefs, [blockId]: ref } } : {}),
+      dimensions: q.dimensions.map((d, i) => (i === idx ? { ...d, preset: { ...d.preset, params: { ...d.preset.params, [field]: blockId } } } : d)),
+    }));
   };
 
   const registry = useMemo(() => [...ed.bridge.blocks].filter((b) => b.includes(filter)).slice(0, 400), [ed.bridge.blocks, filter]);
@@ -67,8 +73,9 @@ export function AssetPalette() {
       <div className="tabs small">
         <button className={tab === 'assets' ? 'on' : ''} onClick={() => setTab('assets')}>Texturas ({textures.length})</button>
         <button className={tab === 'registry' ? 'on' : ''} onClick={() => setTab('registry')}>Blocos reais ({ed.bridge.blocks.size})</button>
+        <button className={tab === 'content' ? 'on' : ''} onClick={() => setTab('content')} title="Blocos, fluidos, entidades, biomas, tags, estruturas, features e density functions de todos os mods carregados">Conteúdo</button>
       </div>
-      <input className="filter" placeholder="filtrar…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      {tab === 'content' ? <ContentBrowser pick={pick} /> : <input className="filter" placeholder="filtrar…" value={filter} onChange={(e) => setFilter(e.target.value)} />}
       <div className="palette">
         {tab === 'assets' && assets.map((a) => {
           const reg = ed.bridge.status === 'on' ? ed.bridge.blocks.has(a.blockId!) : null;
@@ -90,4 +97,94 @@ export function AssetPalette() {
       </div>
     </section>
   );
+}
+
+const KIND_LABEL: Record<ContentKind, string> = {
+  block: 'Blocos', fluid: 'Fluidos', entity: 'Entidades', biome: 'Biomas', tag: 'Tags', structure: 'Estruturas', structure_set: 'Structure sets',
+  configured_feature: 'Configured features', placed_feature: 'Placed features', density_function: 'Density functions',
+};
+const PAGE = 100;
+
+/** Navegador paginado de /v1/content. Representação leve: cor/cubo, caixas e dimensões — nunca modelos ou texturas de mods. */
+function ContentBrowser({ pick }: { pick: (id: string, ref?: ContentRef) => void }) {
+  const ed = useEditor();
+  const [kind, setKind] = useState<ContentKind>('block');
+  const [q, setQ] = useState('');
+  const [ns, setNs] = useState('');
+  const [mod, setMod] = useState('');
+  const [registry, setRegistry] = useState('block');
+  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState<ContentPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const client = ed.bridge.client;
+  const world = ed.bridge.hello?.server.levelName;
+  useEffect(() => setOffset(0), [kind, q, ns, mod, registry]);
+  useEffect(() => {
+    if (!client) return;
+    let live = true;
+    const t = setTimeout(() => client.content(kind, { q: q.toLowerCase(), ns, mod, offset, limit: PAGE, ...(kind === 'tag' ? { registry } : {}) })
+      .then((p) => { if (live) { setPage(p); setError(null); } })
+      .catch((e) => { if (live) { setPage(null); setError(String((e as Error).message)); } }), 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [client, kind, q, ns, mod, registry, offset, world]);
+  if (!client) return <p className="hint">Conecte o Bridge para consultar o conteúdo dos mods carregados.</p>;
+  const versions = new Map((ed.bridge.hello?.mods ?? []).map((m) => [m.id, m.version]));
+  const refOf = (it: ContentItem, k: ContentKind): ContentRef => ({
+    kind: k, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}),
+    ...(it.properties ? { properties: it.properties } : {}), ...(it.color ? { color: it.color } : {}), ...(it.render ? { render: it.render } : {}),
+  });
+  const choose = (it: ContentItem) => {
+    if (kind === 'block') return pick(it.id, refOf(it, 'block'));
+    if (kind === 'fluid' && it.block) return pick(it.block, { kind: 'fluid', mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}) });
+    const text = kind === 'tag' ? `#${it.id}` : it.id;
+    navigator.clipboard?.writeText(text).then(() => ed.notify(`${text} copiado (editores de ${KIND_LABEL[kind].toLowerCase()} ainda não disponíveis).`)).catch(() => ed.notify(text));
+  };
+  const nsList = Object.entries(page?.namespaces ?? {});
+  return (
+    <>
+      <div className="content-filters">
+        <select value={kind} onChange={(e) => setKind(e.target.value as ContentKind)}>{CONTENT_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select>
+        {kind === 'tag' && <select value={registry} title="Registry das tags" onChange={(e) => setRegistry(e.target.value)}>{['block', 'item', 'fluid', 'entity', 'biome', 'structure', 'configured_feature', 'placed_feature'].map((r) => <option key={r}>{r}</option>)}</select>}
+        <input placeholder="buscar nome…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select value={ns} title="Namespace" onChange={(e) => setNs(e.target.value)}><option value="">todos namespaces</option>{nsList.map(([n, f]) => <option key={n} value={n}>{n} ({f.count})</option>)}</select>
+        <select value={mod} title="Mod" onChange={(e) => setMod(e.target.value)}><option value="">todos mods</option>{[...new Set(nsList.map(([, f]) => f.mod))].sort().map((m) => <option key={m} value={m}>{m}</option>)}</select>
+      </div>
+      {error && <p className="err small">{error}</p>}
+      <div className="palette list">
+        {page?.items.map((it) => (
+          <div key={it.id} className="content-item" title={describe(it)} onClick={() => choose(it)}>
+            <span className="chip" style={{ background: it.color ?? blockColor(it.id, ed.blockColors), borderRadius: it.render === 'complex' ? 0 : undefined, outline: it.render === 'complex' ? '1px dashed #aaa' : undefined }} />
+            <span className="name">{it.id}</span>
+            <small>{summary(it)}</small>
+          </div>
+        ))}
+        {page && page.total === 0 && <p className="hint">Nada encontrado.</p>}
+      </div>
+      {page && <div className="row small">
+        <button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>‹</button>
+        <span>{page.total ? `${offset + 1}–${Math.min(page.total, offset + PAGE)} de ${page.total}` : '0'}</span>
+        <button disabled={offset + PAGE >= page.total} onClick={() => setOffset(offset + PAGE)}>›</button>
+        <span className="hint">{kind === 'block' || kind === 'fluid' ? 'clique = atribuir ao campo ativo' : 'clique = copiar ID'}</span>
+      </div>}
+    </>
+  );
+}
+
+function summary(it: ContentItem): string {
+  if (it.properties) return `${Object.keys(it.properties).length} props`;
+  if (it.width !== undefined) return `${it.category} · ${it.width.toFixed(1)}×${it.height?.toFixed(1)}`;
+  if (it.size !== undefined) return `${it.size} itens`;
+  if (it.structures) return `${it.structures.length} estruturas`;
+  return it.mod === it.ns ? '' : it.mod;
+}
+
+function describe(it: ContentItem): string {
+  const lines = [it.id, `mod: ${it.mod}`];
+  if (it.properties) for (const [k, v] of Object.entries(it.properties)) lines.push(`${k} = ${v.join(' | ')} (padrão ${it.defaults?.[k]})`);
+  if (it.render) lines.push(it.render === 'cube' ? 'cubo simples (cor representativa)' : 'forma complexa: no editor vira cubo de cor; o Minecraft renderiza o modelo real');
+  if (it.width !== undefined) lines.push(`placeholder ${it.width}×${it.height} blocos (modelo/animação só no Minecraft)`);
+  for (const k of ['type', 'step', 'placement', 'feature', 'configuredFeature', 'block', 'temperature'] as const) if (it[k] !== undefined) lines.push(`${k}: ${it[k]}`);
+  if (it.structures) lines.push(`estruturas: ${it.structures.join(', ')}`);
+  if (it.values) lines.push(`valores: ${it.values.slice(0, 12).join(', ')}${(it.size ?? 0) > 12 ? ' …' : ''}`);
+  return lines.join('\n');
 }

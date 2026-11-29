@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { createProject, minecraftExport, serializeProject, type ModuleId, type Project } from '@worldforge/project-core';
+import { createProject, minecraftExport, previewDatapackFiles, previewWorldKey, serializeProject, type ModuleId, type Project } from '@worldforge/project-core';
 import { previewOceanIslands, type TerrainSample } from '@worldforge/worldgen';
 import { historyReducer } from './state/history';
 import { EditorCtx, type BridgeState, type EditorApi, type PreviewRequest, type Selection } from './state/context';
@@ -31,6 +31,7 @@ export function App() {
   const [binVersion, setBinVersion] = useState(0);
   const [preview, setPreview] = useState<PreviewRequest>({ centerX: 0, centerZ: 0, size: 512, step: 4 });
   const [native, setNative] = useState<TerrainSample | null>(null);
+  const [nativeWorld, setNativeWorld] = useState<string | null>(null);
   const [nativeJob, setNativeJob] = useState<EditorApi['nativeJob']>(null);
   const nativeAbort = useRef<AbortController | null>(null);
   const [applyStep, setApplyStep] = useState<string | null>(null);
@@ -62,11 +63,22 @@ export function App() {
   const dim = project.dimensions[selection.kind === 'dimension' ? selection.index : 0] ?? project.dimensions[0];
   const approx = useMemo(() => (dim ? previewOceanIslands(dim.id, dim.preset.params, preview) : null), [dim, preview]);
 
+  // Sincronia: chave determinística do datapack atual × nome do mundo aberto (o Bridge nomeia wf-<ns>-<hash8>).
+  const expectedKey = useMemo(() => (dim ? previewWorldKey(project, dim.id) : null), [project, dim]);
+  const world = bridge.status === 'on' && bridge.hello?.server.running ? bridge.hello.server.levelName : undefined;
+  const ownWorld = (w?: string | null) => !!w && w.includes(`${project.meta.namespace.replace(/\./g, '_')}-`);
+  const sync: EditorApi['sync'] = !world ? { state: 'none', expected: expectedKey }
+    : expectedKey && world.endsWith(expectedKey) ? { state: 'synced', expected: expectedKey, world }
+    : { state: ownWorld(world) ? 'outdated' : 'other', expected: expectedKey, world };
+  const nativeStale = !!native && !!dim && native.dimension === dim.id && !(expectedKey && nativeWorld?.endsWith(expectedKey));
+
   const blockColors = useMemo(() => {
     const m: Record<string, string> = {};
+    // Lightweight Rendering: cor representativa reportada pelo Bridge (map color) para blocos de mods; texturas importadas têm prioridade.
     for (const a of project.assets) if (a.blockId && a.color && a.kind === 'texture' && !m[a.blockId]) m[a.blockId] = a.color;
+    for (const [id, r] of Object.entries(project.contentRefs ?? {})) if (typeof r.color === 'string' && !m[id]) m[id] = r.color;
     return m;
-  }, [project.assets]);
+  }, [project.assets, project.contentRefs]);
 
   const connectBridge = useCallback(async (url: string, token: string) => {
     setBridge((b) => ({ ...b, status: 'connecting', error: undefined }));
@@ -102,6 +114,7 @@ export function App() {
       const ctl = new AbortController();
       nativeAbort.current = ctl;
       setNative(null);
+      setNativeWorld(world ?? null);
       setNativeJob({ state: 'running', mode, startedAt: Date.now(), progress: 0 });
       try {
         const end = await bridge.client.runSample({ dimension, ...preview, mode }, (st) => {
@@ -123,10 +136,8 @@ export function App() {
       if (!client || !d) return;
       try {
         setApplyStep('Exportando datapack…');
-        const mc = minecraftExport(project);
-        if (workspaceOk) await workspace.writeExport(project.meta.id, 'minecraft', mc).catch(() => undefined);
-        const files: Record<string, string> = {};
-        for (const [k, v] of Object.entries(mc)) if (k.startsWith('datapack/') && typeof v === 'string') files[k.slice('datapack/'.length)] = v;
+        if (workspaceOk) await workspace.writeExport(project.meta.id, 'minecraft', minecraftExport(project)).catch(() => undefined);
+        const files = previewDatapackFiles(project);
         let st: ApplyStatus = await client.apply({ namespace: project.meta.namespace, dimension, seed: d.preset.params.seed, files });
         const labels: Record<string, string> = {
           leaving: 'Saindo do mundo descartável atual…', creating: `Criando mundo descartável ${st.world}…`, opening: `Abrindo ${st.world}…`,
@@ -158,6 +169,7 @@ export function App() {
       }
     },
     clearNative: () => setNative(null),
+    sync, nativeStale,
     blockColors, activeBlockField, setActiveBlockField,
     baseline,
     markBaseline: () => { setBaseline(project); if (workspaceOk) workspace.save(project, 'delta-base').catch(() => undefined); notify('Base do Delta = estado atual.'); },

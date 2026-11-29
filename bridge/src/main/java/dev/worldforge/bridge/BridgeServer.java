@@ -211,6 +211,7 @@ final class BridgeServer {
                 case "GET /v1/apply/status" -> ops.applyStatus();
                 case "POST /v1/teleport" -> ops.teleport(body);
                 default -> {
+                    if (method.equals("GET") && path.startsWith("/v1/content/")) yield ops.content(path.substring("/v1/content/".length()), q);
                     if (method.equals("GET") && path.startsWith("/v1/registry/")) yield ops.registry(path.substring("/v1/registry/".length()));
                     throw new BridgeException(404, "operação não permitida: " + method + " " + path);
                 }

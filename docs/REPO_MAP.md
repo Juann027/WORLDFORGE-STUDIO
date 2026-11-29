@@ -7,13 +7,18 @@
 | Project core | `packages/project-core/src/` | Schema v1, criar/abrir/duplicar/validar, importação (PNG/JSON/ZIP/JAR como dados), exports Minecraft/Full/AI/Delta, diff, sha256, CLI | `index.ts`, `cli.ts` |
 | Worldgen | `packages/worldgen/src/` | ResourceLocation, preset `ocean_islands` (gera JSON 1.21.1), preview aproximado, `TerrainSample`, `mergePreserving` | `oceanIslands.ts` |
 | Calamidade | `packages/calamidade/src/` | Adaptadores versionados reservados (sky, atmosphere, light, effects, timeline, world_events, terrain, boss), detecção de dependência | `index.ts` |
-| Bridge | `bridge/` | Mod NeoForge 21.1 `worldforge_bridge`: HTTP local com token, registries, amostra nativa, teleporte (mundos `wf-*`) | `WorldForgeBridge.java`, `Operations.java` |
+| Bridge | `bridge/` | Mod NeoForge 21.1 `worldforge_bridge`: HTTP local com token, registries, conteúdo modded paginado (`Content.java`: `/v1/content/{kind}`), amostra nativa, teleporte (mundos `wf-*`) | `WorldForgeBridge.java`, `Operations.java` |
 | Exemplo | `examples/ocean-islands/` | Projeto + Minecraft Export + AI Context gerados pela CLI (fixture do teste Java) | `worldforge.project.json` |
 
 Arquivos de contrato: `docs/PROJECT_FORMAT.md`, `docs/BRIDGE_PROTOCOL.md`, `docs/EXPORTS.md`, `docs/LIMITATIONS.md`.
 
 ## Fluxo de dados
 Inspector → `apply()` (histórico) → `Project` → `previewOceanIslands` (APROXIMADO) / Bridge `/v1/sample` (NATIVO) → `compareSamples` → exports (`buildResources` = preset gerado ⊕ JSON importado).
+
+## Conteúdo modded e sincronia (0.3)
+- `GET /v1/content/{block|fluid|entity|biome|tag|structure|structure_set|configured_feature|placed_feature|density_function}?q=&ns=&mod=&offset=&limit=&registry=` → `bridge.ts` `content()` → aba **Conteúdo** da paleta (`AssetPalette.tsx`). Registries de datapack exigem mundo aberto (409).
+- Campos de bloco aceitam `mod:id[prop=v]` (`parseBlockState`, worldgen); escolha no navegador grava `project.contentRefs[id]` (mod, versão, propriedades, cor). `moddedRefs`/`effectiveDependencies` inferem dependências; AI Context (`ids.modded`) e Delta (`moddedRefs`) as levam. Nunca assets de terceiros.
+- Sincronia: `previewWorldKey` (project-core) espelha o hash de `ClientWorlds` → `App.tsx` compara com o mundo aberto (`sync`, `nativeStale`) → `SyncBar`/badge DESATUALIZADA em `Viewport.tsx`.
 
 ## Comandos
 - `npm run dev` · `npm test` (vitest: `packages/*/test`) · `npm run typecheck` · `npm run build`

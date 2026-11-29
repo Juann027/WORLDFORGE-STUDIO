@@ -35,6 +35,14 @@ export interface EditorApi {
   requestNative(dimension: string, mode: SampleMode): Promise<void>; cancelNative(): void; clearNative(): void;
   /** Exporta, cria/abre o mundo descartável e entra na dimensão. */
   previewInMinecraft(dimension: string): Promise<void>; applyStep: string | null;
+  /**
+   * Parâmetros atuais × mundo aberto no Minecraft (pelo nome wf-<ns>-<hash>, mesmo hash do Bridge).
+   * synced = o Minecraft roda exatamente estes parâmetros; outdated = mundo deste projeto com parâmetros antigos;
+   * other = mundo que não é deste projeto; none = Bridge/mundo ausente.
+   */
+  sync: { state: 'synced' | 'outdated' | 'other' | 'none'; expected: string | null; world?: string };
+  /** Amostra nativa exibida foi tirada de um mundo com outros parâmetros. */
+  nativeStale: boolean;
   blockColors: Record<string, string>;
   activeBlockField: string | null; setActiveBlockField(f: string | null): void;
   baseline: Project; markBaseline(): void;
