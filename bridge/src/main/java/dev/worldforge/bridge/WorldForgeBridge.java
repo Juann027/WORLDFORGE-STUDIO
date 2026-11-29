@@ -21,7 +21,11 @@ public final class WorldForgeBridge {
     public WorldForgeBridge(IEventBus modBus, ModContainer container) {
         BridgeConfig config = BridgeConfig.load(FMLPaths.GAMEDIR.get());
         BridgeServer.start(config, container.getModInfo().getVersion().toString());
-        NeoForge.EVENT_BUS.addListener((ServerStartedEvent e) -> server = e.getServer());
+        NeoForge.EVENT_BUS.addListener((ServerStartedEvent e) -> {
+            server = e.getServer();
+            // Revalida com o mundo aberto (cenário em que o editor costuma conectar).
+            BridgeServer.selfCheckAsync("mundo aberto", true);
+        });
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> server = null);
     }
 

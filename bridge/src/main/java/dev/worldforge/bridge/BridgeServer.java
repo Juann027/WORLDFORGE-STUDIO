@@ -11,10 +11,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
@@ -39,22 +41,139 @@ final class BridgeServer {
         this.token = config.token().getBytes(StandardCharsets.UTF_8);
     }
 
+    /** Endereço fixo IPv4: independente de java.net.preferIPv6Addresses e da resolução de "localhost". */
+    static final InetAddress BIND = bindAddress();
+    private static final Object LOCK = new Object();
+    // Referências fortes: servidor e executor vivem enquanto o jogo roda (nunca ficam só em variáveis locais).
+    private static volatile HttpServer http;
+    private static volatile ExecutorService executor;
+    private static volatile BridgeServer instance;
+    private static volatile String status = "parado";
+
+    private static InetAddress bindAddress() {
+        try { return InetAddress.getByAddress("127.0.0.1", new byte[]{127, 0, 0, 1}); }
+        catch (IOException e) { throw new IllegalStateException(e); }
+    }
+
+    static String status() { return status; }
+
     static void start(BridgeConfig config, String bridgeVersion) {
+        synchronized (LOCK) {
+            instance = new BridgeServer(config, bridgeVersion);
+            bind();
+        }
+        selfCheckAsync("início", true);
+    }
+
+    /** Cria e inicia o HttpServer. Chamado com LOCK. Erros de bind viram diagnóstico explícito no log. */
+    private static boolean bind() {
+        BridgeConfig config = instance.config;
+        stopQuietly();
         try {
-            BridgeServer b = new BridgeServer(config, bridgeVersion);
-            HttpServer http = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), config.port()), 8);
-            http.createContext("/", b::handle);
-            http.setExecutor(Executors.newFixedThreadPool(2, r -> { Thread t = new Thread(r, "WorldForge-Bridge-HTTP"); t.setDaemon(true); return t; }));
-            http.start();
+            HttpServer server = HttpServer.create();
+            server.bind(new InetSocketAddress(BIND, config.port()), 16);
+            server.createContext("/", instance::handle);
+            ExecutorService ex = Executors.newFixedThreadPool(2, r -> {
+                Thread t = new Thread(r, "WorldForge-Bridge-HTTP");
+                t.setDaemon(true);
+                t.setUncaughtExceptionHandler((th, e) -> WorldForgeBridge.LOG.error("[WorldForge] thread {} morreu", th.getName(), e));
+                return t;
+            });
+            server.setExecutor(ex);
+            server.start();
+            http = server;
+            executor = ex;
+            status = "escutando " + server.getAddress();
+            writeSession(config, "iniciando");
+            WorldForgeBridge.LOG.info("[WorldForge] Bridge em http://127.0.0.1:{} (bind {}) — token em {}", config.port(), server.getAddress(), config.dir().resolve("session.json"));
+            return true;
+        } catch (java.net.BindException e) {
+            status = "porta ocupada/reservada";
+            WorldForgeBridge.LOG.error("[WorldForge] Bridge NÃO iniciou: porta {} em 127.0.0.1 indisponível ({}). Outro processo usa a porta ou o Windows a reservou "
+                + "(veja 'netsh interface ipv4 show excludedportrange protocol=tcp'). Defina outra em worldforge-bridge/config.properties (port=...) ou -Dworldforge.bridge.port=...", config.port(), e.getMessage());
+        } catch (IOException | RuntimeException e) {
+            status = "falha: " + e;
+            WorldForgeBridge.LOG.error("[WorldForge] Bridge NÃO iniciou na porta {}", config.port(), e);
+        }
+        return false;
+    }
+
+    private static void stopQuietly() {
+        HttpServer old = http;
+        http = null;
+        if (old != null) { try { old.stop(0); } catch (RuntimeException ignored) { } }
+        ExecutorService oldEx = executor;
+        executor = null;
+        if (oldEx != null) oldEx.shutdownNow();
+    }
+
+    private static void writeSession(BridgeConfig config, String selfCheck) {
+        try {
             Files.createDirectories(config.dir());
             JsonObject s = new JsonObject();
             s.addProperty("url", "http://127.0.0.1:" + config.port());
             s.addProperty("token", config.token());
             s.addProperty("protocol", PROTOCOL);
+            s.addProperty("pid", ProcessHandle.current().pid());
+            s.addProperty("selfCheck", selfCheck);
             Files.writeString(config.dir().resolve("session.json"), GSON.toJson(s));
-            WorldForgeBridge.LOG.info("[WorldForge] Bridge em http://127.0.0.1:{} — token em {}", config.port(), config.dir().resolve("session.json"));
         } catch (IOException e) {
-            WorldForgeBridge.LOG.error("[WorldForge] Bridge não iniciou na porta {}: {}", config.port(), e.toString());
+            WorldForgeBridge.LOG.error("[WorldForge] não foi possível gravar session.json em {}: {}", config.dir(), e.toString());
+        }
+    }
+
+    /**
+     * Autoteste real: abre um socket TCP para 127.0.0.1:porta, envia GET /v1/ping e exige HTTP 200 em 3 s.
+     * Em falha, registra o diagnóstico (threads do servidor vivas?) e, se permitido, recria o servidor uma vez.
+     */
+    static void selfCheckAsync(String reason, boolean allowRestart) {
+        Thread t = new Thread(() -> selfCheck(reason, allowRestart), "WorldForge-Bridge-SelfCheck");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static void selfCheck(String reason, boolean allowRestart) {
+        BridgeServer b = instance;
+        if (b == null) return;
+        int port = b.config.port();
+        String result = probe(port);
+        if (result == null) {
+            status = "ok (" + reason + ")";
+            writeSession(b.config, "ok");
+            WorldForgeBridge.LOG.info("[WorldForge] Autoteste OK ({}): GET http://127.0.0.1:{}/v1/ping respondeu 200", reason, port);
+            return;
+        }
+        boolean dispatcher = Thread.getAllStackTraces().keySet().stream().anyMatch(th -> th.getName().startsWith("HTTP-Dispatcher") && th.isAlive());
+        status = "autoteste falhou: " + result;
+        writeSession(b.config, "falhou: " + result);
+        WorldForgeBridge.LOG.error("[WorldForge] Autoteste FALHOU ({}): {} | servidor={} dispatcher vivo={} | java={} preferIPv4Stack={} preferIPv6Addresses={}",
+            reason, result, http == null ? "nulo" : http.getAddress(), dispatcher, System.getProperty("java.version"),
+            System.getProperty("java.net.preferIPv4Stack"), System.getProperty("java.net.preferIPv6Addresses"));
+        if (allowRestart) {
+            WorldForgeBridge.LOG.warn("[WorldForge] Recriando o servidor HTTP do Bridge…");
+            boolean ok;
+            synchronized (LOCK) { ok = bind(); }
+            if (ok) selfCheck(reason + ", após reinício", false);
+        }
+    }
+
+    /** null = sucesso; senão, a descrição do problema. */
+    static String probe(int port) {
+        try (Socket sock = new Socket()) {
+            sock.connect(new InetSocketAddress(BIND, port), 3000);
+            sock.setSoTimeout(3000);
+            OutputStream out = sock.getOutputStream();
+            out.write(("GET /v1/ping HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            byte[] head = sock.getInputStream().readNBytes(12);
+            String line = new String(head, StandardCharsets.US_ASCII);
+            return line.startsWith("HTTP/1.1 200") ? null : "resposta inesperada '" + line + "'";
+        } catch (java.net.ConnectException e) {
+            return "conexão recusada (nada escutando em 127.0.0.1:" + port + ")";
+        } catch (java.net.SocketTimeoutException e) {
+            return "sem resposta em 3 s (porta aberta, servidor HTTP travado)";
+        } catch (IOException e) {
+            return e.toString();
         }
     }
 
@@ -88,9 +207,10 @@ final class BridgeServer {
             send(ex, 200, out);
         } catch (BridgeException e) {
             send(ex, e.status, error(e.getMessage()));
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
+            // Inclui Error: no HttpServer do JDK um Error escapando mata a thread e deixa a conexão sem resposta.
             WorldForgeBridge.LOG.warn("[WorldForge] erro na requisição", e);
-            send(ex, 500, error(e.getClass().getSimpleName() + ": " + e.getMessage()));
+            try { send(ex, 500, error(e.getClass().getSimpleName() + ": " + e.getMessage())); } catch (IOException | RuntimeException ignored) { }
         } finally {
             ex.close(); // fecha só depois de responder (try-with-resources fecharia antes do catch)
         }

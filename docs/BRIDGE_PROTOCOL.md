@@ -2,6 +2,8 @@
 
 Mod `worldforge_bridge` (NeoForge 21.1.x, Java 21). HTTP em **127.0.0.1** (porta 47821). Token por sessão em `<jogo>/worldforge-bridge/session.json` (também no log). Configuração opcional `<jogo>/worldforge-bridge/config.properties` ou `-Dworldforge.bridge.<chave>`: `port`, `token` (fixo), `disposablePrefix` (`wf-`), `allowAnyWorld` (`false`).
 
+Bind explícito em `127.0.0.1` (IPv4, não `localhost`/`::1`). Autoteste após iniciar e ao abrir um mundo: `GET /v1/ping` por socket real; resultado no log (`[WorldForge] Autoteste OK/FALHOU …`) e em `session.json` (`selfCheck`, `pid`); em falha recria o servidor uma vez.
+
 Segurança: só loopback; `Host` e `Origin` precisam ser `localhost`/`127.0.0.1` (anti DNS-rebinding, CORS só para essas origens); `Authorization: Bearer <token>` (comparação em tempo constante) em tudo exceto `/v1/ping`; corpo ≤ 16 KiB; rotas fora da lista → 404.
 
 | Operação | Resposta |
