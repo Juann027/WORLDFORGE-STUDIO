@@ -5,6 +5,7 @@ import { applyOres, oresOf, orePlans } from './ores';
 import { applyStructures, authorizedTemplates as authorizedTemplatesMeta, binaryResources, structureIdsForAi, structureSetPlans, structuresOf } from './structures';
 import { oreReferencedIds, structureReferencedIds, vegetationReferencedIds } from '@worldforge/worldgen';
 import { applyVegetation, vegetationOf, vegetationPlans } from './vegetation';
+import { applySpawns, spawnPlans, spawnReferencedIds, spawnRulesOf } from './mobSpawns';
 import { calamidadeRequirements } from '@worldforge/calamidade';
 import { diffValues, type ValueChange } from './diff';
 import { EXPORTABLE_ORIGINS } from './importers';
@@ -34,6 +35,7 @@ export function buildResources(p: Project): Record<string, string> {
   }
   applyOres(p, out); // minérios: features + UNDERGROUND_ORES dos biomas do projeto + biome modifiers p/ externos
   applyVegetation(p, out); // vegetação: features + VEGETAL_DECORATION dos biomas do projeto + modifiers p/ externos
+  applySpawns(p, out); // spawns: spawners/spawn_costs dos biomas do projeto + add/remove_spawns p/ externos
   applyStructures(p, out); // estruturas: template_pool de peça única + structure jigsaw + structure_set
   return sortKeys(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, stringifyResource(v)])));
 }
@@ -54,10 +56,10 @@ export function moddedRefs(p: Project): { id: string; kind: string; mod: string;
       out.set(id, { id, kind, mod: ref?.mod ?? ns, ...(ref?.modVersion ? { modVersion: ref.modVersion } : {}) });
     }
   }
-  for (const o of [...oresOf(p).map((x) => ({ enabled: x.enabled, r: oreReferencedIds(x) })), ...vegetationOf(p).map((x) => ({ enabled: x.enabled, r: vegetationReferencedIds(x) }))]) {
+  for (const o of [...oresOf(p).map((x) => ({ enabled: x.enabled, r: oreReferencedIds(x) })), ...vegetationOf(p).map((x) => ({ enabled: x.enabled, r: vegetationReferencedIds(x) })), ...spawnRulesOf(p).map((x) => { const s = spawnReferencedIds(x); return { enabled: x.enabled, r: { blocks: [] as string[], tags: [] as string[], biomes: s.biomes, features: [] as string[], entities: s.entities } }; })]) {
     if (!o.enabled) continue;
     const r = o.r;
-    for (const [kind, ids] of [['block', r.blocks], ['tag', r.tags], ['biome', r.biomes], ['placed_feature', r.features]] as const) for (const id of ids) {
+    for (const [kind, ids] of [['block', r.blocks], ['tag', r.tags], ['biome', r.biomes], ['placed_feature', r.features], ['entity', (r as { entities?: string[] }).entities ?? []]] as const) for (const id of ids) {
       const [ns, path] = id.split(':');
       if (!path || BUILTIN_NS.has(ns) || own.has(ns) || out.has(id)) continue;
       if (kind === 'biome' && `data/${ns}/worldgen/biome/${path}.json` in p.resources) continue;
@@ -156,7 +158,8 @@ function unsupported(p: Project): string[] {
     ...(structureSetPlans(p).some((x) => x.global) ? ['structure_sets com biomas externos ou structures reutilizadas têm alcance global (todas as dimensões cujos biomas aceitem a estrutura).'] : []),
     ...(structuresOf(p).length ? ['Estruturas: uma peça (template_pool de peça única, jigsaw size 1); cidades/dungeons compostas, processors e edição de NBT não suportados.'] : []),
     ...(vegetationOf(p).some((v) => v.enabled && v.biomes.length) ? ['Vegetação em biomas externos usa biome modifiers NeoForge (alcance global). Trunk/foliage placers com campos extras (bending, cherry, upwards_branching, random_spread) e tree decorators não são editáveis.'] : []),
-    'Editores Mob Spawns, Atmosphere e Events ainda não disponíveis (biomas vanilla mantêm suas features).',
+    ...(spawnRulesOf(p).some((r) => r.enabled && r.biomes.length) ? ['Spawns em biomas externos usam add_spawns/remove_spawns (alcance global; categoria = a natural da entidade); entidades sem spawn placement compatível podem não aparecer; condições de spawn em Java não suportadas.'] : []),
+    'Editores Atmosphere e Events ainda não disponíveis (biomas vanilla mantêm suas features).',
     ...calamidadeRequirements(p.modules.calamidade).unsupported,
   ];
 }
@@ -176,6 +179,7 @@ function idsOf(p: Project) {
     noises: p.dimensions.flatMap(dimensionNoiseIds),
     ...(oresOf(p).some((o) => o.enabled) ? { ores: orePlans(p, new Set(Object.keys(buildResources(p)))).map((x) => ({ id: x.ore.id, feature: x.feature, ...(x.ore.reuse ? { reused: true } : {}), biomes: x.local, ...(x.global.length ? { globalBiomes: x.global } : {}) })) } : {}),
     ...(vegetationOf(p).some((v) => v.enabled) ? { vegetation: vegetationPlans(p, new Set(Object.keys(buildResources(p)))).map((x) => ({ id: x.veg.id, kind: x.veg.kind, feature: x.feature, biomes: x.local, ...(x.global.length ? { globalBiomes: x.global } : {}) })) } : {}),
+    ...(spawnRulesOf(p).some((r) => r.enabled) ? { mobSpawns: spawnPlans(p, new Set(Object.keys(buildResources(p)))).map((x) => ({ id: x.rule.id, mode: x.rule.mode, entity: x.rule.entity, ...(x.rule.mode === 'add' ? { category: x.rule.category, weight: x.rule.weight } : {}), biomes: x.local, ...(x.global.length ? { globalBiomes: x.global } : {}) })) } : {}),
     ...(structuresOf(p).some((s) => s.enabled) ? structureIdsForAi(p) : {}),
     ...(p.dimensions.some((d) => !isTerrainDimension(d)) ? { importedDimensions: p.dimensions.filter((d) => !isTerrainDimension(d)).map((d) => d.id) } : {}),
     blocksUsed: [...blocks].sort(),

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CONTENT_KINDS, importEntries, isTerrainDimension, setOreField, setStructureField, setVegetationField, type ContentKind, type ContentRef, type ImportEntry } from '@worldforge/project-core';
+import { CONTENT_KINDS, importEntries, isTerrainDimension, setOreField, setStructureField, setVegetationField, setSpawnField, type ContentKind, type ContentRef, type ImportEntry } from '@worldforge/project-core';
 import type { ContentItem, ContentPage } from '../lib/bridge';
 import { useEditor } from '../state/context';
 import { averageColor, gunzip, readArchive } from '../lib/files';
@@ -80,6 +80,11 @@ export function AssetPalette() {
     if (ed.activeBlockField?.startsWith('ore:')) {
       const field = ed.activeBlockField;
       return ed.apply(`Ores: ${field} = ${blockId}`, (q) => ({ ...setOreField(q, field, blockId), ...(ref ? { contentRefs: { ...q.contentRefs, [blockId.replace(/^#/, '')]: ref } } : {}) }));
+    }
+    // Aba Mob Spawns ("spawn:<id>:entity|biome").
+    if (ed.activeBlockField?.startsWith('spawn:')) {
+      const field = ed.activeBlockField;
+      return ed.apply(`Mob Spawns: ${field} = ${blockId}`, (q) => ({ ...setSpawnField(q, field, blockId), ...(ref ? { contentRefs: { ...q.contentRefs, [blockId]: ref } } : {}) }));
     }
     // Aba Vegetation ("veg:<id>:…").
     if (ed.activeBlockField?.startsWith('veg:')) {
@@ -188,6 +193,7 @@ function ContentBrowser({ pick }: { pick: (id: string, ref?: ContentRef) => void
     const text = kind === 'tag' ? `#${it.id}` : it.id;
     // Aba Ores: tags/biomas/placed_features vão direto ao campo ativo (mesmo navegador de conteúdo).
     if (ed.activeBlockField?.startsWith('ore:') && (kind === 'tag' || kind === 'biome' || kind === 'placed_feature')) return pick(text, { kind, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}) });
+    if (ed.activeBlockField?.startsWith('spawn:') && (kind === 'entity' || kind === 'biome')) return pick(it.id, { kind, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}), ...(kind === 'entity' ? { category: it.category, width: it.width, height: it.height } : {}) });
     if (ed.activeBlockField?.startsWith('veg:') && (kind === 'tag' || kind === 'biome' || kind === 'placed_feature')) return pick(text, { kind, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}) });
     if ((ed.activeBlockField?.startsWith('structure:') || ed.activeBlockField?.startsWith('set:')) && (kind === 'biome' || kind === 'structure')) return pick(it.id, { kind, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}) });
     navigator.clipboard?.writeText(text).then(() => ed.notify(`${text} copiado (editores de ${KIND_LABEL[kind].toLowerCase()} ainda não disponíveis).`)).catch(() => ed.notify(text));

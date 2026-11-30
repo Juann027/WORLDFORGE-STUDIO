@@ -4,6 +4,7 @@ import { BiomesPanel } from './BiomesPanel';
 import { OresPanel } from './OresPanel';
 import { StructuresPanel } from './StructuresPanel';
 import { VegetationPanel } from './VegetationPanel';
+import { MobSpawnsPanel } from './MobSpawnsPanel';
 import { useEditor } from '../state/context';
 
 const MODULES: { id: ModuleId; label: string; status: 'ativo' | 'leitura' | 'planejado' }[] = [
@@ -12,7 +13,7 @@ const MODULES: { id: ModuleId; label: string; status: 'ativo' | 'leitura' | 'pla
   { id: 'ores', label: 'Ores', status: 'ativo' },
   { id: 'structures', label: 'Structures', status: 'ativo' },
   { id: 'vegetation', label: 'Vegetation', status: 'ativo' },
-  { id: 'mob_spawns', label: 'Mob Spawns', status: 'planejado' },
+  { id: 'mob_spawns', label: 'Mob Spawns', status: 'ativo' },
   { id: 'atmosphere', label: 'Atmosphere', status: 'planejado' },
   { id: 'calamidade', label: 'Calamidade', status: 'leitura' },
 ];
@@ -33,6 +34,7 @@ export function ModulePanel() {
   if (m.id === 'ores') return <OresPanel />;
   if (m.id === 'structures') return <StructuresPanel />;
   if (m.id === 'vegetation') return <VegetationPanel />;
+  if (m.id === 'mob_spawns') return <MobSpawnsPanel />;
   if (m.id === 'calamidade') {
     const det = ed.bridge.hello ? detectCalamidade(ed.bridge.hello.mods) : null;
     return (

@@ -48,6 +48,11 @@ Inspector/aba Biomes → `apply()` (histórico) → `Project` → `previewTerrai
 - `project-core/src/vegetation.ts` `applyVegetation` (em `buildResources`): biomas do projeto recebem `veg_<id>` em `features[9]` (VEGETAL_DECORATION; `injectOreFeature(..., step)`), externos → `neoforge/biome_modifier/veg_<id>.json` (global, avisado). Paleta: `veg:<id>:tree:trunk|foliage|dirt|mushroom:cap|stem|mat:<j>|support[:<j>]|biome|reuse`.
 - UI: `VegetationPanel.tsx` (lista, inspector, silhueta da árvore, tentativas/chunk). Teste: `VegetationTest` gera árvore/flores/cogumelo em chunks reais do bioma mist (fixture em `preset-packs.ts`).
 
+## Mob Spawns (0.7)
+- `modules.mob_spawns.rules: SpawnRule[]` (`project-core/src/mobSpawns.ts`): `add` (entidade, categoria, peso, minCount/maxCount, `spawn_costs` opcional) ou `remove` (todas as categorias). `applySpawns` (em `buildResources`): biomas do projeto → cópia do JSON com a entrada substituída/acrescentada em `spawners.<categoria>` e `spawn_costs` (resto preservado); externos → `neoforge/biome_modifier/spawn_<id>.json` (`add_spawns`/`remove_spawns`) + `spawn_cost_<id>.json` (`add_spawn_costs`). Ordem igual ao NeoForge: adições, depois remoções. `removeBiomeSpawn` edita o JSON do bioma do projeto direto (desfazível).
+- UI: `MobSpawnsPanel.tsx` (regras por categoria, inspector, caixa da hitbox do Bridge, spawns efetivos + barras de peso por bioma do projeto). Paleta: `spawn:<id>:entity|biome` (entity grava categoria/largura/altura em contentRefs).
+- Teste: `MobSpawnsTest` (codecs reais: listas/pesos/grupos/custos do bioma do projeto; modifiers aplicados por `ModifiableBiomeInfo` num bioma vanilla).
+
 ## Comandos
 - `npm run dev` · `npm test` (vitest: `packages/*/test`) · `npm run typecheck` · `npm run build`
 - `npm run wf -- new <arq> --ns <ns>` · `validate <proj>` · `export <proj> --kind minecraft|ai|full --out <dir>` · `delta <base> <atual> --out <dir>`

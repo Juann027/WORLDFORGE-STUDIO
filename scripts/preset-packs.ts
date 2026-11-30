@@ -3,7 +3,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { addBiome, createDimension, createProject, datapackHash, importEntries, minecraftExport, previewDatapackFiles, setPath, sha256, validateProject, withStructures } from '../packages/project-core/src/index';
+import { SPAWN_DEFAULTS, addBiome, createDimension, createProject, datapackHash, importEntries, minecraftExport, previewDatapackFiles, setPath, sha256, validateProject, withStructures } from '../packages/project-core/src/index';
 import { STRUCTURE_DEFAULTS, TERRAIN_PRESET_TYPES, encodeStructureNbt, newVegetation, spreadCandidate } from '../packages/worldgen/src/index';
 
 const out = process.argv[2] ?? 'bridge/build/wf-packs/all';
@@ -58,6 +58,17 @@ p.modules.vegetation = { items: [
   { ...vMush, count: 1, rarity: 1, biomes: ['wf_presets:mist'] },
   { ...newVegetation('reuse', 'wfreuse', 'Reuso'), reuse: 'minecraft:flower_default', biomes: ['wf_presets:mist'] },
   { ...newVegetation('aquatic', 'wfsea', 'WF Capim'), biomes: ['minecraft:frozen_ocean'] },
+] };
+// 0.7 — spawns: bioma mist (projeto) com spawns prévios + custo; regras locais (add/substitui/remove) e externas (deserto).
+p.resources[mist] = setPath(setPath(p.resources[mist], ['spawners'], { creature: [{ type: 'minecraft:sheep', weight: 12, minCount: 4, maxCount: 4 }, { type: 'minecraft:cow', weight: 8, minCount: 4, maxCount: 4 }], ambient: [{ type: 'minecraft:bat', weight: 10, minCount: 8, maxCount: 8 }] }), ['spawn_costs'], { 'minecraft:bat': { energy_budget: 0.5, charge: 0.1 } });
+const R = (o: Record<string, unknown>) => ({ ...structuredClone(SPAWN_DEFAULTS), name: String(o.id), ...o }) as any;
+p.modules.mob_spawns = { rules: [
+  R({ id: 'fox', entity: 'minecraft:fox', biomes: ['wf_presets:mist'], weight: 20, minCount: 2, maxCount: 3, cost: { energyBudget: 0.12, charge: 0.7 } }),
+  R({ id: 'cow', entity: 'minecraft:cow', biomes: ['wf_presets:mist'], weight: 3, minCount: 1, maxCount: 2 }),
+  R({ id: 'zombie', entity: 'minecraft:zombie', category: 'monster', biomes: ['wf_presets:mist'], weight: 95, minCount: 4, maxCount: 4 }),
+  R({ id: 'nosheep', mode: 'remove', entity: 'minecraft:sheep', biomes: ['wf_presets:mist'] }),
+  R({ id: 'frog', entity: 'minecraft:frog', biomes: ['minecraft:desert'], weight: 7, minCount: 1, maxCount: 2, cost: { energyBudget: 0.3, charge: 0.4 } }),
+  R({ id: 'norabbit', mode: 'remove', entity: 'minecraft:rabbit', biomes: ['minecraft:desert'] }),
 ] };
 const errors = validateProject(p).filter((i) => i.level === 'error');
 if (errors.length) { console.error(errors); process.exit(1); }

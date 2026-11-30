@@ -1,4 +1,5 @@
 import type { OresModule, StructureNbtSummary, StructuresModule, TerrainParams, VegetationModule, TerrainPresetType } from '@worldforge/worldgen';
+import type { MobSpawnsModule } from './mobSpawns';
 import type { CalamidadeModule } from '@worldforge/calamidade';
 
 export const PROJECT_FORMAT = 'worldforge-project';
@@ -103,7 +104,7 @@ export interface Project {
   /** Recursos JSON Minecraft importados, por caminho (data/... ou assets/...), preservados verbatim. */
   resources: Record<string, unknown>;
   assets: AssetEntry[];
-  modules: { calamidade: CalamidadeModule; ores?: OresModule; structures?: StructuresModule; vegetation?: VegetationModule; [k: string]: unknown };
+  modules: { calamidade: CalamidadeModule; ores?: OresModule; structures?: StructuresModule; vegetation?: VegetationModule; mob_spawns?: MobSpawnsModule; [k: string]: unknown };
   /** ID original (sem propriedades) → origem. Opcional; preservado verbatim. */
   contentRefs?: Record<string, ContentRef>;
   /** Caminho de recurso → origem (recursos de worldgen importados de JARs de mods). */
