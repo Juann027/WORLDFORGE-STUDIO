@@ -47,15 +47,21 @@ export function parseProject(text: string): Project {
   if (!isObject(raw) || raw.format !== PROJECT_FORMAT) throw new Error('Arquivo não é um projeto WorldForge.');
   const v = typeof raw.formatVersion === 'number' ? raw.formatVersion : 0;
   if (v > PROJECT_FORMAT_VERSION) throw new Error(`Projeto formato ${v} é mais novo que o suportado (${PROJECT_FORMAT_VERSION}).`);
+  if (!isObject(raw.meta) || typeof raw.meta.namespace !== 'string' || typeof raw.meta.id !== 'string') throw new Error('Projeto sem meta.id/meta.namespace.');
   const p = raw as unknown as Project;
+  p.meta.name ??= p.meta.id; p.meta.goal ??= ''; p.meta.revision ??= 0;
   p.dependencies ??= [];
   p.dimensions ??= [];
+  if (!Array.isArray(p.dimensions) || p.dimensions.some((d) => !isObject(d) || typeof d.id !== 'string' || !isObject(d.preset) || typeof (d.preset as { type?: unknown }).type !== 'string')) throw new Error('Dimensões malformadas.');
   p.resources ??= {};
   p.assets ??= [];
   p.modules ??= { calamidade: defaultCalamidadeModule() };
   p.modules.calamidade ??= defaultCalamidadeModule();
+  // Módulos 0.5/0.6.1 parciais: listas ausentes viram vazias (estruturas e minérios são opcionais).
+  if (isObject(p.modules.ores)) (p.modules.ores as { ores?: unknown }).ores ??= [];
+  if (isObject(p.modules.structures)) { const s = p.modules.structures as { structures?: unknown; sets?: unknown }; s.structures ??= []; s.sets ??= []; }
   // Presets de terreno recebem os campos novos com o padrão do preset; dimensões importadas/desconhecidas ficam intactas.
-  for (const d of p.dimensions) if (isTerrainPreset(d.preset.type)) { const t = d.preset as { params: TerrainParams }; t.params = { ...structuredClone(TERRAIN_PRESETS[d.preset.type].defaults), ...t.params }; }
+  for (const d of p.dimensions) if (isTerrainPreset(d.preset.type)) { const t = d.preset as { params: TerrainParams }; t.params = { ...structuredClone(TERRAIN_PRESETS[d.preset.type].defaults), ...(isObject(t.params) ? t.params : {}) }; }
   p.formatVersion = PROJECT_FORMAT_VERSION;
   return p;
 }

@@ -17,7 +17,8 @@ const DESC: Record<ExportKind, string> = {
 export function ExportDialog({ kind, onClose }: { kind: ExportKind; onClose: () => void }) {
   const ed = useEditor();
   const [out, setOut] = useState('');
-  const issues = validateProject(ed.project).filter((i) => i.level === 'error');
+  // Full Project leva só o que existe; os demais não podem omitir NBT (Delta leria a ausência como exclusão).
+  const issues = [...validateProject(ed.project).filter((i) => i.level === 'error'), ...(kind !== 'full' && ed.binariesBlock ? [{ path: 'binaries', message: ed.binariesBlock }] : [])];
   const { files, info } = useMemo((): { files: FileMap; info: string[] } => {
     const bins = Object.fromEntries(ed.binaries);
     if (kind === 'delta') {

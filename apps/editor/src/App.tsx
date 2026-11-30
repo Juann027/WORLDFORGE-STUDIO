@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { dimensionSeed, isTerrainDimension, createProject, minecraftExport, previewDatapackFiles, previewWorldKey, serializeProject, type ModuleId, type Project } from '@worldforge/project-core';
+import { binaryResources, dimensionSeed, isTerrainDimension, createProject, parseProject, sha256, minecraftExport, previewDatapackFiles, previewWorldKey, serializeProject, type ModuleId, type Project } from '@worldforge/project-core';
 import { previewTerrain, type TerrainSample } from '@worldforge/worldgen';
 import { historyReducer } from './state/history';
 import { EditorCtx, type BridgeState, type EditorApi, type PreviewRequest, type Selection } from './state/context';
@@ -16,9 +16,28 @@ import { ModuleTabs, ModulePanel } from './components/ModulePanels';
 
 const LS_LAST = 'wf.lastProject';
 const LS_AUTOSAVE = 'wf.autosave';
-const initialProject = (): Project => {
-  try { const t = localStorage.getItem(LS_AUTOSAVE); if (t) return JSON.parse(t) as Project; } catch { /* sem autosave */ }
-  return createProject({ id: 'ilhas', name: 'Ilhas Oceânicas', namespace: 'wf_islands', goal: 'Dimensão oceânica com ilhas para testes.' });
+export const LS_RECOVERY = 'wf.autosave.recovery';
+export const defaultProject = () => createProject({ id: 'ilhas', name: 'Ilhas Oceânicas', namespace: 'wf_islands', goal: 'Dimensão oceânica com ilhas para testes.' });
+/** Guarda o texto bruto de um autosave irrecuperável (nunca sobrescrito em silêncio): wf.autosave.recovery.<epoch>. */
+export function preserveAutosave(text: string, reason: string): string {
+  const key = `${LS_RECOVERY}.${Date.now()}`;
+  try { localStorage.setItem(key, text); localStorage.setItem(`${key}.reason`, reason); } catch { /* cota: o texto segue em wf.autosave até o próximo autosave */ }
+  return key;
+}
+let startupNotice: string | null = null;
+/** Autosave pelas migrações de parseProject (projetos 0.1–0.6.1). Inválido → preservado para recuperação + projeto novo. */
+let initialCache: Project | null = null; // StrictMode inicializa duas vezes: uma única leitura/preservação
+const initialProject = (): Project => (initialCache ??= loadInitialProject());
+const loadInitialProject = (): Project => {
+  let t: string | null = null;
+  try { t = localStorage.getItem(LS_AUTOSAVE); } catch { /* armazenamento bloqueado */ }
+  if (!t) return defaultProject();
+  try { return parseProject(t); }
+  catch (e) {
+    const key = preserveAutosave(t, String((e as Error).message));
+    startupNotice = `Autosave incompatível (${(e as Error).message}). Cópia preservada em localStorage["${key}"]; iniciado projeto novo.`;
+    return defaultProject();
+  }
 };
 
 export function App() {
@@ -40,11 +59,27 @@ export function App() {
   const [saved, setSaved] = useState(() => serializeProject(project));
   const [workspaceOk, setWorkspaceOk] = useState(false);
   const [lastAutosave, setLastAutosave] = useState<number | null>(null);
-  const [toast, setToast] = useState<{ msg: string; level: 'info' | 'error' } | null>(null);
+  const [toast, setToast] = useState<{ msg: string; level: 'info' | 'error' } | null>(() => (startupNotice ? { msg: startupNotice, level: 'error' } : null));
+  /** Binários do projeto atual: carregando do workspace e/ou ausentes/divergentes (bloqueiam exports e Preview). */
+  const [binLoading, setBinLoading] = useState(false);
 
   const notify = useCallback((msg: string, level: 'info' | 'error' = 'info') => { setToast({ msg, level }); setTimeout(() => setToast((t) => (t?.msg === msg ? null : t)), 5000); }, []);
 
   useEffect(() => { workspace.available().then(setWorkspaceOk); }, []);
+
+  /** Restaura do workspace os binários guardados do projeto, conferindo sha256 (bytes divergentes são descartados). */
+  const restoreBinaries = useCallback(async (p: Project) => {
+    setBinLoading(true);
+    try {
+      for (const a of p.assets) {
+        if (!a.stored || binariesRef.current.has(a.path)) continue;
+        const b = await workspace.getAsset(p.meta.id, a.path).catch(() => null);
+        if (b && sha256(b) === a.sha256) binariesRef.current.set(a.path, b);
+      }
+    } finally { setBinLoading(false); setBinVersion((v) => v + 1); }
+  }, []);
+  // Inicialização: o autosave pode referenciar NBTs; recupera-os do workspace sem exigir reabrir o projeto.
+  useEffect(() => { if (workspaceOk) restoreBinaries(project); }, [workspaceOk]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ao abrir o editor com workspace, carrega a base do Delta salva (se existir).
   useEffect(() => { if (workspaceOk) workspace.load(project.meta.id, 'delta-base').then((b) => b && setBaseline(b)); }, [workspaceOk, project.meta.id]);
@@ -65,6 +100,8 @@ export function App() {
 
   // Sincronia: chave determinística do datapack atual × nome do mundo aberto (o Bridge nomeia wf-<ns>-<hash8>).
   const bins = useMemo(() => Object.fromEntries(binariesRef.current), [binVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const binariesMissing = useMemo(() => binaryResources(project, bins).missing, [project, bins]);
+  const binariesBlock = binLoading ? 'Binários (NBT) ainda carregando do workspace.' : binariesMissing.length ? `Binários ausentes ou com hash divergente: ${binariesMissing.join(', ')} — reimporte-os ou abra o projeto pelo workspace.` : null;
   const expectedKey = useMemo(() => (dim ? previewWorldKey(project, dim.id, bins) : null), [project, dim, bins]);
   const world = bridge.status === 'on' && bridge.hello?.server.running ? bridge.hello.server.levelName : undefined;
   const ownWorld = (w?: string | null) => !!w && w.includes(`${project.meta.namespace.replace(/\./g, '_')}-`);
@@ -135,6 +172,7 @@ export function App() {
       const client = bridge.client;
       const d = project.dimensions.find((x) => x.id === dimension);
       if (!client || !d) return;
+      if (binariesBlock) return notify(`Preview bloqueado: ${binariesBlock}`, 'error');
       try {
         setApplyStep('Exportando datapack…');
         if (workspaceOk) await workspace.writeExport(project.meta.id, 'minecraft', minecraftExport(project, bins)).catch(() => undefined);
@@ -174,7 +212,7 @@ export function App() {
     blockColors, activeBlockField, setActiveBlockField,
     baseline,
     markBaseline: () => { setBaseline(project); if (workspaceOk) workspace.save(project, 'delta-base').catch(() => undefined); notify('Base do Delta = estado atual.'); },
-    workspaceOk, dirty: serialized !== saved, lastAutosave, notify,
+    workspaceOk, dirty: serialized !== saved, lastAutosave, notify, binariesBlock,
   };
 
   // Expostos ao MenuBar para abrir/salvar sem reexplorar o estado.
@@ -182,12 +220,11 @@ export function App() {
     load: async (p: Project, label = 'Abrir projeto') => {
       dispatch({ type: 'reset', project: p, label });
       setSaved(serializeProject(p)); setBaseline(p); setNative(null); setNativeJob(null); select({ kind: 'dimension', index: 0 });
-      binariesRef.current.clear();
+      binariesRef.current.clear(); setBinVersion((v) => v + 1);
       if (workspaceOk) {
         const base = await workspace.load(p.meta.id, 'delta-base');
         if (base) setBaseline(base);
-        for (const a of p.assets) if (a.stored) { const b = await workspace.getAsset(p.meta.id, a.path); if (b) binariesRef.current.set(a.path, b); }
-        setBinVersion((v) => v + 1);
+        await restoreBinaries(p);
       }
     },
     save: async () => {

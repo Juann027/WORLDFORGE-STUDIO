@@ -47,6 +47,8 @@ export interface EditorApi {
   activeBlockField: string | null; setActiveBlockField(f: string | null): void;
   baseline: Project; markBaseline(): void;
   workspaceOk: boolean;
+  /** Motivo para bloquear exports/Preview (NBTs carregando ou ausentes); null = completo. */
+  binariesBlock: string | null;
   dirty: boolean;
   lastAutosave: number | null;
   notify(msg: string, level?: 'info' | 'error'): void;
