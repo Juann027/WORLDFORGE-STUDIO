@@ -4,6 +4,7 @@ import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
+import { checkedPath } from '../../../packages/project-core/src/node/apply';
 import { migrate, migrationPlan, readUserConfig, resolveWorkspace, shaHex, userConfigFile, writeProjectChecked, writeUserConfig, type Consumer } from './workspaceCore';
 // projectService usa project-core (.ts): carregado pelo Vite (ssrLoadModule) só quando a rota é usada.
 type Svc = typeof import('./projectService');
@@ -24,7 +25,7 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 function inside(root: string, rel: string): string {
   const p = resolve(root, rel);
   if (p !== root && !p.startsWith(root + sep)) throw new Error('caminho fora do workspace');
-  return p;
+  return checkedPath(root, rel);
 }
 
 export function workspaceApi(repoRoot: string): Plugin {
@@ -64,10 +65,10 @@ export function workspaceApi(repoRoot: string): Plugin {
       }
       if (parts[0] === 'apply' && m === 'POST') {
         const b = JSON.parse((await readBody(req)).toString('utf8'));
-        const { applyFor, compactPlan, planFor, rollback } = await svc();
+        const { applyFor, compactPlan, planFor, rollback, recover } = await svc();
         if (parts[1] === 'plan') return send(200, compactPlan(planFor(root, b)));
         if (parts[1] === 'run') { const r = applyFor(root, b); return send(200, { applyId: r.applyId, written: r.written, deleted: r.deleted, report: r.report }); }
-        if (parts[1] === 'rollback') { const c = (readUserConfig().consumers ?? []).find((x) => x.name === b.consumer); if (!c) return send(403, { error: 'consumidor não autorizado' }); return send(200, rollback(c.path)); }
+        if (parts[1] === 'recover' || parts[1] === 'rollback') { const c = (readUserConfig().consumers ?? []).find((x) => x.name === b.consumer); if (!c) return send(403, { error: 'consumidor não autorizado' }); return send(200, parts[1] === "recover" ? recover(c.path) : rollback(c.path)); }
       }
       if (parts[0] === 'migrate') {
         const b = m === 'POST' ? JSON.parse((await readBody(req)).toString('utf8')) as { from?: string; projects?: string[] } : {};
@@ -83,7 +84,7 @@ export function workspaceApi(repoRoot: string): Plugin {
       if (parts[0] === 'projects') {
         mkdirSync(projects, { recursive: true });
         if (parts.length === 1 && m === 'GET') {
-          const list = readdirSync(projects, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(projects, d.name, 'worldforge.project.json'))).map((d) => {
+          const list = readdirSync(projects, { withFileTypes: true }).filter((d) => d.isDirectory() && ID.test(d.name) && existsSync(join(projects, d.name, 'worldforge.project.json'))).map((d) => {
             const p = JSON.parse(readFileSync(join(projects, d.name, 'worldforge.project.json'), 'utf8'));
             return { id: d.name, name: p.meta?.name ?? d.name, revision: p.meta?.revision ?? 0 };
           });
@@ -91,42 +92,60 @@ export function workspaceApi(repoRoot: string): Plugin {
         }
         const id = parts[1];
         if (!ID.test(id)) return send(400, { error: 'id inválido' });
-        const dir = join(projects, id);
+        const dir = checkedPath(projects, id);
         const file = { project: 'worldforge.project.json', autosave: 'autosave.json', 'delta-base': 'delta-base.json' } as Record<string, string>;
         const sub = parts[2] ?? 'project';
         if (sub in file && parts.length <= 3) {
-          const f = join(dir, file[sub]);
+          const f = checkedPath(dir, file[sub]);
           if (m === 'GET') return existsSync(f) ? send(200, readFileSync(f), 'application/json') : send(404, { error: 'não encontrado' });
           if (m === 'PUT') {
             const b = await readBody(req); JSON.parse(b.toString('utf8'));
             // 0.9.2: x-wf-expected-sha256 = sha do arquivo que o editor carregou/salvou por último (MCP/CLI podem ter gravado depois).
             const exp = req.headers['x-wf-expected-sha256'];
-            if (sub === 'project' && typeof exp === 'string' && exp) {
-              try { writeProjectChecked(dir, b.toString('utf8'), existsSync(f) ? exp : null); } catch (e) { return send(409, { error: String((e as Error).message) }); }
+            if (sub === 'project') {
+              if (typeof exp !== 'string' || (exp !== 'absent' && !/^[a-f0-9]{64}$/.test(exp))) return send(409, { error: 'expectedSha256 obrigatório: reabra o projeto antes de salvar' });
+              try { writeProjectChecked(dir, b.toString('utf8'), exp === "absent" ? null : exp); } catch (e) { return send(409, { error: String((e as Error).message) }); }
               return send(200, { ok: true, path: f, sha256: shaHex(b) });
             }
-            mkdirSync(dir, { recursive: true }); writeFileSync(f, b); return send(200, { ok: true, path: f });
+            mkdirSync(dir, { recursive: true });
+            if (sub === 'autosave') {
+              const session = req.headers['x-wf-autosave-session'];
+              if (typeof session === 'string' && /^[0-9a-f-]{36}$/.test(session)) {
+                const recovery = checkedPath(dir, 'autosaves/' + session + '.json'); mkdirSync(dirname(recovery), { recursive: true });
+                writeFileSync(recovery, b);
+              }
+            }
+            writeFileSync(f, b); return send(200, { ok: true, path: f });
           }
         }
         if (sub === 'copy-assets' && m === 'POST') {
           const to = url.searchParams.get('to') ?? '';
           if (!ID.test(to) || existsSync(join(projects, to))) return send(409, { error: 'destino inválido ou existente' });
           mkdirSync(join(projects, to), { recursive: true });
-          if (existsSync(join(dir, 'assets'))) cpSync(join(dir, 'assets'), join(projects, to, 'assets'), { recursive: true });
+          for (const name of ['assets', 'asset-history']) if (existsSync(join(dir, name))) cpSync(checkedPath(dir, name), checkedPath(projects, to + '/' + name), { recursive: true });
           return send(200, { ok: true });
         }
         if (sub === 'assets') {
           const assets = join(dir, 'assets');
           const f = inside(assets, parts.slice(3).join('/'));
-          if (m === 'GET') return existsSync(f) ? send(200, readFileSync(f), 'application/octet-stream') : send(404, { error: 'não encontrado' });
-          if (m === 'PUT') { const b = await readBody(req); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, b); return send(200, { ok: true }); }
+          if (m === 'GET') {
+            const hash = url.searchParams.get('sha256');
+            if (existsSync(f)) { const b = readFileSync(f); if (!hash || shaHex(b) === hash) return send(200, b, 'application/octet-stream'); }
+            if (hash && /^[a-f0-9]{64}$/.test(hash)) { const old = checkedPath(dir, 'asset-history/' + hash); if (existsSync(old)) { const b = readFileSync(old); if (shaHex(b) === hash) return send(200, b, 'application/octet-stream'); } }
+            return send(404, { error: 'asset ou hash não encontrado' });
+          }
+          if (m === 'PUT') {
+            const b = await readBody(req); mkdirSync(dirname(f), { recursive: true });
+            if (existsSync(f)) { const old = readFileSync(f), hash = shaHex(old); if (hash !== shaHex(b)) { const history = checkedPath(dir, 'asset-history/' + hash); mkdirSync(dirname(history), { recursive: true }); if (!existsSync(history)) writeFileSync(history, old, { flag: 'wx' }); } }
+            writeFileSync(f, b); return send(200, { ok: true });
+          }
         }
       }
       if (parts[0] === 'exports' && m === 'POST') {
         const [, id, kind] = parts;
         if (!ID.test(id) || !KINDS.has(kind)) return send(400, { error: 'export inválido' });
         const files = JSON.parse((await readBody(req)).toString('utf8')) as Record<string, { text?: string; base64?: string }>;
-        const out = join(exportsDir, id, kind);
+        const out = checkedPath(exportsDir, id + '/' + kind);
         rmSync(out, { recursive: true, force: true });
         for (const [rel, c] of Object.entries(files)) {
           const f = inside(out, rel);

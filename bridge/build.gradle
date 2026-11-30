@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.worldforge'
-version = '0.2.0'
+version = '1.0.0'
 base { archivesName = 'worldforge_bridge' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 

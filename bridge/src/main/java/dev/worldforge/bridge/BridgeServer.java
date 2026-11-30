@@ -31,7 +31,7 @@ final class BridgeServer {
     static final int PROTOCOL = 1;
     static final int MAX_BODY = 16 * 1024;
     /** Só /v1/apply leva o datapack no corpo (JSON ≤ 512 KiB de texto + NBTs em base64, ver ClientWorlds). */
-    static final int MAX_APPLY_BODY = 512 * 1024 + (ClientWorlds.MAX_BINARY_TOTAL / 3 + 1) * 4 + 64 * 1024;
+    static final int MAX_APPLY_BODY = ClientWorlds.MAX_TEXT_TOTAL * 2 + (ClientWorlds.MAX_BINARY_TOTAL / 3 + 1) * 4 + 512 * 1024;
     private static final Pattern LOCAL_ORIGIN = Pattern.compile("^http://(localhost|127\\.0\\.0\\.1)(:\\d{1,5})?$");
     private static final Pattern LOCAL_HOST = Pattern.compile("^(localhost|127\\.0\\.0\\.1)(:\\d{1,5})?$");
     private static final Gson GSON = new Gson();

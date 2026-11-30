@@ -28,12 +28,13 @@ export interface SampleRequest { centerX: number; centerZ: number; size: number;
 export const SAMPLE_LIMITS = { maxPoints: 128 * 128, maxSize: 4096, minStep: 1 } as const;
 
 export function sampleGrid(req: SampleRequest): { originX: number; originZ: number; width: number; depth: number; step: number } {
-  const step = Math.max(SAMPLE_LIMITS.minStep, Math.floor(req.step));
-  const size = Math.min(SAMPLE_LIMITS.maxSize, Math.max(step, Math.floor(req.size)));
+  const integer = (v: number, fallback: number) => Number.isFinite(v) ? Math.floor(v) : fallback;
+  const step = Math.min(SAMPLE_LIMITS.maxSize, Math.max(SAMPLE_LIMITS.minStep, integer(req.step, 4)));
+  const size = Math.min(SAMPLE_LIMITS.maxSize, Math.max(step, integer(req.size, 512)));
   let n = Math.ceil(size / step);
   if (n * n > SAMPLE_LIMITS.maxPoints) n = Math.floor(Math.sqrt(SAMPLE_LIMITS.maxPoints));
   const half = Math.floor((n * step) / 2);
-  return { originX: Math.floor(req.centerX) - half, originZ: Math.floor(req.centerZ) - half, width: n, depth: n, step };
+  return { originX: integer(req.centerX, 0) - half, originZ: integer(req.centerZ, 0) - half, width: n, depth: n, step };
 }
 
 export interface SampleComparison { points: number; meanAbsHeightDiff: number; maxAbsHeightDiff: number; landA: number; landB: number; waterAgreement: number }

@@ -7,7 +7,7 @@ import { ExportDialog, type ExportKind } from './ExportDialog';
 import { BridgeDialog } from './BridgeDialog';
 import { ApplyDialog, TestWorldsDialog, WorkspaceDialog } from './ManageDialogs';
 
-interface Lifecycle { load(p: Project, label?: string): Promise<void>; save(): Promise<void> }
+interface Lifecycle { load(p: Project, label?: string, expectedSha256?: string): Promise<void>; save(): Promise<void> }
 type Dialog = null | 'new' | 'open' | 'duplicate' | 'bridge' | 'worlds' | 'workspace' | 'apply' | { export: ExportKind };
 
 export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
@@ -78,8 +78,8 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
         ● {ed.bridge.status === 'on' ? `MC ${ed.bridge.hello?.minecraft}${ed.bridge.hello?.server.running ? ` · ${ed.bridge.hello.server.levelName}` : ' · menu'}` : ed.bridge.status === 'connecting' ? 'conectando…' : ed.bridge.status === 'error' ? 'erro no Bridge' : 'Minecraft desconectado'}
       </button>
       {dialog === 'new' && <NewDialog onClose={() => setDialog(null)} onCreate={(p) => lifecycle.load(p, 'Novo projeto')} />}
-      {dialog === 'open' && <OpenDialog onClose={() => setDialog(null)} onOpen={(p) => lifecycle.load(p)} />}
-      {dialog === 'duplicate' && <DuplicateDialog onClose={() => setDialog(null)} onDone={(p) => lifecycle.load(p, 'Duplicar projeto')} />}
+      {dialog === 'open' && <OpenDialog onClose={() => setDialog(null)} onOpen={(p, sha) => lifecycle.load(p, undefined, sha)} />}
+      {dialog === 'duplicate' && <DuplicateDialog onClose={() => setDialog(null)} onDone={(p, sha) => lifecycle.load(p, 'Duplicar projeto', sha)} />}
       {dialog === 'bridge' && <BridgeDialog onClose={() => setDialog(null)} />}
       {dialog === 'worlds' && <TestWorldsDialog onClose={() => setDialog(null)} />}
       {dialog === 'workspace' && <WorkspaceDialog onClose={() => setDialog(null)} />}
@@ -107,20 +107,20 @@ function NewDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (p: P
   );
 }
 
-function OpenDialog({ onClose, onOpen }: { onClose: () => void; onOpen: (p: Project) => void }) {
+function OpenDialog({ onClose, onOpen }: { onClose: () => void; onOpen: (p: Project, sha: string) => void }) {
   const ed = useEditor();
   const [list, setList] = useState<{ id: string; name: string; revision: number }[] | null>(null);
   useEffect(() => { workspace.list().then(setList).catch((e) => ed.notify(String(e.message), 'error')); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Modal title="Abrir projeto (workspace/projects)" onClose={onClose}>
       {!list ? <p>Carregando…</p> : list.length === 0 ? <p className="hint">Nenhum projeto salvo ainda.</p> : (
-        <ul className="pick">{list.map((p) => <li key={p.id}><button onClick={async () => { onOpen(await workspace.open(p.id)); onClose(); }}>{p.name} <small>{p.id} · r{p.revision}</small></button></li>)}</ul>
+        <ul className="pick">{list.map((p) => <li key={p.id}><button onClick={async () => { const opened = await workspace.open(p.id); onOpen(opened.project, opened.sha256); onClose(); }}>{p.name} <small>{p.id} · r{p.revision}</small></button></li>)}</ul>
       )}
     </Modal>
   );
 }
 
-function DuplicateDialog({ onClose, onDone }: { onClose: () => void; onDone: (p: Project) => void }) {
+function DuplicateDialog({ onClose, onDone }: { onClose: () => void; onDone: (p: Project, sha?: string) => void }) {
   const ed = useEditor();
   const [id, setId] = useState(`${ed.project.meta.id}_copia`);
   const [name, setName] = useState(`${ed.project.meta.name} (cópia)`);
@@ -133,7 +133,7 @@ function DuplicateDialog({ onClose, onDone }: { onClose: () => void; onDone: (p:
           if (!/^[a-z0-9_-]+$/.test(id)) throw new Error('ID: a-z 0-9 _ -');
           const p = duplicateProject(ed.project, id, name);
           if (ed.workspaceOk) { await workspace.copyAssets(ed.project.meta.id, id); await workspace.save(p); }
-          onDone(p); onClose();
+          onDone(p, ed.workspaceOk ? await workspace.projectSha(p.meta.id) ?? undefined : undefined); onClose();
         } catch (e) { ed.notify(String((e as Error).message), 'error'); }
       }}>Duplicar</button></div>
     </Modal>

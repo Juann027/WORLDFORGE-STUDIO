@@ -37,7 +37,7 @@ export function binaryResources(p: Project, binaries: Readonly<Record<string, Ui
   let total = 0;
   for (const a of authorizedTemplates(p)) {
     const b = binaries[a.path];
-    if (!b || sha256(b) !== a.sha256 || total + b.length > MAX_BINARY_TOTAL) { missing.push(a.path); continue; }
+    if (!b || b.length > MAX_STRUCTURE_NBT || sha256(b) !== a.sha256 || total + b.length > MAX_BINARY_TOTAL) { missing.push(a.path); continue; }
     files[a.path] = b; total += b.length;
   }
   // Variantes com conectores editados: derivadas deterministicamente dos bytes originais (sha256 conferido); original intacto.

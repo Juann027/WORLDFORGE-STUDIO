@@ -1,21 +1,23 @@
 // Serviços de projeto no workspace (0.9.2) compartilhados pela API do editor e pelo servidor MCP.
 // Só project-core determinístico; destinos de aplicação só da lista autorizada; binários nunca viram texto.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, relative, resolve, sep } from 'node:path';
 import { aiContextExport, deltaExport, parseProject, serializeProject, type FileMap, type Project } from '@worldforge/project-core';
-import { apply, planApply, readPackage, type Plan } from '../../../packages/project-core/src/node/apply';
+import { apply, checkedPath, planApply, readPackage, type Plan } from '../../../packages/project-core/src/node/apply';
 import { authorizedConsumer, projectDir, shaHex } from './workspaceCore';
 
 export interface Loaded { project: Project; text: string; sha256: string; bins: Record<string, Uint8Array>; dir: string }
 export function loadProject(root: string, id: string): Loaded {
-  const dir = projectDir(root, id), f = join(dir, 'worldforge.project.json');
+  const dir = projectDir(root, id), f = checkedPath(dir, 'worldforge.project.json');
   if (!existsSync(f)) throw new Error(`projeto não encontrado: ${id}`);
   const text = readFileSync(f, 'utf8');
   const project = parseProject(text);
   const bins: Record<string, Uint8Array> = {};
   for (const a of project.assets) {
-    const b = resolve(dir, 'assets', a.path);
-    if (a.stored && b.startsWith(resolve(dir, 'assets') + sep) && existsSync(b)) bins[a.path] = new Uint8Array(readFileSync(b));
+    const b = checkedPath(dir, 'assets/' + a.path);
+    if (!a.stored) continue;
+    if (b.startsWith(resolve(dir, 'assets') + sep) && existsSync(b)) { const bytes = readFileSync(b); if (shaHex(bytes) === a.sha256) bins[a.path] = new Uint8Array(bytes); }
+    if (!bins[a.path] && /^[a-f0-9]{64}$/.test(a.sha256)) { const old = checkedPath(dir, 'asset-history/' + a.sha256); if (existsSync(old)) bins[a.path] = new Uint8Array(readFileSync(old)); }
   }
   return { project, text, sha256: shaHex(text), bins, dir };
 }
@@ -36,34 +38,41 @@ export function buildPackage(root: string, id: string, kind: 'ai' | 'delta'): { 
   let files: FileMap;
   if (kind === 'ai') files = aiContextExport(l.project, l.bins);
   else {
-    const bf = join(l.dir, 'delta-base.json');
+    const bf = checkedPath(l.dir, 'delta-base.json');
     if (!existsSync(bf)) throw new Error('sem base do Delta (delta-base.json): marque a base no editor (Exportar › Marcar estado atual como base)');
-    files = deltaExport(parseProject(readFileSync(bf, 'utf8')), l.project, l.bins).files;
+    const base = parseProject(readFileSync(bf, 'utf8')), baseBins = { ...l.bins };
+    for (const a of base.assets) {
+      if (!a.stored || (baseBins[a.path] && shaHex(baseBins[a.path]) === a.sha256)) continue;
+      if (!/^[a-f0-9]{64}$/.test(a.sha256)) continue;
+      const historical = checkedPath(l.dir, 'asset-history/' + a.sha256);
+      if (existsSync(historical)) baseBins[a.path] = new Uint8Array(readFileSync(historical));
+    }
+    files = deltaExport(base, l.project, l.bins, baseBins).files;
   }
-  const dir = join(root, 'exports', id, kind);
+  const dir = checkedPath(root, 'exports/' + id + '/' + kind);
   writeFiles(dir, files);
   return { dir, files, projectSha256: l.sha256 };
 }
 
-export interface ApplyRequest { project: string; kind: 'ai' | 'delta'; consumer: string; allowRemove?: boolean; allowMissingDeps?: boolean }
+export interface ApplyRequest { project: string; kind: 'ai' | 'delta'; consumer: string; allowRemove?: boolean; allowMissingDeps?: boolean; adopt?: Record<string, string> }
 export function planFor(root: string, r: ApplyRequest): Plan {
   const c = authorizedConsumer(r.consumer);
   const pkg = buildPackage(root, r.project, r.kind);
-  return planApply(readPackage(pkg.dir), c.path, { layout: c.layout, allowRemove: r.allowRemove, allowMissingDeps: r.allowMissingDeps });
+  return planApply(readPackage(pkg.dir), c.path, { layout: c.layout, allowRemove: r.allowRemove, allowMissingDeps: r.allowMissingDeps, adopt: r.adopt });
 }
 export function applyFor(root: string, r: ApplyRequest & { planSha256: string }) {
   const c = authorizedConsumer(r.consumer);
   const pkg = buildPackage(root, r.project, r.kind);
-  return apply(readPackage(pkg.dir), c.path, { layout: c.layout, allowRemove: r.allowRemove, allowMissingDeps: r.allowMissingDeps, expectPlanSha256: r.planSha256 });
+  return apply(readPackage(pkg.dir), c.path, { layout: c.layout, allowRemove: r.allowRemove, allowMissingDeps: r.allowMissingDeps, adopt: r.adopt, expectPlanSha256: r.planSha256 });
 }
 
 /** Plano compacto para agentes/UI (sem conteúdo de arquivos). */
 export const compactPlan = (p: Plan) => ({
   planSha256: p.planSha256, layout: p.layout, consumer: p.consumer, summary: p.summary,
-  ops: p.ops.filter((o) => o.action !== 'skip').map((o) => ({ action: o.action, target: o.target, ...(o.binary ? { binary: true } : {}), sha256: o.sha256?.slice(0, 16) })),
+  ops: p.ops.filter((o) => o.action !== 'skip').map((o) => ({ action: o.action, target: o.target, ...(o.binary ? { binary: true } : {}), sha256: o.sha256, beforeSha256: o.beforeSha256 })),
   conflicts: p.conflicts, needsAuthorization: p.needsAuthorization, warnings: p.warnings,
 });
 
 export const relInside = (root: string, f: string) => { const r = relative(resolve(root), resolve(f)); return !r.startsWith('..') && !r.includes(`..${sep}`) && r !== '' ? r : null; };
 export { serializeProject };
-export { rollback, readLedger } from '../../../packages/project-core/src/node/apply';
+export { rollback, recover, readLedger } from '../../../packages/project-core/src/node/apply';

@@ -91,6 +91,10 @@ export function App() {
   const [binLoading, setBinLoading] = useState(false);
   /** sha256 do worldforge.project.json no disco quando aberto/salvo por este editor (detecta gravação concorrente do MCP/CLI). */
   const diskSha = useRef<string | null>(null);
+  const diskReady = useRef(false);
+  const [external, setExternal] = useState(false);
+  const saveBusy = useRef(false);
+  const currentProject = useRef(project); currentProject.current = project;
 
   const notify = useCallback((msg: string, level: 'info' | 'error' = 'info') => { setToast({ msg, level }); setTimeout(() => setToast((t) => (t?.msg === msg ? null : t)), 5000); }, []);
 
@@ -101,15 +105,34 @@ export function App() {
     setBinLoading(true);
     try {
       for (const a of p.assets) {
-        if (!a.stored || binariesRef.current.has(a.path)) continue;
-        const b = await workspace.getAsset(p.meta.id, a.path).catch(() => null);
-        if (b && sha256(b) === a.sha256) binariesRef.current.set(a.path, b);
+        if (!a.stored || (binariesRef.current.has(a.path) && sha256(binariesRef.current.get(a.path)!) === a.sha256)) continue;
+        const b = await workspace.getAsset(p.meta.id, a.path, a.sha256).catch(() => null);
+        if (currentProject.current.meta.id === p.meta.id && b && sha256(b) === a.sha256) binariesRef.current.set(a.path, b);
       }
     } finally { setBinLoading(false); setBinVersion((v) => v + 1); }
   }, []);
   // Inicialização: o autosave pode referenciar NBTs; recupera-os do workspace sem exigir reabrir o projeto.
   useEffect(() => { if (workspaceOk) restoreBinaries(project); }, [workspaceOk]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (workspaceOk) workspace.projectSha(project.meta.id).then((h) => { diskSha.current = h; }); }, [workspaceOk]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!workspaceOk) return;
+    let active = true;
+    const check = async () => {
+      try {
+        const h = await workspace.projectSha(project.meta.id);
+        if (!active || currentProject.current.meta.id !== project.meta.id) return;
+        if (!diskReady.current) {
+          let prior: { id: string; localSha: string; diskSha: string | null } | null = null;
+          try { prior = JSON.parse(localStorage.getItem('wf.autosave.base') ?? 'null'); } catch { /* metadado legado/inválido */ }
+          diskSha.current = prior?.id === project.meta.id && prior.localSha === sha256(serializeProject(project)) ? prior.diskSha : null;
+          if (h && h === sha256(serializeProject(project))) diskSha.current = h;
+          diskReady.current = true;
+        }
+        setExternal(h !== diskSha.current);
+      } catch { /* conexão indisponível: mantém o hash esperado */ }
+    };
+    void check(); const timer = setInterval(check, 4000);
+    return () => { active = false; clearInterval(timer); };
+  }, [workspaceOk, project.meta.id]);
 
   // Ao abrir o editor com workspace, carrega a base do Delta salva (se existir).
   useEffect(() => { if (workspaceOk) workspace.load(project.meta.id, 'delta-base').then((b) => b && setBaseline(b)); }, [workspaceOk, project.meta.id]);
@@ -118,7 +141,7 @@ export function App() {
   const serialized = useMemo(() => serializeProject(project), [project]);
   useEffect(() => {
     const t = setTimeout(() => {
-      try { localStorage.setItem(LS_AUTOSAVE, serialized); localStorage.setItem(LS_LAST, project.meta.id); } catch { /* cota */ }
+      try { localStorage.setItem(LS_AUTOSAVE, serialized); localStorage.setItem(LS_LAST, project.meta.id); localStorage.setItem('wf.autosave.base', JSON.stringify({ id: project.meta.id, localSha: sha256(serialized), diskSha: diskSha.current })); } catch { /* cota */ }
       if (workspaceOk) workspace.save(project, 'autosave').catch(() => undefined);
       setLastAutosave(Date.now());
     }, 800);
@@ -134,7 +157,7 @@ export function App() {
   const bins = useMemo(() => Object.fromEntries(binariesRef.current), [binVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const binariesMissing = useMemo(() => binaryResources(project, bins).missing, [project, bins]);
   const binariesBlock = binLoading ? 'Binários (NBT) ainda carregando do workspace.' : binariesMissing.length ? `Binários ausentes ou com hash divergente: ${binariesMissing.join(', ')} — reimporte-os ou abra o projeto pelo workspace.` : null;
-  const expectedKey = useMemo(() => (dim ? previewWorldKey(project, dim.id, bins) : null), [project, dim, bins]);
+  const expectedKey = useMemo(() => (dim && !binariesBlock ? previewWorldKey(project, dim.id, bins) : null), [project, dim, bins, binariesBlock]);
   const world = bridge.status === 'on' && bridge.hello?.server.running ? bridge.hello.server.levelName : undefined;
   const ownWorld = (w?: string | null) => !!w && w.includes(`${project.meta.namespace.replace(/\./g, '_')}-`);
   const sync: EditorApi['sync'] = !world ? { state: 'none', expected: expectedKey }
@@ -209,6 +232,8 @@ export function App() {
         setApplyStep('Exportando datapack…');
         if (workspaceOk) await workspace.writeExport(project.meta.id, 'minecraft', minecraftExport(project, bins)).catch(() => undefined);
         const files = previewDatapackFiles(project, bins);
+        const count = Object.keys(files).length, textBytes = Object.values(files).reduce((n,v) => n + (typeof v === 'string' ? new TextEncoder().encode(v).length : 0), 0);
+        if (count > 2048 || textBytes > 4 * 1024 * 1024) throw new Error('Preview excede 2048 arquivos ou 4 MiB de JSON. Exporte e teste em uma instância dedicada.');
         let st: ApplyStatus = await client.apply({ namespace: project.meta.namespace, dimension, seed: dimensionSeed(d), files });
         const labels: Record<string, string> = {
           leaving: 'Saindo do mundo descartável atual…', creating: `Criando mundo descartável ${st.world}…`, opening: `Abrindo ${st.world}…`,
@@ -249,9 +274,12 @@ export function App() {
 
   // Expostos ao MenuBar para abrir/salvar sem reexplorar o estado.
   const lifecycle = {
-    load: async (p: Project, label = 'Abrir projeto') => {
+    load: async (p: Project, label = 'Abrir projeto', expectedSha256?: string) => {
+      if (saveBusy.current) return;
+      if (serialized !== saved || external) { preserveAutosave(serialized, 'Troca de projeto'); if (workspaceOk) await workspace.save(project, 'autosave', undefined, true).catch(() => undefined); }
+      diskSha.current = expectedSha256 ?? null; diskReady.current = true; setExternal(false);
+      try { localStorage.setItem('wf.diskSha.' + p.meta.id, diskSha.current ?? 'absent'); } catch { /* armazenamento indisponível */ }
       dispatch({ type: 'reset', project: p, label });
-      diskSha.current = label === 'Abrir projeto' && workspaceOk ? await workspace.projectSha(p.meta.id) : null;
       setSaved(serializeProject(p)); setBaseline(p); setNative(null); setNativeJob(null); select({ kind: 'dimension', index: 0 });
       binariesRef.current.clear(); setBinVersion((v) => v + 1);
       if (workspaceOk) {
@@ -261,16 +289,24 @@ export function App() {
       }
     },
     save: async () => {
+      if (saveBusy.current) return;
+      if (workspaceOk && !diskReady.current) { notify('Aguarde a verificação do workspace.', 'error'); return; }
+      saveBusy.current = true;
+      try {
       const next = { ...project, meta: { ...project.meta, revision: project.meta.revision + 1 } };
-      dispatch({ type: 'replace', project: next });
       if (workspaceOk) {
-        try { await workspace.save(next, 'project', diskSha.current ?? undefined); }
+        try { await workspace.save(next, 'project', diskSha.current); }
         catch (e) { notify(`${(e as Error).message} — salvo só no autosave; reabra o projeto do workspace para ver a versão do disco (MCP/CLI).`, 'error'); return; }
         diskSha.current = sha256(serializeProject(next));
+        try { localStorage.setItem('wf.diskSha.' + next.meta.id, diskSha.current); } catch { /* armazenamento indisponível */ }
+        setExternal(false);
         notify(`Salvo: workspace/projects/${next.meta.id} (r${next.meta.revision})`);
       }
       else notify('Workspace indisponível: salvo só no autosave do navegador. Use Exportar › Full Project.');
+      const latest = currentProject.current;
+      dispatch({ type: 'replace', project: latest === project ? next : { ...latest, meta: { ...latest.meta, revision: next.meta.revision } } });
       setSaved(serializeProject(next));
+      } finally { saveBusy.current = false; }
     },
   };
 
@@ -309,6 +345,7 @@ export function App() {
           <HistoryPanel />
         </aside>
         <StatusBar />
+        {external && <div className="toast error">Projeto alterado no disco. Alterações locais preservadas. <button onClick={() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([serialized], { type: "application/json" })); a.download = project.meta.id + "-local.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }}>Baixar cópia local</button> <button onClick={async () => { if (!confirm("Abrir versão do disco? A cópia local ficará na recuperação.")) return; try { const opened = await workspace.open(project.meta.id); preserveAutosave(serialized, "Conflito externo"); await lifecycle.load(opened.project, "Abrir projeto", opened.sha256); } catch (e) { notify(String(e), "error"); } }}>Abrir disco</button></div>}
         {toast && <div className={`toast ${toast.level}`} onClick={() => setToast(null)}>{toast.msg}</div>}
       </div>
     </EditorCtx.Provider>

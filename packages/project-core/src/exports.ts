@@ -13,7 +13,7 @@ import { serializeProject } from './project';
 import { sha256 } from './sha256';
 import { PROJECT_FILE, TARGET, type Dependency, type Project } from './schema';
 
-export const GENERATOR = 'worldforge-studio 0.4.0';
+export const GENERATOR = 'worldforge-studio 1.0.0';
 export type FileMap = Record<string, string | Uint8Array>;
 /** Binários do projeto por caminho lógico (assets guardados). NBTs autorizados entram nos exports como arquivos. */
 export type Binaries = Readonly<Record<string, Uint8Array>>;
@@ -109,7 +109,8 @@ function fileOps(files: FileMap) {
 
 /** Recursos do pack: JSON (texto) + NBTs autorizados (bytes intactos), ordenados por caminho. */
 export function packFiles(p: Project, binaries: Binaries = {}): FileMap {
-  return sortKeys<string | Uint8Array>({ ...buildResources(p), ...binaryResources(p, binaries).files });
+  const binary = binaryResources(p, binaries);
+  return sortKeys<string | Uint8Array>({ ...buildResources(p), ...binary.files });
 }
 
 /** Minecraft Export: datapack (e resourcepack se houver JSON de assets) prontos para uso. */
@@ -136,7 +137,7 @@ export function minecraftExport(p: Project, binaries: Binaries = {}): FileMap {
 /** Full Project: projeto editável + binários do próprio usuário (nunca vanilla nem de JARs de terceiros). */
 export function fullProjectExport(p: Project, binaries: Record<string, Uint8Array>): FileMap {
   const files: FileMap = { [PROJECT_FILE]: serializeProject(p) };
-  for (const a of p.assets) if (a.stored && EXPORTABLE_ORIGINS.has(a.origin) && binaries[a.path]) files[`assets/${a.path}`] = binaries[a.path];
+  for (const a of p.assets) if (a.stored && EXPORTABLE_ORIGINS.has(a.origin) && binaries[a.path] && sha256(binaries[a.path]) === a.sha256) files[`assets/${a.path}`] = binaries[a.path];
   return files;
 }
 
@@ -225,6 +226,7 @@ function applyMd(title: string, m: { operations: { op: string; path: string }[];
 
 /** AI Context: pacote compacto e aplicável — manifest.json, AI_APPLY.md e os recursos gerados (NBTs como arquivos, nunca texto). */
 export function aiContextExport(p: Project, binaries: Binaries = {}): FileMap {
+  requireBinaries(p, binaries);
   const res = packFiles(p, binaries);
   const operations = fileOps(res);
   const manifest = {
@@ -248,11 +250,19 @@ export function aiContextExport(p: Project, binaries: Binaries = {}): FileMap {
 export interface DeltaResult { files: FileMap; changes: ValueChange[]; operations: { op: 'add' | 'modify' | 'remove'; path: string; baseSha256?: string; sha256?: string }[] }
 
 /** Delta: só o que mudou entre dois estados (parâmetros e arquivos), com hashes da base e manifesto de aplicação. */
-export function deltaExport(base: Project, current: Project, binaries: Binaries = {}): DeltaResult {
+function requireBinaries(p: Project, binaries: Binaries) {
+  const missing = binaryResources(p, binaries).missing;
+  if (missing.length) throw new Error('NBT ausente, divergente ou acima do limite: ' + missing.join(', '));
+}
+
+export function deltaExport(base: Project, current: Project, binaries: Binaries = {}, baseBinaries: Binaries = binaries): DeltaResult {
+  requireBinaries(current, binaries);
   // Base: hashes dos NBTs pelos metadados (bytes antigos não são necessários); atual: bytes verificados.
   const ha: Record<string, string> = Object.fromEntries(Object.entries(buildResources(base)).map(([k, v]) => [k, sha256(v)]));
   for (const a of authorizedTemplatesMeta(base)) ha[a.path] = a.sha256;
-  for (const [k, v] of Object.entries(binaryResources(base, binaries).files)) ha[k] ??= sha256(v); // variantes jigsaw: derivadas dos bytes originais
+  const baseBinary = binaryResources(base, baseBinaries);
+  if (baseBinary.missing.some((p) => p.includes('/wf_variant/'))) throw new Error('NBT original da variante da base Delta indisponível: preserve a base com seus binários ou gere AI Context completo');
+  for (const [k, v] of Object.entries(baseBinary.files)) ha[k] ??= sha256(v); // variantes jigsaw: derivadas dos bytes originais
   const rb = packFiles(current, binaries);
   const hb: Record<string, string> = Object.fromEntries(Object.entries(rb).map(([k, v]) => [k, sha256(v)]));
   for (const a of authorizedTemplatesMeta(current)) if (!(a.path in hb)) hb[a.path] = a.sha256; // bytes indisponíveis: não remover por engano

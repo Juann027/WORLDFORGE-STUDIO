@@ -1,8 +1,9 @@
 // Núcleo do workspace (0.9.1), sem Vite: pasta persistente por usuário e migração explícita de workspaces antigos.
 // Regras: nunca move nem sobrescreve; cópia arquivo a arquivo (COPYFILE_EXCL) com sha256 conferido; conflito = projeto pulado.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { checkedPath } from '../../../packages/project-core/src/node/apply';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export interface Consumer { name: string; path: string; layout?: 'mod' | 'datapack' }
@@ -56,7 +57,8 @@ function files(dir: string): string[] {
 
 export interface MigrationItem { id: string; files: number; bytes: number; conflict: boolean; reason?: string }
 export function migrationPlan(from: string, to: string): MigrationItem[] {
-  const src = join(resolve(from), 'projects');
+  const src = checkedPath(from, 'projects');
+  checkedPath(to, 'projects');
   if (resolve(from) === resolve(to)) return [];
   if (!existsSync(src)) return [];
   return readdirSync(src, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.isSymbolicLink() && /^[a-z0-9_-]{1,64}$/.test(d.name)).map((d) => {
@@ -74,14 +76,15 @@ export function migrate(from: string, to: string, ids?: string[]): MigrationResu
   for (const it of plan) {
     if (ids && !ids.includes(it.id)) continue;
     if (it.conflict) { res.skipped.push({ id: it.id, reason: it.reason! }); continue; }
-    const src = join(resolve(from), 'projects', it.id), dst = join(resolve(to), 'projects', it.id);
+    const src = checkedPath(from, 'projects/' + it.id), final = checkedPath(to, 'projects/' + it.id);
+    const dst = checkedPath(to, 'projects/.migration-' + it.id + '-' + randomBytes(6).toString('hex'));
     const list = files(src);
     try {
       for (const f of list) {
-        const t = join(dst, f);
+        const t = checkedPath(dst, f.split(sep).join('/'));
         if (!resolve(t).startsWith(resolve(dst) + sep)) throw new Error(`caminho fora do projeto: ${f}`);
         mkdirSync(dirname(t), { recursive: true });
-        copyFileSync(join(src, f), t, constants.COPYFILE_EXCL);
+        copyFileSync(checkedPath(src, f.split(sep).join('/')), t, constants.COPYFILE_EXCL);
         if (sha(join(src, f)) !== sha(t)) throw new Error(`hash divergente após cópia: ${f}`);
         res.verified++;
       }
@@ -91,13 +94,15 @@ export function migrate(from: string, to: string, ids?: string[]): MigrationResu
         const p = JSON.parse(readFileSync(pj, 'utf8')) as { assets?: { path: string; sha256: string; stored?: boolean }[] };
         for (const a of p.assets ?? []) {
           if (!a.stored) continue;
-          const f = join(dst, 'assets', a.path);
+          const f = checkedPath(dst, 'assets/' + a.path);
           // Já estava ausente/divergente no workspace antigo: copiado como estava, o editor bloqueia exports até reimportar.
           if (!existsSync(f)) { res.warnings.push(`${it.id}: asset ausente no workspace antigo: ${a.path}`); continue; }
           if (sha(f) !== a.sha256) { res.warnings.push(`${it.id}: sha256 do asset diverge do projeto: ${a.path}`); continue; }
           res.assetsChecked++;
         }
       }
+      if (existsSync(final)) throw new Error('destino já existe');
+      renameSync(dst, final);
       res.copied.push(it.id);
     } catch (e) {
       res.skipped.push({ id: it.id, reason: `${(e as Error).message} (cópia parcial mantida em ${dst} para inspeção; original intacto)` });
@@ -114,7 +119,7 @@ export const PROJECT_ID = /^[a-z0-9_-]{1,64}$/;
 export const shaHex = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 export function projectDir(root: string, id: string): string {
   if (!PROJECT_ID.test(id)) throw new Error(`id de projeto inválido: ${id}`);
-  return join(root, 'projects', id);
+  return checkedPath(root, 'projects/' + id);
 }
 /** Destino autorizado (listado em ~/.worldforge/config.json › consumers). Nunca aceita caminho arbitrário. */
 export function authorizedConsumer(name: string): Consumer {
@@ -124,8 +129,8 @@ export function authorizedConsumer(name: string): Consumer {
 }
 /** Lock exclusivo de escrita por projeto (MCP/CLI/API): impede gravações concorrentes. */
 export function withProjectLock<T>(dir: string, f: () => T): T {
-  mkdirSync(dir, { recursive: true });
-  const lock = join(dir, '.write.lock');
+  checkedPath(dir); mkdirSync(dir, { recursive: true });
+  const lock = checkedPath(dir, '.write.lock');
   let fd: number;
   try { fd = openSync(lock, 'wx'); } catch { throw new Error('projeto em gravação por outro processo; tente de novo'); }
   try { return f(); } finally { closeSync(fd); unlinkSync(lock); }
@@ -133,11 +138,12 @@ export function withProjectLock<T>(dir: string, f: () => T): T {
 /** Grava o JSON do projeto só se o arquivo atual tiver o sha256 esperado (proteção contra alterações concorrentes). */
 export function writeProjectChecked(dir: string, text: string, expectedSha256: string | null): string {
   return withProjectLock(dir, () => {
-    const f = join(dir, 'worldforge.project.json');
+    const f = checkedPath(dir, 'worldforge.project.json');
     const cur = existsSync(f) ? shaHex(readFileSync(f)) : null;
-    if (expectedSha256 !== null && cur !== expectedSha256) throw Object.assign(new Error(`projeto alterado no disco (sha256 ${cur?.slice(0, 12)} ≠ esperado ${expectedSha256.slice(0, 12)}): recarregue antes de gravar`), { code: 'CONFLICT' });
+    if (cur !== expectedSha256) throw Object.assign(new Error(`projeto alterado no disco (sha256 ${cur?.slice(0, 12)} ≠ esperado ${expectedSha256?.slice(0, 12) ?? "ausente"}): recarregue antes de gravar`), { code: 'CONFLICT' });
     const tmp = `${f}.tmp-${process.pid}`;
-    writeFileSync(tmp, text); renameSync(tmp, f);
+    writeFileSync(tmp, text, { flag: 'wx' });
+    try { if ((existsSync(f) ? shaHex(readFileSync(checkedPath(dir, 'worldforge.project.json'))) : null) !== expectedSha256) throw new Error('projeto alterado no disco'); renameSync(tmp, f); } finally { if (existsSync(tmp)) unlinkSync(tmp); }
     return shaHex(text);
   });
 }

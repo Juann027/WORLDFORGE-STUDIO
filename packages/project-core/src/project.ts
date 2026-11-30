@@ -58,6 +58,7 @@ export function parseProject(text: string): Project {
   p.resources ??= {};
   p.assets ??= [];
   p.modules ??= { calamidade: defaultCalamidadeModule() };
+  if (!isObject(p.modules) || !isObject(p.resources) || !Array.isArray(p.assets) || !Array.isArray(p.dependencies)) throw new Error('Coleções do projeto malformadas.');
   p.modules.calamidade ??= defaultCalamidadeModule();
   // Módulos 0.5/0.6.1 parciais: listas ausentes viram vazias (estruturas e minérios são opcionais).
   if (isObject(p.modules.ores)) (p.modules.ores as { ores?: unknown }).ores ??= [];
@@ -65,7 +66,13 @@ export function parseProject(text: string): Project {
   if (isObject(p.modules.vegetation)) (p.modules.vegetation as { items?: unknown }).items ??= [];
   if (isObject(p.modules.structures)) { const s = p.modules.structures as { structures?: unknown; sets?: unknown }; s.structures ??= []; s.sets ??= []; }
   // Presets de terreno recebem os campos novos com o padrão do preset; dimensões importadas/desconhecidas ficam intactas.
-  for (const d of p.dimensions) if (isTerrainPreset(d.preset.type)) { const t = d.preset as { params: TerrainParams }; t.params = { ...structuredClone(TERRAIN_PRESETS[d.preset.type].defaults), ...(isObject(t.params) ? t.params : {}) }; }
+  for (const d of p.dimensions) if (isTerrainPreset(d.preset.type)) { const t = d.preset as { params: TerrainParams }; const defaults = structuredClone(TERRAIN_PRESETS[d.preset.type].defaults);
+    const supplied = isObject(t.params) ? t.params : {};
+    t.params = { ...defaults, ...supplied } as TerrainParams;
+    for (const key of ['aquifer', 'climate'] as const) t.params[key] = { ...defaults[key], ...(isObject(t.params[key]) ? t.params[key] : {}) } as never;
+    for (const axis of ['temperature', 'humidity', 'erosion', 'weirdness'] as const) t.params.climate[axis] = { ...defaults.climate[axis], ...(isObject(t.params.climate[axis]) ? t.params.climate[axis] : {}) };
+    for (const key of ['layers', 'relief', 'caveGenerators', 'undergroundBiomes', 'extraBiomes'] as const) if (!Array.isArray(t.params[key])) t.params[key] = [];
+    if (!isObject(t.params.dimensionType)) t.params.dimensionType = {}; }
   p.formatVersion = PROJECT_FORMAT_VERSION;
   return p;
 }

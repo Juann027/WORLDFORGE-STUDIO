@@ -32,3 +32,19 @@ Servidor local via stdio: `npm run -s wf-mcp` (sem rede; workspace = `WF_WORKSPA
 - Ferramentas: `list_projects`, `get_project_summary`, `get_module` (por módulo e `path`; >16 KiB vira índice), `validate_project`, `patch_project` (JSON Pointer + `expectedSha256`; recusa novos erros), `import_structure` (só `<workspace>/imports/*.nbt`), `export_delta`, `plan_apply`, `apply_delta` (`planSha256`).
 - Escrita só com opt-in: `WF_MCP_WRITE=1` ou `"mcp": {"allowWrite": true}`. Destinos: só `consumers` de `~/.worldforge/config.json` (autorizados pelo usuário na interface ou editando o arquivo). Respostas trazem hashes/caminhos, nunca bytes de NBT/texturas.
 - Agentes sem MCP: `wf validate` → `wf export --kind ai|delta` → `wf plan-apply` → revisar → `wf apply --expect-plan` (→ `wf rollback`).
+
+## Recovery e adoção (1.0)
+
+```powershell
+npm run wf -- plan-apply <pacote> <consumidor> --json
+npm run wf -- plan-apply <pacote> <consumidor> --adopt adocao.json --json
+npm run wf -- apply <pacote> <consumidor> --adopt adocao.json --expect-plan <sha256>
+npm run wf -- recover <consumidor>
+npm run wf -- rollback <consumidor>
+```
+
+O arquivo de adoção é um objeto JSON que mapeia cada caminho relativo do pacote para o SHA-256 **completo** do recurso atual no consumidor, informado em `conflicts[].adoptSha256`. Confirme somente recursos que deseja vincular ao ledger. A adoção nunca dispensa verificação dos hashes nem autorização de remoções. No MCP, passe o mesmo objeto no argumento `adopt` de `plan_apply` e `apply_delta`. O MCP mantém a escrita opt-in.
+
+Se houver interrupção, execute `recover` (ou Recuperar no editor). O journal determina a restauração do estado anterior. O lock de processo só é retomado automaticamente quando o PID não existe. Se arquivo/backup ou ledger divergir, conserve o journal e o backup; restaure os bytes esperados a partir de sua cópia antes de tentar de novo. Relatórios de recuperação têm sufixo `.recovery.json`. Rollback e recover não excluem backups.
+
+`expectedSha256` do MCP e do editor refere-se ao JSON exato no disco. Um projeto novo exige que o destino ainda não exista. AI/Delta não serão produzidos se um NBT necessário não estiver disponível ou não conferir. Para variantes Jigsaw de uma base Delta, preserve o NBT original de ambos os estados (o workspace mantém histórico por hash para substituições feitas pelo editor).

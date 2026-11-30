@@ -97,7 +97,7 @@ Inspector/aba Biomes → `apply()` (histórico) → `Project` → `previewTerrai
 - `npm run dev` · `npm test` (vitest: `packages/*/test`) · `npm run typecheck` · `npm run build`
 - `npm run wf -- new <arq> --ns <ns>` · `validate <proj>` · `export <proj> --kind minecraft|ai|full --out <dir>` · `delta <base> <atual> --out <dir>`
 - `cd bridge && ./gradlew test` → `DatapackCodecTest` (carrega `examples/.../datapack` via `RegistryDataLoader` + vanilla; `-Pwf.datapack=<dir>` para outro) e `BridgeHttpTest`.
-- `./gradlew jar` → `bridge/build/libs/worldforge_bridge-0.2.0.jar` · `./gradlew runClient` (instância descartável em `bridge/run/client`).
+- `./gradlew jar` → `bridge/build/libs/worldforge_bridge-1.0.0.jar` · `./gradlew runClient` (instância descartável em `bridge/run/client`).
 
 ## Onde estender
 - Novo preset: entrada em `TERRAIN_PRESETS` (`terrain.ts`; forma nova = ramo em `generateTerrain`/`previewTerrain`) + caso em `WorldgenPresetsTest` se tiver asserção própria.

@@ -135,12 +135,13 @@ export function ApplyDialog({ onClose }: { onClose: () => void }) {
   const [consumer, setConsumer] = useState('');
   const [kind, setKind] = useState<'ai' | 'delta'>('delta');
   const [allowRemove, setAllowRemove] = useState(false);
+  const [adopt, setAdopt] = useState<Record<string, string>>({});
   const [plan, setPlan] = useState<CompactPlan | null>(null);
   const [add, setAdd] = useState({ name: '', path: '', layout: '' });
   const act = async (f: () => Promise<unknown>) => { try { await f(); } catch (e) { ed.notify(String((e as Error).message), 'error'); } };
   useEffect(() => { if (ed.workspaceOk) act(async () => { const l = await workspace.consumers(); setConsumers(l); setConsumer((c) => c || l[0]?.name || ''); }); }, [ed.workspaceOk]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setPlan(null), [consumer, kind, allowRemove]);
-  const req = { project: ed.project.meta.id, kind, consumer, allowRemove };
+  useEffect(() => { setPlan(null); setAdopt({}); }, [consumer, kind, allowRemove]);
+  const req = { project: ed.project.meta.id, kind, consumer, allowRemove, adopt };
   const cur = consumers.find((c) => c.name === consumer);
   if (!ed.workspaceOk) return <Modal title="Aplicar em projeto consumidor" onClose={onClose}><p className="err">Exige a API de workspace.</p></Modal>;
   return (
@@ -151,6 +152,7 @@ export function ApplyDialog({ onClose }: { onClose: () => void }) {
         <label className="inline">Pacote<select value={kind} onChange={(e) => setKind(e.target.value as 'ai' | 'delta')}><option value="delta">Delta (base → atual)</option><option value="ai">AI Context (completo)</option></select></label>
         <label className="inline" title="Sem isto, operações REMOVE do Delta bloqueiam a aplicação"><input type="checkbox" checked={allowRemove} onChange={(e) => setAllowRemove(e.target.checked)} /> autorizar exclusões</label>
         <button disabled={!consumer} onClick={() => act(async () => setPlan(await workspace.planApply(req)))}>Planejar</button>
+        <button disabled={!consumer} onClick={() => confirm("Recuperar aplicação interrompida?") && act(async () => { await workspace.recover(consumer); setPlan(null); ed.notify("Recuperação concluída."); })}>Recuperar</button>
       </div>
       <details><summary className="small">Autorizar novo consumidor</summary>
         <div className="row small">
@@ -163,12 +165,12 @@ export function ApplyDialog({ onClose }: { onClose: () => void }) {
       </details>
       {plan && <>
         <p className="small"><b>Plano</b> <code>{plan.planSha256.slice(0, 16)}</code> ({plan.layout}): criar {plan.summary.create} · atualizar {plan.summary.update} · excluir {plan.summary.delete} · inalterados {plan.summary.skip}</p>
-        {plan.conflicts.map((c) => <p key={c.path + c.reason} className="err small">✗ {c.path}: {c.reason}</p>)}
+        {plan.conflicts.map((c) => <p key={c.path + c.reason} className="err small">✗ {c.path}: {c.reason} {c.adoptSha256 && <button onClick={() => { if (confirm("Adotar recurso existente " + c.path + " com SHA-256 " + c.adoptSha256 + "?")) { setAdopt(a => ({ ...a, [c.path]: c.adoptSha256! })); setPlan(null); } }}>Confirmar hash e adotar</button>}</p>)}
         {plan.needsAuthorization.map((p) => <p key={p} className="warn small">⚠ exclusão exige autorização: {p}</p>)}
         {plan.warnings.map((w) => <p key={w} className="hint small">⚠ {w}</p>)}
         <table className="tbl small"><tbody>{plan.ops.map((o) => <tr key={o.target}><td>{o.action}</td><td><code>{o.target}</code>{o.binary ? ' (binário)' : ''}</td></tr>)}</tbody></table>
         <div className="row">
-          <button className="primary" disabled={!!plan.conflicts.length || !!plan.needsAuthorization.length || !plan.ops.length} onClick={() => confirm(`Aplicar ${plan.ops.length} operação(ões) em ${plan.consumer}?`) && act(async () => {
+          <button className="primary" disabled={!!plan.conflicts.length || !!plan.needsAuthorization.length || !(plan.summary.create + plan.summary.update + plan.summary.delete + plan.summary.skip)} onClick={() => confirm("Aplicar o plano revisado em " + plan.consumer + "?") && act(async () => {
             const r = await workspace.runApply({ ...req, planSha256: plan.planSha256 });
             ed.notify(`Aplicado ${r.applyId}: ${r.written} escritos, ${r.deleted} excluídos. Relatório: ${r.report}`);
             setPlan(null); setConsumers(await workspace.consumers());

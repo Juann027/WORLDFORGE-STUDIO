@@ -19,7 +19,7 @@ Abra http://127.0.0.1:5173 (ou execute `scripts\start-editor.bat`). Projetos e e
 cd bridge
 gradlew.bat runClient
 ```
-Ou `scripts\start-bridge.bat`. A instância fica em `bridge\run\client` (nunca usa seus saves reais). Alternativa: `gradlew.bat jar` e copiar `bridge\build\libs\worldforge_bridge-0.2.0.jar` para a pasta `mods` de uma instância NeoForge 21.1 de testes.
+Ou `scripts\start-bridge.bat`. A instância fica em `bridge\run\client` (nunca usa seus saves reais). Alternativa: `gradlew.bat jar` e copiar `bridge\build\libs\worldforge_bridge-1.0.0.jar` para a pasta `mods` de uma instância NeoForge 21.1 de testes.
 
 No editor: **Minecraft › Conectar ao Bridge… › Ler token da instância** (ou cole o token de `<pasta do jogo>\worldforge-bridge\session.json`) › **Conectar**. No menu principal do jogo já aparecem versão, mods e blocos; biomas/dimensões e amostras exigem um mundo aberto.
 
@@ -34,3 +34,19 @@ Amostra nativa: escolha **Fast / Balanced / Detailed** › **Obter amostra nativ
 - `cd bridge && gradlew.bat test` — valida o datapack nos codecs reais do 1.21.1 e o HTTP do Bridge
 
 Documentação curta: [docs/REPO_MAP.md](docs/REPO_MAP.md) · [PROJECT_FORMAT](docs/PROJECT_FORMAT.md) · [BRIDGE_PROTOCOL](docs/BRIDGE_PROTOCOL.md) · [EXPORTS](docs/EXPORTS.md) · [LIMITATIONS](docs/LIMITATIONS.md).
+
+## Instalação e atualização Windows (1.0)
+
+1. Extraia o ZIP em uma pasta nova. Instale Node.js 20+ e Java 21.
+2. Execute `scripts\start-editor.bat` (instala dependências via `npm ci` quando necessário). Abra http://127.0.0.1:5173.
+3. Em Workspace e instância, configure pastas absolutas fora da instalação, por exemplo `D:\WorldForge\workspace` e `D:\WorldForge\minecraft`. O arquivo de configuração fica em `%USERPROFILE%\.worldforge\config.json`. Use Migração para copiar projetos antigos (inclusive autosaves, base Delta e assets). `WF_WORKSPACE` tem precedência.
+4. Execute `scripts\start-all.bat` ou, só para Minecraft, `scripts\start-bridge.bat`. Coloque mods compatíveis com Minecraft 1.21.1 / NeoForge 21.1 na pasta `mods` da instância de testes. O Bridge informa o token local em `worldforge-bridge/session.json`. Conecte o editor e use Preview in Minecraft. Cada hash de datapack/seed cria ou reabre seu mundo descartável.
+5. Para atualizar, extraia a nova versão em outra pasta e execute o launcher. Mantenha as pastas persistentes e a configuração. O Bridge 1.0.0 pode ser gerado com `bridge\gradlew.bat jar`; copie o JAR para a instância NeoForge de testes após remover versões anteriores.
+
+### Aplicação em consumidor
+
+Salve o projeto (Ctrl+S). Em Exportar > Aplicar em projeto consumidor, autorize um consumidor, planeje AI Context ou Delta, revise operações e hash do plano, confirme adoções individualmente quando necessárias e aplique. A opção Recuperar verifica o journal interrompido; Desfazer restaura a última aplicação. Consulte [EXPORTS](docs/EXPORTS.md) para CLI/MCP e [LIMITATIONS](docs/LIMITATIONS.md) para limites do Preview.
+
+### Conflito externo e recuperação de projeto
+
+O editor exibe aviso quando o projeto salvo muda no disco. Baixe as alterações locais ou use Duplicar antes de abrir a versão do disco. Autosaves por sessão em `projects/<id>/autosaves/<sessão>.json`, além de `autosave.json`, podem ser abertos por Arquivo > Abrir arquivo. Os bytes substituídos ficam em `asset-history/<sha256>`. Ao recuperar um projeto com NBT, confira os hashes e reimporte os bytes correspondentes se necessário. Não apague a pasta antiga enquanto estiver migrando.

@@ -37,8 +37,8 @@ final class ClientWorlds {
     private static final Pattern FILE = Pattern.compile("^(pack\\.mcmeta|data/[a-z0-9_][a-z0-9_.-]*/[a-z0-9_][a-z0-9_./-]*\\.json)$");
     /** Binários aceitos: só Structure NBT (gzip) em data/<ns>/structure/. Limites espelham project-core/structures.ts. */
     private static final Pattern BINARY = Pattern.compile("^data/[a-z0-9_][a-z0-9_.-]*/structure/[a-z0-9_][a-z0-9_./-]*\\.nbt$");
-    static final int MAX_FILES = 200;
-    static final int MAX_TEXT_TOTAL = 512 * 1024;
+    static final int MAX_FILES = 2048;
+    static final int MAX_TEXT_TOTAL = 4 * 1024 * 1024;
     static final int MAX_BINARY = 1024 * 1024;
     static final int MAX_BINARY_TOTAL = 3 * 1024 * 1024;
 
@@ -75,7 +75,7 @@ final class ClientWorlds {
                 files.put(p, b);
             }
         }
-        if (text > MAX_TEXT_TOTAL || bin > MAX_BINARY_TOTAL) throw new BridgeException(413, "datapack excede o limite (texto ≤ 512 KiB, NBT ≤ 3 MiB)");
+        if (text > MAX_TEXT_TOTAL || bin > MAX_BINARY_TOTAL) throw new BridgeException(413, "datapack excede o limite (texto ≤ 4 MiB, NBT ≤ 3 MiB)");
         if (files.isEmpty() || files.size() > MAX_FILES || !files.containsKey("pack.mcmeta")) throw new BridgeException(400, "datapack precisa de pack.mcmeta e ≤ " + MAX_FILES + " arquivos");
         String hash = hash(files, seed);
         String name = config.disposablePrefix() + ns.replace('.', '_') + "-" + hash.substring(0, 8);

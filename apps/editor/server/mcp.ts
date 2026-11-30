@@ -5,11 +5,12 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkedPath } from '../../../packages/project-core/src/node/apply';
 import { MODULE_IDS, diffValues, importEntries, isTerrainDimension, parseProject, projectBiomes, serializeProject, validateProject, type Project } from '@worldforge/project-core';
 import { applyFor, buildPackage, compactPlan, loadProject, planFor } from './projectService';
 import { readUserConfig, resolveWorkspace, shaHex, writeProjectChecked } from './workspaceCore';
 
-const VERSION = '0.9.2';
+const VERSION = '1.0.0';
 const MAX_TEXT = 16 * 1024;
 type Json = Record<string, unknown>;
 type Tool = { name: string; description: string; write?: boolean; inputSchema: Json; run: (a: Json) => unknown };
@@ -42,6 +43,7 @@ function patch(p: Project, ops: { op: string; path: string; value?: unknown }[])
     if (/^\/(meta\/id|formatVersion)(\/|$)/.test(o.path)) throw new Error(`campo protegido: ${o.path}`);
     if (JSON.stringify(o.value ?? null).length > 256 * 1024) throw new Error('valor grande demais (use import_structure para binários)');
     const parts = o.path.slice(1).split('/').map((x) => x.replace(/~1/g, '/').replace(/~0/g, '~'));
+    if (parts.some((part) => ['__proto__', 'constructor', 'prototype'].includes(part))) throw new Error('chave proibida');
     const key = parts.pop()!;
     const parent = parts.reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined), out);
     if (!parent || typeof parent !== 'object') throw new Error(`pai inexistente: ${o.path}`);
@@ -122,7 +124,7 @@ export function createMcp(repoRoot: string) {
       return { revision: saved.meta.revision, sha256: sha, changes };
     } },
     { name: 'import_structure', write: true, description: 'Importa um Structure NBT de <workspace>/imports/ para o projeto (bytes ficam em assets/, nunca na resposta).', inputSchema: obj({ project: PROJECT, expectedSha256: str('sha256 atual do projeto', { pattern: '^[0-9a-f]{64}$' }), file: str('nome do arquivo .nbt dentro de <workspace>/imports/'), id: str('id da estrutura (a-z0-9_)', { pattern: '^[a-z0-9_]{1,64}$' }) }, ['project', 'expectedSha256', 'file']), run: (a) => {
-      const imports = resolve(root(), 'imports'), f = resolve(imports, a.file as string);
+      const imports = checkedPath(root(), 'imports'), f = checkedPath(imports, a.file as string);
       if (!f.startsWith(imports + sep) || !/\.nbt$/i.test(f) || !existsSync(f) || lstatSync(f).isSymbolicLink() || !lstatSync(f).isFile()) throw new Error(`arquivo .nbt não encontrado em ${imports} (sem subpastas fora, sem links)`);
       const bytes = new Uint8Array(readFileSync(f));
       if (bytes.length > 1024 * 1024) throw new Error('NBT acima de 1 MiB');
@@ -130,7 +132,7 @@ export function createMcp(repoRoot: string) {
       if (l.sha256 !== a.expectedSha256) throw new Error(`conflito: projeto mudou (sha256 atual ${l.sha256})`);
       const name = (a.id as string | undefined) ?? f.split(sep).pop()!.replace(/\.nbt$/i, '').toLowerCase().replace(/[^a-z0-9_]/g, '_');
       const r = importEntries(l.project, [{ path: `data/${l.project.meta.namespace}/structure/${name}.nbt`, bytes }], f.split(sep).pop()!, 'file');
-      for (const [path, b] of Object.entries(r.binaries)) { const t = resolve(l.dir, 'assets', path); if (!t.startsWith(resolve(l.dir, 'assets') + sep)) throw new Error('caminho inválido'); mkdirSync(join(t, '..'), { recursive: true }); writeFileSync(t, b); }
+      for (const [path, b] of Object.entries(r.binaries)) { const t = checkedPath(l.dir, 'assets/' + path); if (!t.startsWith(resolve(l.dir, 'assets') + sep)) throw new Error('caminho inválido'); mkdirSync(join(t, '..'), { recursive: true }); if (existsSync(t) && shaHex(readFileSync(t)) !== shaHex(b)) throw new Error('NBT existente com hash diferente: use outro ID'); if (!existsSync(t)) writeFileSync(t, b, { flag: 'wx' }); }
       const saved = { ...r.project, meta: { ...r.project.meta, revision: l.project.meta.revision + 1 } };
       const sha = writeProjectChecked(l.dir, serializeProject(saved), l.sha256);
       return { revision: saved.meta.revision, sha256: sha, assets: Object.keys(r.binaries).map((p) => ({ path: p, sha256: shaHex(r.binaries[p]).slice(0, 16), bytes: r.binaries[p].length })), warnings: r.warnings };
@@ -140,8 +142,8 @@ export function createMcp(repoRoot: string) {
       const m = JSON.parse(pkg.files['manifest.json'] as string);
       return { dir: pkg.dir, operations: m.operations.map((o: Json) => ({ op: o.op, path: o.path })), changes: m.changes.length, changedPaths: m.changes.slice(0, 20).map((c: Json) => c.path), dependencies: m.dependencies.filter((d: Json) => d.kind === 'mod').map((d: Json) => d.id) };
     } },
-    { name: 'plan_apply', description: 'Plano determinístico de aplicação (AI Context ou Delta) num consumidor AUTORIZADO; não escreve. Devolve planSha256 para apply_delta.', inputSchema: obj({ project: PROJECT, kind: { type: 'string', enum: ['ai', 'delta'] }, consumer: str('nome do consumidor autorizado (config consumers)'), allowRemove: { type: 'boolean' } }, ['project', 'kind', 'consumer']), run: (a) => compactPlan(planFor(root(), a as never)) },
-    { name: 'apply_delta', write: true, description: 'Aplica o plano revisado (planSha256 de plan_apply). Interrompe em conflito antes de escrever; cria backup e relatório; desfazer: wf rollback <consumidor>.', inputSchema: obj({ project: PROJECT, kind: { type: 'string', enum: ['ai', 'delta'] }, consumer: str('consumidor autorizado'), planSha256: str('planSha256 revisado', { pattern: '^[0-9a-f]{64}$' }), allowRemove: { type: 'boolean' } }, ['project', 'kind', 'consumer', 'planSha256']), run: (a) => {
+    { name: 'plan_apply', description: 'Plano determinístico de aplicação (AI Context ou Delta) num consumidor AUTORIZADO; não escreve. Devolve planSha256 para apply_delta.', inputSchema: obj({ project: PROJECT, kind: { type: 'string', enum: ['ai', 'delta'] }, consumer: str('nome do consumidor autorizado (config consumers)'), allowRemove: { type: 'boolean' }, adopt: { type: 'object', additionalProperties: { type: 'string', pattern: '^[0-9a-f]{64}$' } } }, ['project', 'kind', 'consumer']), run: (a) => compactPlan(planFor(root(), a as never)) },
+    { name: 'apply_delta', write: true, description: 'Aplica o plano revisado (planSha256 de plan_apply). Interrompe em conflito antes de escrever; cria backup e relatório; desfazer: wf rollback <consumidor>.', inputSchema: obj({ project: PROJECT, kind: { type: 'string', enum: ['ai', 'delta'] }, consumer: str('consumidor autorizado'), planSha256: str('planSha256 revisado', { pattern: '^[0-9a-f]{64}$' }), allowRemove: { type: 'boolean' }, adopt: { type: 'object', additionalProperties: { type: 'string', pattern: '^[0-9a-f]{64}$' } } }, ['project', 'kind', 'consumer', 'planSha256']), run: (a) => {
       const r = applyFor(root(), a as never);
       return { applyId: r.applyId, written: r.written, deleted: r.deleted, report: r.report, rollback: `npm run wf -- rollback "${r.plan.consumer}"` };
     } },
@@ -155,6 +157,7 @@ export function createMcp(repoRoot: string) {
       if (!d) throw new Error(`argumento desconhecido: ${k}`);
       if (d.type === 'string' && (typeof v !== 'string' || (d.pattern && !new RegExp(d.pattern as string).test(v)) || (d.enum && !(d.enum as string[]).includes(v)))) throw new Error(`argumento inválido: ${k}`);
       if (d.type === 'boolean' && typeof v !== 'boolean') throw new Error(`argumento inválido: ${k}`);
+      if (d.type === 'object' && (!v || typeof v !== 'object' || Array.isArray(v))) throw new Error('argumento inválido: ' + k);
       if (d.type === 'array' && !Array.isArray(v)) throw new Error(`argumento inválido: ${k}`);
     }
   };

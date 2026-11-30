@@ -1,18 +1,27 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeStructureNbt, STRUCTURE_DEFAULTS, STRUCTURE_SET_DEFAULTS, type TerrainParams } from '@worldforge/worldgen';
 import { addBiome, aiContextExport, createDimension, createProject, deltaExport, importEntries, serializeProject, sha256, withStructures, type Project } from '../src';
-import { apply, planApply, readPackage, rollback, STATE_DIR } from '../src/node/apply';
+import { apply, planApply, readPackage, recover, rollback, STATE_DIR } from '../src/node/apply';
 import { writeFiles } from '../../../apps/editor/server/projectService';
 import { createMcp } from '../../../apps/editor/server/mcp';
 import { writeProjectChecked, writeUserConfig } from '../../../apps/editor/server/workspaceCore';
 
+const fault = vi.hoisted(() => ({ match: '', count: 0 }));
+vi.mock('node:fs', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:fs')>();
+  return { ...original, renameSync: (from: string, to: string) => {
+    if (fault.match && to.endsWith(fault.match) && fault.count-- > 0) throw new Error('injected I/O failure');
+    return original.renameSync(from, to);
+  } };
+});
+
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), p));
 const env = { ...process.env };
-afterEach(() => { process.env = { ...env }; });
+afterEach(() => { process.env = { ...env }; fault.match = ''; fault.count = 0; });
 const nbt = new Uint8Array(gzipSync(encodeStructureNbt({ size: [1, 1, 1], palette: [{ Name: 'minecraft:gold_block' }], blocks: [{ pos: [0, 0, 0], state: 0 }] })));
 
 function project(): { p: Project; bins: Record<string, Uint8Array> } {
@@ -119,9 +128,76 @@ describe('Deterministic Apply 0.9.2', () => {
     expect(() => apply(dp, c3, { allowMissingDeps: true })).toThrow(/em andamento/);
   });
 
+
+  it('confirma adoção por hash mesmo se o conteúdo é idêntico e revalida a origem', () => {
+    const { p, bins } = project(), c = consumer();
+    const pkg = readPackage(pkgDir(aiContextExport(p, bins)));
+    const op = pkg.ops[0], t = join(c, R, op.path);
+    mkdirSync(join(t, '..'), { recursive: true });
+    writeFileSync(t, readFileSync(join(pkg.dir, 'files', op.path)));
+    expect(planApply(pkg, c).conflicts.find(x => x.path === op.path)?.adoptSha256).toBe(op.sha256);
+    expect(planApply(pkg, c, { adopt: { [op.path]: '0'.repeat(64) } }).conflicts.length).toBeGreaterThan(0);
+    const opt = { adopt: { [op.path]: op.sha256! } };
+    expect(planApply(pkg, c, opt).conflicts).toEqual([]);
+    const changed = pkg.ops[1];
+    writeFileSync(join(pkg.dir, 'files', changed.path), '{}');
+    expect(() => apply(pkg, c, opt)).toThrow(/hash divergente/);
+    expect(existsSync(join(c, R, changed.path))).toBe(false);
+  });
+
+  it('falha de I/O durante apply restaura os arquivos e permite nova tentativa', () => {
+    const { p, bins } = project(), c = consumer();
+    const pkg = readPackage(pkgDir(aiContextExport(p, bins)));
+    const targets = planApply(pkg, c).ops.map(o => o.target);
+    fault.match = join(c, targets[1]); fault.count = 1;
+    expect(() => apply(pkg, c)).toThrow('injected I/O failure');
+    for (const t of targets) expect(existsSync(join(c, t))).toBe(false);
+    expect(existsSync(join(c, STATE_DIR, 'journal.json'))).toBe(false);
+    fault.match = '';
+    expect(apply(pkg, c).written).toBe(targets.length);
+  });
+
+  it('recupera journal persistido com aplicação parcial, recusa edição externa e retoma', () => {
+    const { p, bins } = project(), c = consumer();
+    const pkg = readPackage(pkgDir(aiContextExport(p, bins)));
+    const r = apply(pkg, c);
+    const done = JSON.parse(readFileSync(join(r.backup, 'done.json'), 'utf8'));
+    const { ledgerBefore } = JSON.parse(readFileSync(join(r.backup, 'backup.json'), 'utf8'));
+    const ledgerAfter = JSON.parse(readFileSync(join(c, STATE_DIR, 'ledger.json'), 'utf8'));
+    const journal = join(c, STATE_DIR, 'journal.json');
+    writeFileSync(journal, JSON.stringify({ version: 1, mode: 'apply', applyId: r.applyId, changes: done, ledgerBefore, ledgerAfter }));
+    const first = join(c, done[0].target), second = join(c, done[1].target);
+    unlinkSync(first);
+    const original = readFileSync(second);
+    writeFileSync(second, 'edição externa');
+    expect(() => recover(c)).toThrow(/edicao externa/);
+    expect(readFileSync(second, 'utf8')).toBe('edição externa');
+    expect(existsSync(journal)).toBe(true);
+    writeFileSync(second, original);
+    expect(recover(c)?.removed).toBe(done.length - 1);
+    expect(existsSync(journal)).toBe(false);
+    expect(recover(c)).toBeNull();
+    expect(planApply(pkg, c).summary.create).toBe(done.length);
+  });
+
+  it('rollback falho deixa journal e recuperação termina a restauração', () => {
+    const { p, bins } = project(), c = consumer();
+    apply(readPackage(pkgDir(aiContextExport(p, bins))), c);
+    const next = structuredClone(p); params(next).islandHeight = 83;
+    const r = apply(readPackage(pkgDir(deltaExport(p, next, bins).files)), c);
+    const target = r.plan.ops.find(o => o.action === 'update')!.target;
+    fault.match = join(c, target); fault.count = 1;
+    expect(() => rollback(c)).toThrow('injected I/O failure');
+    expect(existsSync(join(c, STATE_DIR, 'journal.json'))).toBe(true);
+    fault.match = '';
+    expect(recover(c)).toMatchObject({ restored: 1, removed: 0 });
+    expect(existsSync(join(c, STATE_DIR, 'journal.json'))).toBe(false);
+  });
+
   it('gravação do projeto com sha esperado (concorrência)', () => {
     const d = tmp('wfw-');
     const a = writeProjectChecked(d, '{"a":1}', null);
+    expect(() => writeProjectChecked(d, '{"a":2}', null)).toThrow(/alterado no disco/);
     expect(() => writeProjectChecked(d, '{"a":2}', '0'.repeat(64))).toThrow(/alterado no disco/);
     expect(writeProjectChecked(d, '{"a":3}', a)).toBe(sha256('{"a":3}'));
   });
