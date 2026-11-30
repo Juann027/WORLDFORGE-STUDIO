@@ -2,6 +2,7 @@ import { TERRAIN_PRESETS, TERRAIN_PRESET_VERSION, canonicalize, isObject, isTerr
 import { validateBiome, biomeIdOfPath } from './biomes';
 import { validateOres } from './ores';
 import { validateStructures } from './structures';
+import { validateVegetationModule } from './vegetation';
 import { isImportedDimension, isTerrainDimension } from './dimensions';
 import { defaultCalamidadeModule, calamidadeRequirements } from '@worldforge/calamidade';
 import { PROJECT_FORMAT, PROJECT_FORMAT_VERSION, TARGET, type DimensionDef, type Issue, type Project } from './schema';
@@ -59,6 +60,7 @@ export function parseProject(text: string): Project {
   p.modules.calamidade ??= defaultCalamidadeModule();
   // Módulos 0.5/0.6.1 parciais: listas ausentes viram vazias (estruturas e minérios são opcionais).
   if (isObject(p.modules.ores)) (p.modules.ores as { ores?: unknown }).ores ??= [];
+  if (isObject(p.modules.vegetation)) (p.modules.vegetation as { items?: unknown }).items ??= [];
   if (isObject(p.modules.structures)) { const s = p.modules.structures as { structures?: unknown; sets?: unknown }; s.structures ??= []; s.sets ??= []; }
   // Presets de terreno recebem os campos novos com o padrão do preset; dimensões importadas/desconhecidas ficam intactas.
   for (const d of p.dimensions) if (isTerrainPreset(d.preset.type)) { const t = d.preset as { params: TerrainParams }; t.params = { ...structuredClone(TERRAIN_PRESETS[d.preset.type].defaults), ...(isObject(t.params) ? t.params : {}) }; }
@@ -87,6 +89,7 @@ export function validateProject(p: Project): Issue[] {
   for (const [path, json] of Object.entries(p.resources)) if (biomeIdOfPath(path)) out.push(...validateBiome(path, json));
   out.push(...validateOres(p));
   out.push(...validateStructures(p));
+  out.push(...validateVegetationModule(p));
   const cal = calamidadeRequirements(p.modules.calamidade);
   if (cal.dependency && !p.dependencies.some((d) => d.id === cal.dependency!.id)) out.push({ level: 'warning', path: 'dependencies', message: 'Calamidade habilitado sem dependência declarada (será adicionada na exportação).' });
   return out;

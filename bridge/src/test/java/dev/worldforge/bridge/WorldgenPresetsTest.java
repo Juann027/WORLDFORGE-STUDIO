@@ -194,6 +194,11 @@ class WorldgenPresetsTest {
                     case "setBlock": if (a.length == 4) { BlockPos p = (BlockPos) a[0]; at(cache, gen, new ChunkPos(p)).setBlockState(p, (BlockState) a[1], false); return true; } break;
                     case "getMinBuildHeight": return -64;
                     case "getHeight": if (a == null || a.length == 0) return 384; if (a.length == 3) return at(cache, gen, new ChunkPos((int) a[1] >> 4, (int) a[2] >> 4)).getHeight((net.minecraft.world.level.levelgen.Heightmap.Types) a[0], (int) a[1] & 15, (int) a[2] & 15) + 1; break;
+                    case "isStateAtPosition": { BlockPos p = (BlockPos) a[0]; return ((Predicate<BlockState>) a[1]).test(at(cache, gen, new ChunkPos(p)).getBlockState(p)); }
+                    case "isFluidAtPosition": { BlockPos p = (BlockPos) a[0]; return ((Predicate<net.minecraft.world.level.material.FluidState>) a[1]).test(at(cache, gen, new ChunkPos(p)).getFluidState(p)); }
+                    case "getBlockEntity": return null;
+                    case "scheduleTick": return null;
+                    case "getBlockTicks": case "getFluidTicks": return net.minecraft.world.ticks.BlackholeTickAccess.emptyLevelList();
                     case "getSeed": return seed;
                     case "registryAccess": return access;
                     case "isClientSide": return false;

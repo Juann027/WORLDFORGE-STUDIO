@@ -4,7 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { addBiome, createDimension, createProject, datapackHash, importEntries, minecraftExport, previewDatapackFiles, setPath, sha256, validateProject, withStructures } from '../packages/project-core/src/index';
-import { STRUCTURE_DEFAULTS, TERRAIN_PRESET_TYPES, encodeStructureNbt, spreadCandidate } from '../packages/worldgen/src/index';
+import { STRUCTURE_DEFAULTS, TERRAIN_PRESET_TYPES, encodeStructureNbt, newVegetation, spreadCandidate } from '../packages/worldgen/src/index';
 
 const out = process.argv[2] ?? 'bridge/build/wf-packs/all';
 let p = createProject({ id: 'presets', name: 'Presets 0.4', namespace: 'wf_presets' });
@@ -47,6 +47,18 @@ p = withStructures(imp.project, {
   structures: [{ id: 'tower', name: 'Torre', template: 'wf_presets:tower', ...structuredClone(STRUCTURE_DEFAULTS), biomes: ['wf_presets:mist'] }],
   sets: [{ id: 'towers', name: 'Torres', enabled: true, structures: [{ structure: 'tower', weight: 1 }], ...spread }],
 });
+// 0.6.2 — vegetação no bioma mist: árvore (tronco/copa distintos), grupo de flores, cogumelo gigante, reuso; capim marinho global.
+const vTree = newVegetation('tree', 'wftree', 'WF Árvore');
+vTree.tree = { ...vTree.tree!, trunk: 'minecraft:birch_log', foliage: 'minecraft:azalea_leaves', baseHeight: 5, heightRandA: 2 };
+const vMush = newVegetation('mushroom', 'wfshroom', 'WF Cogumelo');
+vMush.mushroom = { form: 'huge_red', cap: 'minecraft:red_mushroom_block[down=false]', stem: 'minecraft:mushroom_stem[up=false,down=false]', radius: 2 };
+p.modules.vegetation = { items: [
+  { ...vTree, count: 4, biomes: ['wf_presets:mist'] },
+  { ...newVegetation('plant', 'wfflowers', 'WF Flores'), rarity: 1, patch: { materials: [{ state: 'minecraft:cornflower', weight: 1 }, { state: 'minecraft:lily_of_the_valley', weight: 1 }], tries: 48, xzSpread: 6, ySpread: 2 }, biomes: ['wf_presets:mist'] },
+  { ...vMush, count: 1, rarity: 1, biomes: ['wf_presets:mist'] },
+  { ...newVegetation('reuse', 'wfreuse', 'Reuso'), reuse: 'minecraft:flower_default', biomes: ['wf_presets:mist'] },
+  { ...newVegetation('aquatic', 'wfsea', 'WF Capim'), biomes: ['minecraft:frozen_ocean'] },
+] };
 const errors = validateProject(p).filter((i) => i.level === 'error');
 if (errors.length) { console.error(errors); process.exit(1); }
 rmSync(out, { recursive: true, force: true });

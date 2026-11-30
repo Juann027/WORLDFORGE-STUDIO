@@ -6,3 +6,4 @@ export * from './oceanIslands';
 export * from './terrain';
 export * from './ores';
 export * from './structures';
+export * from './vegetation';

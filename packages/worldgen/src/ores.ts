@@ -145,15 +145,15 @@ export function oreAttemptProfile(o: OreDef, fromY: number, toY: number): { y: n
  * Injeta a placed_feature na etapa UNDERGROUND_ORES de um JSON de bioma (cópia). Normaliza entradas string → lista e não
  * duplica se a feature já estiver em qualquer etapa. Retorna null se a etapa é uma tag (não editável sem perder a tag).
  */
-export function injectOreFeature(biome: unknown, featureId: string): unknown | null {
+export function injectOreFeature(biome: unknown, featureId: string, step = UNDERGROUND_ORES_STEP): unknown | null {
   const b = structuredClone(biome) as Record<string, unknown>;
   const steps = Array.isArray(b.features) ? [...(b.features as unknown[])] : [];
   const has = steps.some((s) => s === featureId || (Array.isArray(s) && s.includes(featureId)));
   if (has) return b;
-  while (steps.length <= UNDERGROUND_ORES_STEP) steps.push([]);
-  const cur = steps[UNDERGROUND_ORES_STEP];
+  while (steps.length <= step) steps.push([]);
+  const cur = steps[step];
   if (typeof cur === 'string' && cur.startsWith('#')) return null;
-  steps[UNDERGROUND_ORES_STEP] = [...(Array.isArray(cur) ? cur : typeof cur === 'string' ? [cur] : []), featureId];
+  steps[step] = [...(Array.isArray(cur) ? cur : typeof cur === 'string' ? [cur] : []), featureId];
   b.features = steps;
   return b;
 }

@@ -3,7 +3,8 @@ import { dimensionNoiseIds, dimensionReferencedIds, dimensionSeed, isTerrainDime
 import { isUnmodifiedThirdParty } from './worldgenImport';
 import { applyOres, oresOf, orePlans } from './ores';
 import { applyStructures, authorizedTemplates as authorizedTemplatesMeta, binaryResources, structureIdsForAi, structureSetPlans, structuresOf } from './structures';
-import { oreReferencedIds, structureReferencedIds } from '@worldforge/worldgen';
+import { oreReferencedIds, structureReferencedIds, vegetationReferencedIds } from '@worldforge/worldgen';
+import { applyVegetation, vegetationOf, vegetationPlans } from './vegetation';
 import { calamidadeRequirements } from '@worldforge/calamidade';
 import { diffValues, type ValueChange } from './diff';
 import { EXPORTABLE_ORIGINS } from './importers';
@@ -32,6 +33,7 @@ export function buildResources(p: Project): Record<string, string> {
     }
   }
   applyOres(p, out); // minérios: features + UNDERGROUND_ORES dos biomas do projeto + biome modifiers p/ externos
+  applyVegetation(p, out); // vegetação: features + VEGETAL_DECORATION dos biomas do projeto + modifiers p/ externos
   applyStructures(p, out); // estruturas: template_pool de peça única + structure jigsaw + structure_set
   return sortKeys(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, stringifyResource(v)])));
 }
@@ -52,9 +54,9 @@ export function moddedRefs(p: Project): { id: string; kind: string; mod: string;
       out.set(id, { id, kind, mod: ref?.mod ?? ns, ...(ref?.modVersion ? { modVersion: ref.modVersion } : {}) });
     }
   }
-  for (const o of oresOf(p)) {
+  for (const o of [...oresOf(p).map((x) => ({ enabled: x.enabled, r: oreReferencedIds(x) })), ...vegetationOf(p).map((x) => ({ enabled: x.enabled, r: vegetationReferencedIds(x) }))]) {
     if (!o.enabled) continue;
-    const r = oreReferencedIds(o);
+    const r = o.r;
     for (const [kind, ids] of [['block', r.blocks], ['tag', r.tags], ['biome', r.biomes], ['placed_feature', r.features]] as const) for (const id of ids) {
       const [ns, path] = id.split(':');
       if (!path || BUILTIN_NS.has(ns) || own.has(ns) || out.has(id)) continue;
@@ -153,7 +155,8 @@ function unsupported(p: Project): string[] {
     ...(oresOf(p).some((o) => o.enabled && o.biomes.length) ? ['Minérios em biomas externos usam biome modifiers NeoForge (alcance global); exigem NeoForge e valem em todas as dimensões que usam esses biomas.'] : []),
     ...(structureSetPlans(p).some((x) => x.global) ? ['structure_sets com biomas externos ou structures reutilizadas têm alcance global (todas as dimensões cujos biomas aceitem a estrutura).'] : []),
     ...(structuresOf(p).length ? ['Estruturas: uma peça (template_pool de peça única, jigsaw size 1); cidades/dungeons compostas, processors e edição de NBT não suportados.'] : []),
-    'Editores Vegetation, Mob Spawns, Atmosphere e Events ainda não disponíveis (biomas vanilla mantêm suas features).',
+    ...(vegetationOf(p).some((v) => v.enabled && v.biomes.length) ? ['Vegetação em biomas externos usa biome modifiers NeoForge (alcance global). Trunk/foliage placers com campos extras (bending, cherry, upwards_branching, random_spread) e tree decorators não são editáveis.'] : []),
+    'Editores Mob Spawns, Atmosphere e Events ainda não disponíveis (biomas vanilla mantêm suas features).',
     ...calamidadeRequirements(p.modules.calamidade).unsupported,
   ];
 }
@@ -165,12 +168,14 @@ function idsOf(p: Project) {
   const blocks = new Set<string>(), biomes = new Set<string>();
   for (const d of p.dimensions) { const r = dimensionReferencedIds(d); r.blocks.forEach((b) => blocks.add(b)); r.biomes.forEach((b) => biomes.add(b)); }
   for (const o of oresOf(p)) if (o.enabled) { const r = oreReferencedIds(o); r.blocks.forEach((b) => blocks.add(b)); r.biomes.forEach((b) => biomes.add(b)); }
+  for (const v of vegetationOf(p)) if (v.enabled) { const r = vegetationReferencedIds(v); r.blocks.forEach((b) => blocks.add(b)); r.biomes.forEach((b) => biomes.add(b)); }
   return {
     dimensions: p.dimensions.map((d) => d.id),
     dimensionTypes: p.dimensions.filter(isTerrainDimension).map((d) => d.id),
     noiseSettings: p.dimensions.filter(isTerrainDimension).map((d) => d.id),
     noises: p.dimensions.flatMap(dimensionNoiseIds),
     ...(oresOf(p).some((o) => o.enabled) ? { ores: orePlans(p, new Set(Object.keys(buildResources(p)))).map((x) => ({ id: x.ore.id, feature: x.feature, ...(x.ore.reuse ? { reused: true } : {}), biomes: x.local, ...(x.global.length ? { globalBiomes: x.global } : {}) })) } : {}),
+    ...(vegetationOf(p).some((v) => v.enabled) ? { vegetation: vegetationPlans(p, new Set(Object.keys(buildResources(p)))).map((x) => ({ id: x.veg.id, kind: x.veg.kind, feature: x.feature, biomes: x.local, ...(x.global.length ? { globalBiomes: x.global } : {}) })) } : {}),
     ...(structuresOf(p).some((s) => s.enabled) ? structureIdsForAi(p) : {}),
     ...(p.dimensions.some((d) => !isTerrainDimension(d)) ? { importedDimensions: p.dimensions.filter((d) => !isTerrainDimension(d)).map((d) => d.id) } : {}),
     blocksUsed: [...blocks].sort(),

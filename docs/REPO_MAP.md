@@ -43,6 +43,11 @@ Inspector/aba Biomes → `apply()` (histórico) → `Project` → `previewTerrai
 - UI: `StructuresPanel.tsx` (biblioteca com caixa isométrica + materiais, conjuntos, mapa de tentativas); paleta grava `structure:<id>:biome|reuse|template` e `set:<id>:add`.
 - Teste: `StructuresTest` (codecs reais, random_spread × editor, geração real do NBT num chunk, fluxo binário do Preview); fixture em `scripts/preset-packs.ts` (`wf-expect.json`).
 
+## Vegetação (0.6.2)
+- `modules.vegetation.items: VegetationDef[]` (`worldgen/vegetation.ts`): kind `tree` (`minecraft:tree`, trunk placers sem campos extras, foliage placers com o campo de altura de cada um), `plant`/`mushroom` patch (`random_patch` + `simple_block`, weighted_state_provider), `mushroom` gigante (`huge_red/brown_mushroom`), `aquatic` (`seagrass`/`kelp`/`sea_pickle`), `reuse` (placed_feature existente). Compartilhado: biomas, count, rarity_filter, suporte (`matching_blocks` abaixo, blocos/#tags), altitude (superfície = heightmap; faixa = height_range + environment_scan).
+- `project-core/src/vegetation.ts` `applyVegetation` (em `buildResources`): biomas do projeto recebem `veg_<id>` em `features[9]` (VEGETAL_DECORATION; `injectOreFeature(..., step)`), externos → `neoforge/biome_modifier/veg_<id>.json` (global, avisado). Paleta: `veg:<id>:tree:trunk|foliage|dirt|mushroom:cap|stem|mat:<j>|support[:<j>]|biome|reuse`.
+- UI: `VegetationPanel.tsx` (lista, inspector, silhueta da árvore, tentativas/chunk). Teste: `VegetationTest` gera árvore/flores/cogumelo em chunks reais do bioma mist (fixture em `preset-packs.ts`).
+
 ## Comandos
 - `npm run dev` · `npm test` (vitest: `packages/*/test`) · `npm run typecheck` · `npm run build`
 - `npm run wf -- new <arq> --ns <ns>` · `validate <proj>` · `export <proj> --kind minecraft|ai|full --out <dir>` · `delta <base> <atual> --out <dir>`
