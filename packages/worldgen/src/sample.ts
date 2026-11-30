@@ -19,6 +19,8 @@ export interface TerrainSample {
   surface: number[];
   /** Origem de cada bloco de superfície no nativo: 'loaded' (chunk real) ou 'base' (coluna base sem surface rules). */
   surfaceSource?: string;
+  /** 0.8.3: mapas climáticos APROXIMADOS (só preview local com clima avançado). */
+  climate?: Partial<Record<'temperature' | 'humidity' | 'continentalness' | 'erosion' | 'weirdness', number[]>>;
 }
 
 export interface SampleRequest { centerX: number; centerZ: number; size: number; step: number }

@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { BIOME_FIELDS, addBiome, biomeIdOfPath, biomePath, colorToHex, getPath, hexToColor, isTerrainDimension, projectBiomes, setPath, validateBiome, type TerrainDimension } from '@worldforge/project-core';
-import { TERRAIN_PRESETS, isValidRL, type ClimateBiome, type TerrainParams } from '@worldforge/worldgen';
+import { CLIMATE_NOISE_AXES, CLIMATE_PARAMS, TERRAIN_PRESETS, isValidRL, type AdvancedClimate, type ClimateBiome, type ClimateIntervals, type TerrainParams } from '@worldforge/worldgen';
 import { useEditor } from '../state/context';
 import { BiomeStatus, biomeOptions } from './Inspector';
 
@@ -116,22 +116,25 @@ function BiomeDistribution({ dim }: { dim: TerrainDimension }) {
         {p.transitionBiome && <><input type="number" step={0.01} min={0} max={0.5} value={p.transitionWidth} onChange={(e) => setP('transitionWidth', { transitionWidth: Number(e.target.value) })} title="Largura em unidades de ruído" /><BiomeStatus id={p.transitionBiome} /></>}
       </label>}
       <label className="inline small"><span className="lbl">Terra (centro climático)</span><input list="dl-biomes-all" value={p.islandBiome} onChange={(e) => setP('islandBiome', { islandBiome: e.target.value })} /><BiomeStatus id={p.islandBiome} /></label>
-      <table className="tbl small"><thead><tr><th>Bioma extra</th><th>Zona</th><th title="-1 frio … 1 quente">Temperatura</th><th title="-1 seco … 1 úmido">Umidade</th><th /></tr></thead><tbody>
-        {p.extraBiomes.map((b, i) => (
-          <tr key={i}>
+      <table className="tbl small"><thead><tr><th>Bioma extra</th><th>Zona</th><th title="-1 frio … 1 quente">Temperatura</th><th title="-1 seco … 1 úmido">Umidade</th>{p.climate.enabled && <th title="Faixas explícitas do multi_noise (substituem o ponto climático)">Faixas</th>}<th /></tr></thead><tbody>
+        {p.extraBiomes.map((b, i) => (<Fragment key={i}>
+          <tr>
             <td><input list="dl-biomes-all" value={b.biome} onChange={(e) => setExtra(i, { biome: e.target.value })} /> <BiomeStatus id={b.biome} /></td>
             <td><select value={b.zone} disabled={!info.hasOcean} onChange={(e) => setExtra(i, { zone: e.target.value as ClimateBiome['zone'] })}><option value="land">terra</option>{info.hasOcean && <option value="ocean">oceano</option>}</select></td>
             <td><input type="range" min={-1} max={1} step={0.05} value={b.temperature} onChange={(e) => setExtra(i, { temperature: Number(e.target.value) })} /> {b.temperature.toFixed(2)}</td>
             <td><input type="range" min={-1} max={1} step={0.05} value={b.humidity} onChange={(e) => setExtra(i, { humidity: Number(e.target.value) })} /> {b.humidity.toFixed(2)}</td>
+            {p.climate.enabled && <td><input type="checkbox" checked={!!b.intervals} onChange={(e) => setExtra(i, { intervals: e.target.checked ? { erosion: [-1, 1] } : undefined })} /></td>}
             <td><button className="icon tiny" onClick={() => setExtra(i, null)}>✕</button></td>
           </tr>
-        ))}
+          {p.climate.enabled && b.intervals && <tr><td colSpan={6}><IntervalsEditor iv={b.intervals} set={(intervals) => setExtra(i, { intervals })} /></td></tr>}
+        </Fragment>))}
       </tbody></table>
       <div className="row">
         <button onClick={() => setP('biomas extras', { extraBiomes: [...p.extraBiomes, { biome: [...opts, 'minecraft:desert', 'minecraft:snowy_plains'].find((o) => o !== p.islandBiome && !p.extraBiomes.some((b) => b.biome === o))!, zone: 'land', temperature: 0.5, humidity: 0.5 }] })}>＋ Bioma por clima</button>
         {p.extraBiomes.length > 0 && <label className="inline small" title="Tamanho das regiões climáticas (blocos). Maior = regiões maiores e transições mais suaves.">Escala climática<input type="number" step={64} value={p.climateScale} onChange={(e) => setP('climateScale', { climateScale: Number(e.target.value) })} /></label>}
       </div>
-      {p.extraBiomes.length > 0 && <ClimateGrid p={p} />}
+      {p.extraBiomes.length > 0 && !p.climate.enabled && <ClimateGrid p={p} />}
+      <ClimateEditor c={p.climate} set={(climate) => setP('clima avançado', { climate })} />
       <p className="hint">Cada coluna escolhe o bioma mais próximo no clima (temperatura × umidade) da sua zona. Veja no Viewport → modo Bioma.</p>
     </fieldset>
   );
@@ -151,6 +154,40 @@ function ClimateGrid({ p }: { p: TerrainParams }) {
   return (
     <div className="climate-grid" title="Eixo x: temperatura (frio → quente); eixo y: umidade (seco embaixo)">
       {cells.map((b, i) => <span key={i} style={{ background: color(b) }} title={b} />)}
+    </div>
+  );
+}
+
+/** Clima avançado (0.8.3): escalas/contraste/deslocamento independentes por eixo do noise_router. */
+function ClimateEditor({ c, set }: { c: AdvancedClimate; set: (c: AdvancedClimate) => void }) {
+  const LBL = { temperature: 'Temperatura', humidity: 'Umidade', erosion: 'Erosão (climática)', weirdness: 'Weirdness' } as const;
+  return (
+    <div>
+      <label className="inline small" title="Liga ruídos próprios de temperatura, umidade, erosão e weirdness no noise_router; continentalidade = relevo-base; depth = profundidade. Desligado = saída legada."><input type="checkbox" checked={c.enabled} onChange={(e) => set({ ...c, enabled: e.target.checked })} /> Clima avançado</label>
+      {c.enabled && <table className="tbl small"><thead><tr><th>Eixo</th><th title="Tamanho das regiões (blocos)">Escala</th><th title="Contraste 0..4">Amplitude</th><th title="-1..1">Deslocamento</th></tr></thead><tbody>
+        {CLIMATE_NOISE_AXES.map((a) => (
+          <tr key={a}><td>{LBL[a]}</td>
+            {(['scale', 'amplitude', 'shift'] as const).map((k) => <td key={k}><input type="number" style={{ width: '5em' }} step={k === 'scale' ? 64 : 0.05} value={c[a][k]} onChange={(e) => set({ ...c, [a]: { ...c[a], [k]: Number(e.target.value) } })} /></td>)}
+          </tr>
+        ))}
+      </tbody></table>}
+      {c.enabled && <p className="hint">Parâmetros climáticos do multi_noise — não são erosão física nem simulação hidráulica. Biomas sem faixas usam a partição temperatura×umidade; Viewport → modos de clima mostram os mapas aproximados.</p>}
+    </div>
+  );
+}
+
+function IntervalsEditor({ iv, set }: { iv: ClimateIntervals; set: (iv: ClimateIntervals) => void }) {
+  return (
+    <div className="row small">
+      {CLIMATE_PARAMS.map((k) => {
+        const v = iv[k];
+        return (
+          <label key={k} className="inline" title={k === 'continentalness' ? 'Ausente = zona do bioma' : k === 'depth' ? 'Ausente = superfície (depth/128 abaixo dela)' : 'Ausente = qualquer valor'}>
+            <input type="checkbox" checked={!!v} onChange={(e) => { const n = { ...iv }; if (e.target.checked) n[k] = [-1, 1]; else delete n[k]; set(n); }} />{k}
+            {v && <>{[0, 1].map((j) => <input key={j} type="number" step={0.05} style={{ width: '4em' }} value={v[j]} onChange={(e) => { const r: [number, number] = [...v]; r[j] = Number(e.target.value); set({ ...iv, [k]: r }); }} />)}</>}
+          </label>
+        );
+      })}
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import { Fbm2D } from './noise';
 import { AQUIFER_DEFAULTS, DEPTH_SCALE, aquiferRouter, caveDensity, caveDensityCombine, depthBands, validateUnderground, type AquiferConfig, type CaveGenerator, type UndergroundBiome } from './underground';
+import { ReliefApprox, reliefDensity, validateRelief, type ReliefModifier } from './relief';
+import { CLIMATE_DEFAULTS, CLIMATE_NOISE_AXES, CLIMATE_NOISE_DEF, ClimateApprox, EXPLICIT_PRIORITY, ROUTER_FIELD, climateAxisDensity, nearestRow, validateClimate, type AdvancedClimate, type ClimateIntervals, type MultiNoiseRow } from './climate';
 import { blockIdOf, isValidBlockState, isValidRL, parseBlockState, parseRL } from './resourceLocation';
 import { sampleGrid, type SampleRequest, type TerrainSample } from './sample';
 
@@ -73,7 +75,11 @@ function layerNoises(l: MaterialLayer): [string, number][] {
 }
 
 /** Bioma extra posicionado num ponto climático (temperatura × umidade, -1..1) de uma zona do terreno. */
-export interface ClimateBiome { biome: string; zone: 'ocean' | 'land'; temperature: number; humidity: number }
+export interface ClimateBiome {
+  biome: string; zone: 'ocean' | 'land'; temperature: number; humidity: number;
+  /** 0.8.3 (clima avançado ligado): faixas explícitas do multi_noise; ausentes = livre (continentalidade = zona, depth = superfície). */
+  intervals?: ClimateIntervals;
+}
 
 export interface TerrainParams {
   /** Seed do preview local e seed recomendada do mundo de teste (1.21.1 usa a seed do mundo). */
@@ -127,6 +133,10 @@ export interface TerrainParams {
   aquifer: AquiferConfig;
   /** 0.8.2: biomas subterrâneos por profundidade abaixo da superfície gerada + clima. */
   undergroundBiomes: UndergroundBiome[];
+  /** 0.8.3: modificadores de relevo ordenáveis (vazio = relevo do preset, byte a byte). */
+  relief: ReliefModifier[];
+  /** 0.8.3: clima avançado do noise_router/multi_noise (desligado = legado). */
+  climate: AdvancedClimate;
 }
 
 const COMMON: Readonly<TerrainParams> = Object.freeze({
@@ -139,6 +149,7 @@ const COMMON: Readonly<TerrainParams> = Object.freeze({
   floatingAltitude: 160, floatingThickness: 40,
   extraBiomes: [], climateScale: 768, transitionBiome: '', transitionWidth: 0.04, layers: [],
   caveGenerators: [], aquifer: { ...AQUIFER_DEFAULTS }, undergroundBiomes: [],
+  relief: [], climate: structuredClone(CLIMATE_DEFAULTS),
 });
 
 type Shape = 'heightmap' | 'ridged' | 'floating';
@@ -232,6 +243,8 @@ export function validateTerrain(type: TerrainPresetType, p: TerrainParams): Terr
     }
   });
   for (const m of validateUnderground(p, info.shape === 'floating')) out.push({ field: m.startsWith('Gerador') ? 'caveGenerators' : m.startsWith('Aqu') ? 'aquifer' : 'undergroundBiomes', message: m });
+  for (const m of validateRelief(p.relief, info.hasOcean)) out.push({ field: 'relief', message: m });
+  for (const m of validateClimate(p.climate, p.extraBiomes)) out.push({ field: 'climate', message: m });
   p.extraBiomes.forEach((b, i) => {
     if (!isValidRL(b.biome)) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: ID inválido "${b.biome}"` });
     if (Math.abs(b.temperature) > 1 || Math.abs(b.humidity) > 1) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: clima fora de -1..1` });
@@ -244,7 +257,7 @@ export function validateTerrain(type: TerrainPresetType, p: TerrainParams): Terr
 export function terrainReferencedIds(type: TerrainPresetType, p: TerrainParams): { blocks: string[]; biomes: string[] } {
   const info = TERRAIN_PRESETS[type];
   const blocks = TERRAIN_BLOCK_FIELDS.filter((f) => !info.unused.includes(f) && p[f]).map((f) => blockIdOf(p[f]));
-  const biomes = [...zoneBiomes(type, p).map((z) => z.biome), ...p.undergroundBiomes.map((b) => b.biome).filter(isValidRL)];
+  const biomes = [...biomeRows(type, p).map((z) => z.biome), ...p.undergroundBiomes.map((b) => b.biome).filter(isValidRL)];
   for (const l of p.layers) {
     if (!l.enabled) continue;
     for (const b of [l.block, ...(l.mix?.materials.map((m) => m.block) ?? [])]) if (isValidBlockState(b)) blocks.push(blockIdOf(b));
@@ -254,7 +267,9 @@ export function terrainReferencedIds(type: TerrainPresetType, p: TerrainParams):
 }
 
 // ---------------------------------------------------------------- biomas por zona/clima
-const needsClimate = (p: TerrainParams) => p.extraBiomes.length > 0 || depthBands(p.undergroundBiomes).some((b) => b.biomes.length > 1);
+const advanced = (p: TerrainParams) => p.climate?.enabled === true;
+const explicitOf = (p: TerrainParams) => advanced(p) ? p.extraBiomes.filter((b) => b.intervals) : [];
+const needsClimate = (p: TerrainParams) => advanced(p) || p.extraBiomes.length > 0 || depthBands(p.undergroundBiomes).some((b) => b.biomes.length > 1);
 
 interface Zone { biome: string; c: [number, number]; t: [number, number]; h: [number, number] }
 const CLIMATE_BINS = 6;
@@ -264,7 +279,7 @@ type Candidate = { biome: string; temperature: number; humidity: number };
 
 /** Biomas candidatos de uma zona: o principal no centro climático (0,0) + extras daquela zona. */
 function candidates(base: string, zone: 'ocean' | 'land', p: TerrainParams): Candidate[] {
-  return [{ biome: base, temperature: 0, humidity: 0 }, ...p.extraBiomes.filter((b) => b.zone === zone)];
+  return [{ biome: base, temperature: 0, humidity: 0 }, ...p.extraBiomes.filter((b) => b.zone === zone && !(advanced(p) && b.intervals))];
 }
 function nearest(cs: Candidate[], t: number, h: number): string {
   let best = cs[0], bd = Infinity;
@@ -291,6 +306,26 @@ function zoneBiomes(type: TerrainPresetType, p: TerrainParams): Zone[] {
     ...partition(candidates(p.oceanBiome, 'ocean', p), [-2, round6(t - w)]),
     ...(w > 0 ? [{ biome: p.transitionBiome, c: [round6(t - w), round6(t + w)] as [number, number], t: [-1, 1] as [number, number], h: [-1, 1] as [number, number] }] : []),
     ...partition(candidates(p.islandBiome, 'land', p), [round6(t + w), 2]),
+  ];
+}
+
+/** Entradas do multi_noise exportado (superfície por zona, faixas subterrâneas, intervalos explícitos do clima avançado). */
+export function biomeRows(type: TerrainPresetType, p: TerrainParams): MultiNoiseRow[] {
+  const info = TERRAIN_PRESETS[type];
+  const under = info.shape !== 'floating' && p.undergroundBiomes.length > 0;
+  const bands = under ? depthBands(p.undergroundBiomes) : [];
+  const exp = explicitOf(p);
+  const offset = exp.length ? EXPLICIT_PRIORITY : 0;
+  const surf: number | [number, number] = under ? [-2, bands[0].from] : 0;
+  const t = round6(p.islandThreshold), w = p.transitionBiome ? round6(p.transitionWidth) : 0;
+  const zoneC = (z: 'ocean' | 'land'): [number, number] => !info.hasOcean ? [-2, 2] : z === 'ocean' ? [-2, round6(t - w)] : [round6(t + w), 2];
+  return [
+    ...zoneBiomes(type, p).map((z) => ({ biome: z.biome, parameters: { temperature: z.t, humidity: z.h, continentalness: z.c, erosion: [-1, 1] as [number, number], weirdness: [-1, 1] as [number, number], depth: surf, offset } })),
+    ...bands.flatMap((b) => partition(b.biomes, [-2, 2]).map((z) => ({ biome: z.biome, parameters: { temperature: z.t, humidity: z.h, continentalness: z.c, erosion: [-1, 1] as [number, number], weirdness: [-1, 1] as [number, number], depth: [b.from, b.to] as [number, number], offset } }))),
+    ...exp.map((b) => {
+      const iv = b.intervals!, any: [number, number] = [-2, 2];
+      return { biome: b.biome, parameters: { temperature: iv.temperature ?? any, humidity: iv.humidity ?? any, continentalness: iv.continentalness ?? zoneC(b.zone), erosion: iv.erosion ?? any, weirdness: iv.weirdness ?? any, depth: iv.depth ?? surf, offset: 0 } };
+    }),
   ];
 }
 
@@ -417,6 +452,8 @@ export function terrainNoiseIds(type: TerrainPresetType, dimensionId: string, p:
   const out = [`${id}_${TERRAIN_PRESETS[type].noiseSuffix}`];
   if (p.caves) out.push(`${id}_caves`);
   if (needsClimate(p)) out.push(`${id}_temperature`, `${id}_humidity`);
+  if (advanced(p)) out.push(`${id}_erosion`, `${id}_weirdness`);
+  if (TERRAIN_PRESETS[type].shape !== 'floating') for (const k of Object.keys(reliefDensity({ ns: parseRL(dimensionId).namespace, path: parseRL(dimensionId).path, continents: null, threshold: 0 }, p.relief).noises)) out.push(`${parseRL(dimensionId).namespace}:${k}`);
   const ns0 = id.split(':')[0], path0 = parseRL(dimensionId).path;
   for (const g of p.caveGenerators) if (g.enabled) for (const k of Object.keys(caveDensity(ns0, path0, g).noises)) out.push(`${ns0}:${k}`);
   if (p.aquifer.enabled) for (const k of Object.keys(aquiferRouter(ns0, path0, p.aquifer).noises)) out.push(`${ns0}:${k}`);
@@ -439,7 +476,8 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
   const grad = (c: number) => ({ type: 'minecraft:y_clamped_gradient', from_y: p.minY, to_y: maxY, from_value: round6(c - p.minY), to_value: round6(c - maxY) });
   const noise2d = { type: 'minecraft:cache_2d', argument: { type: 'minecraft:noise', noise: mainNoise, xz_scale: xz, y_scale: 0 } };
   const zero = 0;
-  let terrain: unknown, continents: unknown = zero;
+  let terrain: unknown, continents: unknown = zero, base: unknown = zero;
+  const reliefFns: Record<string, unknown> = {}, reliefNoises: Record<string, unknown> = {};
   if (info.shape === 'floating') {
     const c = p.floatingAltitude, T = p.floatingThickness;
     const up = { type: 'minecraft:y_clamped_gradient', from_y: c - T, to_y: c, from_value: -1, to_value: 0 };
@@ -451,7 +489,11 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
     const s = info.shape === 'ridged' ? { type: 'minecraft:add', argument1: { type: 'minecraft:mul', argument1: { type: 'minecraft:abs', argument: noise2d }, argument2: -1 }, argument2: 0.6 } : noise2d;
     const t = type === 'worldforge:flat' ? 0 : p.islandThreshold;
     const h0 = p.seaLevel + p.baseHeight - p.islandHeight * t + 0.5;
-    const relief = p.islandHeight === 0 ? grad(h0) : { type: 'minecraft:add', argument1: grad(h0), argument2: { type: 'minecraft:mul', argument1: s, argument2: p.islandHeight } };
+    let relief: unknown = p.islandHeight === 0 ? grad(h0) : { type: 'minecraft:add', argument1: grad(h0), argument2: { type: 'minecraft:mul', argument1: s, argument2: p.islandHeight } };
+    // 0.8.3: modificadores encadeados (density functions referenciadas por ID) somados ao relevo do preset.
+    const rd = reliefDensity({ ns, path, continents: info.hasOcean ? s : null, threshold: t }, p.relief);
+    if (rd.ref) { relief = { type: 'minecraft:add', argument1: relief, argument2: rd.ref }; Object.assign(reliefFns, rd.functions); Object.assign(reliefNoises, rd.noises); }
+    base = s;
     terrain = info.hasOcean ? { type: 'minecraft:max', argument1: relief, argument2: grad(p.seaLevel - p.oceanDepth + 0.5) } : relief;
     if (info.hasOcean) continents = s;
   }
@@ -510,7 +552,7 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
     ],
   };
   const climateNoise = (suffix: string) => ({ type: 'minecraft:cache_2d', argument: { type: 'minecraft:noise', noise: `${id}_${suffix}`, xz_scale: round6(64 / p.climateScale), y_scale: 0 } });
-  const climate = needsClimate(p);
+  const climate = needsClimate(p), adv = advanced(p);
   const noiseSettings = {
     sea_level: p.seaLevel,
     disable_mob_generation: false,
@@ -525,6 +567,11 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
       ...(aq ? aq.router : {}),
       temperature: climate ? climateNoise('temperature') : zero, vegetation: climate ? climateNoise('humidity') : zero,
       continents, erosion: zero, depth: under ? { type: 'minecraft:mul', argument1: terrain, argument2: round6(1 / DEPTH_SCALE) } : zero, ridges: zero,
+      ...(adv ? {
+        ...Object.fromEntries(CLIMATE_NOISE_AXES.map((a) => [ROUTER_FIELD[a], climateAxisDensity(`${id}_${a}`, p.climate[a])])),
+        continents: base,
+        depth: info.shape !== 'floating' ? { type: 'minecraft:mul', argument1: terrain, argument2: round6(1 / DEPTH_SCALE) } : zero,
+      } : {}),
       initial_density_without_jaggedness: terrain, final_density: finalDensity,
       vein_toggle: zero, vein_ridged: zero, vein_gap: zero,
     },
@@ -538,10 +585,7 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
       settings: id,
       biome_source: {
         type: 'minecraft:multi_noise',
-        biomes: [
-          ...zoneBiomes(type, p).map((z) => ({ biome: z.biome, parameters: { temperature: z.t, humidity: z.h, continentalness: z.c, erosion: [-1, 1], weirdness: [-1, 1], depth: under ? [-2, depthBands(p.undergroundBiomes)[0].from] : 0, offset: 0 } })),
-          ...(under ? depthBands(p.undergroundBiomes).flatMap((b) => partition(b.biomes, [-2, 2]).map((z) => ({ biome: z.biome, parameters: { temperature: z.t, humidity: z.h, continentalness: z.c, erosion: [-1, 1], weirdness: [-1, 1], depth: [b.from, b.to], offset: 0 } }))) : []),
-        ],
+        biomes: biomeRows(type, p),
       },
     },
   };
@@ -561,6 +605,9 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
   for (const [k, v] of Object.entries(extraNoises)) out[`data/${ns}/worldgen/noise/${k}.json`] = v;
   for (const l of active) for (const [part, scale] of layerNoises(l)) out[`data/${ns}/worldgen/noise/${layerNoiseName(path, l.id, part)}.json`] = { firstOctave: octaveOf(scale), amplitudes: [...LAYER_NOISE_AMPLITUDES] };
   if (climate) for (const s of ['temperature', 'humidity']) out[`data/${ns}/worldgen/noise/${path}_${s}.json`] = { firstOctave: -6, amplitudes: [1, 1, 0.5] };
+  if (adv) for (const s of ['erosion', 'weirdness']) out[`data/${ns}/worldgen/noise/${path}_${s}.json`] = { ...CLIMATE_NOISE_DEF, amplitudes: [...CLIMATE_NOISE_DEF.amplitudes] };
+  for (const [k, v] of Object.entries(reliefNoises)) out[`data/${ns}/worldgen/noise/${k}.json`] = v;
+  for (const [k, v] of Object.entries(reliefFns)) out[`data/${ns}/worldgen/density_function/${k}.json`] = v;
   out[`data/${ns}/worldgen/noise_settings/${path}.json`] = noiseSettings;
   return out;
 }
@@ -574,6 +621,10 @@ export function previewTerrain(type: TerrainPresetType, dimensionId: string, p: 
   const fbm = new Fbm2D(p.seed, info.noise.amplitudes);
   const freq = 1 / p.islandScale;
   const maxY = p.minY + p.height - 1;
+  const relief = new ReliefApprox(p.seed, info.shape === 'floating' ? [] : p.relief, info.hasOcean ? { threshold: p.islandThreshold } : null);
+  const adv = advanced(p) ? new ClimateApprox(p.seed, p.climate) : null;
+  const rows = adv ? biomeRows(type, p).filter((r) => typeof r.parameters.depth === 'number' ? true : r.parameters.depth[0] <= 0) : [];
+  const climateMaps = adv ? { temperature: [] as number[], humidity: [] as number[], continentalness: [] as number[], erosion: [] as number[], weirdness: [] as number[] } : undefined;
   const climate = p.extraBiomes.length ? { t: new Fbm2D(`${p.seed}#temperature`, [1, 1, 0.5]), h: new Fbm2D(`${p.seed}#humidity`, [1, 1, 0.5]), f: 1 / p.climateScale } : null;
   const oceanC = candidates(p.oceanBiome, 'ocean', p), landC = candidates(p.islandBiome, 'land', p);
   const biomePalette: string[] = [];
@@ -602,7 +653,7 @@ export function previewTerrain(type: TerrainPresetType, dimensionId: string, p: 
         const v = fbm.sample(x, z, freq);
         s = info.shape === 'ridged' ? 0.6 - Math.abs(v) : v;
         const t = type === 'worldforge:flat' ? 0 : p.islandThreshold;
-        top = Math.floor(p.seaLevel + p.baseHeight + p.islandHeight * (s - t));
+        top = Math.floor(p.seaLevel + p.baseHeight + p.islandHeight * (s - t) + (relief.empty ? 0 : relief.offset(x, z, s)));
         if (info.hasOcean) top = Math.max(p.seaLevel - p.oceanDepth, top);
         top = Math.min(maxY, Math.max(p.minY, top));
       }
@@ -611,11 +662,16 @@ export function previewTerrain(type: TerrainPresetType, dimensionId: string, p: 
       // Quantizado na mesma grade 6×6 do multi_noise exportado.
       const ct = climate ? binCenter(climate.t.sample(x, z, climate.f)) : 0, ch = climate ? binCenter(climate.h.sample(x, z, climate.f)) : 0;
       const zone = !info.hasOcean ? 'land' : s < p.islandThreshold - tw ? 'ocean' : s < p.islandThreshold + tw ? 'transition' : 'land';
-      biomes[k] = zone === 'transition' ? bi(p.transitionBiome) : bi(nearest(zone === 'ocean' ? oceanC : landC, ct, ch));
+      if (adv && climateMaps) {
+        // Clima avançado: mesma busca de fitness do multi_noise sobre as entradas exportadas (depth ≈ 0 na superfície).
+        const tp = { temperature: adv.at('temperature', x, z), humidity: adv.at('humidity', x, z), continentalness: s, erosion: adv.at('erosion', x, z), weirdness: adv.at('weirdness', x, z), depth: 0 };
+        for (const a of ['temperature', 'humidity', 'continentalness', 'erosion', 'weirdness'] as const) climateMaps[a].push(tp[a]);
+        biomes[k] = bi(nearestRow(rows, tp));
+      } else biomes[k] = zone === 'transition' ? bi(p.transitionBiome) : bi(nearest(zone === 'ocean' ? oceanC : landC, ct, ch));
       surface[k] = si(materialAt(type, p, top, top, { x, z, biome: biomePalette[biomes[k]] }));
     }
   }
-  return { source: 'approximate', dimension: dimensionId, ...g, seaLevel: p.seaLevel, heights, water, biomePalette, biomes, surfacePalette, surface };
+  return { source: 'approximate', dimension: dimensionId, ...g, seaLevel: p.seaLevel, heights, water, biomePalette, biomes, surfacePalette, surface, ...(climateMaps ? { climate: climateMaps } : {}) };
 }
 
 // ---------------------------------------------------------------- corte vertical APROXIMADO (0.8.2)
@@ -626,6 +682,7 @@ export function undergroundSection(type: TerrainPresetType, p: TerrainParams, z:
   const info = TERRAIN_PRESETS[type];
   if (info.shape === 'floating') return null;
   const fbm = new Fbm2D(p.seed, info.noise.amplitudes);
+  const relief = new ReliefApprox(p.seed, p.relief, info.hasOcean ? { threshold: p.islandThreshold } : null);
   const rows = Math.ceil(p.height / yStep), maxY = p.minY + p.height - 1;
   const cells = new Uint8Array(cols * rows), band = new Int8Array(cols * rows).fill(-1), tops: number[] = [];
   const gens = p.caveGenerators.filter((g) => g.enabled).map((g) => ({ g, a: new Fbm2D(`${p.seed}#cave_${g.id}`, [1, g.roughness]), b: new Fbm2D(`${p.seed}#cave_${g.id}_b`, [1, g.roughness]), m: new Fbm2D(`${p.seed}#cave_${g.id}_m`, [1]) }));
@@ -635,7 +692,7 @@ export function undergroundSection(type: TerrainPresetType, p: TerrainParams, z:
   for (let i = 0; i < cols; i++) {
     const x = x0 + i * step, v = fbm.sample(x, z, 1 / p.islandScale);
     const s = info.shape === 'ridged' ? 0.6 - Math.abs(v) : v, t = type === 'worldforge:flat' ? 0 : p.islandThreshold;
-    let top = Math.floor(p.seaLevel + p.baseHeight + p.islandHeight * (s - t));
+    let top = Math.floor(p.seaLevel + p.baseHeight + p.islandHeight * (s - t) + (relief.empty ? 0 : relief.offset(x, z, s)));
     if (info.hasOcean) top = Math.max(p.seaLevel - p.oceanDepth, top);
     top = Math.min(maxY, Math.max(p.minY, top)); tops.push(top);
     const xs = x + 0.618 * z;

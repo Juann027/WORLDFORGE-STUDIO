@@ -3,7 +3,7 @@ import { compareSamples, previewTerrain, type TerrainSample } from '@worldforge/
 import { isTerrainDimension } from '@worldforge/project-core';
 import type { SampleMode } from '../lib/bridge';
 import { useEditor } from '../state/context';
-import { paintSample, type ViewMode } from './render';
+import { CLIMATE_VIEWS, paintSample, type ViewMode } from './render';
 import { Viewport3D } from './Viewport3D';
 
 type Layout = 'approx' | 'native' | 'compare' | '3d';
@@ -40,7 +40,10 @@ export function Viewport() {
         <label title="Área: lado do quadrado amostrado, em blocos. Maior = mais contexto, amostra nativa mais lenta.">Área<select value={pv.size} onChange={(e) => num('size', Number(e.target.value))}>{[128, 256, 512, 1024, 2048, 4096].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
         <label title="Passo: distância entre pontos amostrados. 1 = cada bloco (detalhe máximo); maior = mais rápido e mais grosseiro.">Passo<select value={pv.step} onChange={(e) => num('step', Number(e.target.value))}>{[1, 2, 4, 8, 16, 32].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
         <span className="sep" />
-        <div className="seg">{(['surface', 'height', 'biome'] as ViewMode[]).map((m) => <button key={m} className={viewMode === m ? 'on' : ''} onClick={() => setMode(m)}>{{ surface: 'Superfície', height: 'Altura', biome: 'Bioma' }[m]}</button>)}</div>
+        <div className="seg">{(['surface', 'height', 'biome'] as const).map((m) => <button key={m} className={viewMode === m ? 'on' : ''} onClick={() => setMode(m)}>{{ surface: 'Superfície', height: 'Altura', biome: 'Bioma' }[m]}</button>)}</div>
+        {approxView?.climate && <select value={(CLIMATE_VIEWS as readonly string[]).includes(viewMode) ? viewMode : ''} onChange={(e) => setMode((e.target.value || 'biome') as ViewMode)} title="Mapas climáticos APROXIMADOS (clima avançado): azul = baixo, vermelho = alto">
+          <option value="">Clima…</option>{CLIMATE_VIEWS.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>}
         <div className="seg">{(['approx', 'native', 'compare', '3d'] as Layout[]).map((m) => <button key={m} className={layout === m ? 'on' : ''} onClick={() => setLayout(m)}>{{ approx: 'Aproximado', native: 'Nativo', compare: 'Comparar', '3d': '3D' }[m]}</button>)}</div>
       </div>
       <div className="toolbar">

@@ -10,3 +10,5 @@ export * from './vegetation';
 export * from './nbt';
 export * from './assembly';
 export * from './underground';
+export * from './relief';
+export * from './climate';

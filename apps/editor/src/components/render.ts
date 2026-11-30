@@ -1,7 +1,9 @@
 import type { TerrainSample } from '@worldforge/worldgen';
 import { blockColor, hashColor, parseColor } from '../lib/colors';
 
-export type ViewMode = 'surface' | 'height' | 'biome';
+export type ViewMode = 'surface' | 'height' | 'biome' | ClimateView;
+export const CLIMATE_VIEWS = ['temperature', 'humidity', 'continentalness', 'erosion', 'weirdness'] as const;
+export type ClimateView = (typeof CLIMATE_VIEWS)[number];
 
 /** Pinta a amostra em pixels (1 pixel = 1 ponto). Relevo sombreado; água tingida pela profundidade. */
 export function paintSample(canvas: HTMLCanvasElement, s: TerrainSample, mode: ViewMode, colors: Record<string, string>) {
@@ -16,7 +18,9 @@ export function paintSample(canvas: HTMLCanvasElement, s: TerrainSample, mode: V
   for (let j = 0; j < s.depth; j++) for (let i = 0; i < s.width; i++) {
     const k = j * s.width + i, h = s.heights[k];
     let c: number[];
-    if (mode === 'height') { const t = (h - min) / Math.max(1, max - min); c = [t * 255, t * 255, t * 255]; }
+    const cm = mode !== 'surface' && mode !== 'height' && mode !== 'biome' ? s.climate?.[mode] : undefined;
+    if (cm) { const t = Math.max(-1, Math.min(1, cm[k])); c = t < 0 ? [60 + 60 * (1 + t), 110 + 80 * (1 + t), 230] : [230, 200 - 140 * t, 190 - 150 * t]; }
+    else if (mode === 'height') { const t = (h - min) / Math.max(1, max - min); c = [t * 255, t * 255, t * 255]; }
     else {
       c = mode === 'biome' ? bio[s.biomes[k]] : surf[s.surface[k]] ?? [128, 128, 128];
       const hl = i > 0 ? s.heights[k - 1] : h, hu = j > 0 ? s.heights[k - s.width] : h;

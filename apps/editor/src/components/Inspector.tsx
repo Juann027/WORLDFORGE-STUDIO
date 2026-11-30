@@ -3,6 +3,7 @@ import { analyzeWorldgen, EDITABLE_FIELDS, effectiveDependencies, getPath, impor
 import { blockIdOf, isValidBlockState, isValidRL, normalizeBlockState, TERRAIN_PRESETS, TERRAIN_PRESET_TYPES, type TerrainParams, type TerrainPresetType } from '@worldforge/worldgen';
 import { useEditor } from '../state/context';
 import { LayersEditor } from './LayersEditor';
+import { ReliefEditor } from './ReliefEditor';
 
 type P = TerrainParams;
 type NumField = { k: keyof P; label: string; min: number; max: number; step: number; tip: string };
@@ -117,6 +118,7 @@ function DimensionInspector({ index }: { index: number }) {
           </fieldset>
         );
       })}
+      <ReliefEditor type={d.preset.type} dimId={d.id} p={p} set={(label, relief) => set('relief', relief, `${d.id}: ${label}`)} />
       <fieldset><legend>Materiais das camadas</legend>
         <datalist id="dl-blocks">{knownBlocks.slice(0, 3000).map((b) => <option key={b} value={b} />)}</datalist>
         {BLOCKS.filter((f) => used(f.k)).map((f) => (

@@ -310,7 +310,7 @@ class WorldgenPresetsTest {
                 if (id.getPath().equals("continents")) assertTrue(seen.size() >= 2, "clima/zonas sem variação: " + seen);
                 checked++;
             }
-            assertEquals(6, checked, "esperava 6 dimensões de presets (0.8.2: + underground)");
+            assertEquals(7, checked, "esperava 7 dimensões de presets (0.8.2: + underground; 0.8.3: + relief)");
         }
     }
 }
