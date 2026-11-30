@@ -1,10 +1,13 @@
-// CLI determinística: wf <new|validate|export|delta> — mesmas funções do editor, sem IA.
+// CLI determinística: wf <new|validate|export|delta|plan-apply|apply|rollback> — mesmas funções do editor, sem IA.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { apply, planApply, planText, readPackage, rollback, type Layout } from './node/apply';
 import { aiContextExport, createProject, deltaExport, fullProjectExport, minecraftExport, parseProject, serializeProject, validateProject, type FileMap } from './index';
 
 const [cmd, ...args] = process.argv.slice(2);
 const opt = (name: string, def?: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : def; };
+const flag = (name: string) => args.includes(`--${name}`);
+const applyOpts = () => ({ layout: opt('layout') as Layout | undefined, allowRemove: flag('allow-remove'), allowMissingDeps: flag('allow-missing-deps') });
 const load = (f: string) => parseProject(readFileSync(f, 'utf8'));
 /** Binários guardados em <pasta do projeto>/assets/<path> (NBTs de estruturas etc.). */
 const bins = (f: string) => {
@@ -45,6 +48,29 @@ switch (cmd) {
     write(opt('out', 'workspace/exports/delta')!, d.files);
     break;
   }
+  // 0.9.2 Deterministic Apply: pacote = pasta de um export AI Context ou Delta; consumidor = mod (src/main/resources) ou datapack.
+  case 'plan-apply': {
+    const plan = planApply(readPackage(args[0]), args[1], applyOpts());
+    console.log(flag('json') ? JSON.stringify(plan) : planText(plan));
+    process.exitCode = plan.conflicts.length ? 2 : plan.needsAuthorization.length ? 3 : 0;
+    break;
+  }
+  case 'apply': {
+    try {
+      const r = apply(readPackage(args[0]), args[1], { ...applyOpts(), expectPlanSha256: opt('expect-plan') });
+      console.log(`${flag('json') ? JSON.stringify({ applyId: r.applyId, written: r.written, deleted: r.deleted, report: r.report }) : `aplicado ${r.applyId}: ${r.written} escritos, ${r.deleted} excluídos · relatório ${r.report} · desfazer: wf rollback ${args[1]}`}`);
+    } catch (e) { console.error(String((e as Error).message)); process.exitCode = 2; }
+    break;
+  }
+  case 'rollback': {
+    try { const r = rollback(args[0], opt('id')); console.log(`desfeito ${r.applyId}: ${r.restored} restaurados, ${r.removed} removidos`); }
+    catch (e) { console.error(String((e as Error).message)); process.exitCode = 2; }
+    break;
+  }
   default:
-    console.log('uso: wf new <arquivo> [--ns n --name s --goal s] | validate <proj> | export <proj> --kind minecraft|ai|full [--out d] | delta <base> <atual> [--out d]');
+    console.log([
+      'uso: wf new <arquivo> [--ns n --name s --goal s] | validate <proj> | export <proj> --kind minecraft|ai|full [--out d] | delta <base> <atual> [--out d]',
+      '     wf plan-apply <pacote> <consumidor> [--layout mod|datapack] [--allow-remove] [--allow-missing-deps] [--json]   (exit 2 = conflito, 3 = remoção a autorizar)',
+      '     wf apply <pacote> <consumidor> [--expect-plan <sha256>] [mesmas opções]   ·   wf rollback <consumidor> [--id <applyId>]',
+    ].join('\n'));
 }

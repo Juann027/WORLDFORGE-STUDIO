@@ -12,3 +12,23 @@
 `manifest.json` (Delta): `base`/`current` (revisão + sha256), `changes[{op,path,before,after}]` (listas casadas por `id`/`path`), `operations[{op:add|modify|remove,path,baseSha256?,sha256?}]`, `unchangedFiles` (contagem), mais `constraints`/`validation`/`unsupported`.
 
 Base do Delta: estado ao abrir o projeto, ou "Exportar › Marcar estado atual como base" (persistido em `delta-base.json`). CLI: `npm run wf -- delta base.json atual.json --out dir`.
+
+## Deterministic Apply (0.9.2)
+Aplica uma pasta de AI Context ou Delta a um **consumidor** (mod: `src/main/resources/`; datapack: pasta com `pack.mcmeta`; `--layout` força).
+```
+npm run wf -- plan-apply <pacote> <consumidor> [--layout mod|datapack] [--allow-remove] [--allow-missing-deps] [--json]
+npm run wf -- apply <pacote> <consumidor> --expect-plan <planSha256>
+npm run wf -- rollback <consumidor> [--id <applyId>]
+```
+- Origem: `files/<caminho>` confere com o sha256 do manifesto; só `data/**.json|mcmeta`, `assets/**` e `data/<ns>/structure/**.nbt` (nunca Java, sem `..`, sem links no destino).
+- Destino: cria o ausente; atualiza só se o sha256 atual = `baseSha256` (Delta) ou o que o WorldForge gravou (`.worldforge/ledger.json`); arquivo desconhecido ou editado = conflito; REMOVE exige `--allow-remove`; dependências de mod devem estar no `neoforge.mods.toml` do consumidor; Delta de outra base = conflito.
+- Qualquer conflito interrompe antes da primeira escrita (exit 2; 3 = remoção a autorizar). `--expect-plan` recusa se o plano mudou desde a revisão. Lock `.worldforge/apply.lock`.
+- Aplicação: backup (`.worldforge/backups/<id>/`), escrita atômica, relatório (`.worldforge/reports/<id>.json`). Rollback só da última aplicação e só se os arquivos ainda forem os gravados. Nunca faz commit/push.
+- Editor: Exportar › Aplicar em projeto consumidor… (consumidor autorizado explicitamente, plano revisado, Desfazer). Usa o projeto SALVO.
+
+## MCP (0.9.2)
+Servidor local via stdio: `npm run -s wf-mcp` (sem rede; workspace = `WF_WORKSPACE` › `~/.worldforge/config.json` › `<repo>/workspace`).
+- Claude Code: `claude mcp add worldforge -- npm --prefix <repo> run -s wf-mcp` (ou `.mcp.json`: `{"mcpServers":{"worldforge":{"command":"npm","args":["--prefix","<repo>","run","-s","wf-mcp"]}}}`). Outros clientes MCP: mesmo comando stdio.
+- Ferramentas: `list_projects`, `get_project_summary`, `get_module` (por módulo e `path`; >16 KiB vira índice), `validate_project`, `patch_project` (JSON Pointer + `expectedSha256`; recusa novos erros), `import_structure` (só `<workspace>/imports/*.nbt`), `export_delta`, `plan_apply`, `apply_delta` (`planSha256`).
+- Escrita só com opt-in: `WF_MCP_WRITE=1` ou `"mcp": {"allowWrite": true}`. Destinos: só `consumers` de `~/.worldforge/config.json` (autorizados pelo usuário na interface ou editando o arquivo). Respostas trazem hashes/caminhos, nunca bytes de NBT/texturas.
+- Agentes sem MCP: `wf validate` → `wf export --kind ai|delta` → `wf plan-apply` → revisar → `wf apply --expect-plan` (→ `wf rollback`).

@@ -5,10 +5,10 @@ import { workspace } from '../lib/workspace';
 import { Modal } from './Modal';
 import { ExportDialog, type ExportKind } from './ExportDialog';
 import { BridgeDialog } from './BridgeDialog';
-import { TestWorldsDialog, WorkspaceDialog } from './ManageDialogs';
+import { ApplyDialog, TestWorldsDialog, WorkspaceDialog } from './ManageDialogs';
 
 interface Lifecycle { load(p: Project, label?: string): Promise<void>; save(): Promise<void> }
-type Dialog = null | 'new' | 'open' | 'duplicate' | 'bridge' | 'worlds' | 'workspace' | { export: ExportKind };
+type Dialog = null | 'new' | 'open' | 'duplicate' | 'bridge' | 'worlds' | 'workspace' | 'apply' | { export: ExportKind };
 
 export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
   const ed = useEditor();
@@ -66,6 +66,7 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
         {item('Delta (base → atual)', () => setDialog({ export: 'delta' }))}
         <hr />
         {item('Marcar estado atual como base do Delta', ed.markBaseline)}
+        {item('Aplicar em projeto consumidor…', () => setDialog('apply'), { disabled: !ed.workspaceOk })}
       </>)}
       {top('mc', 'Minecraft', <>
         {item(ed.bridge.status === 'on' ? 'Conexão…' : 'Conectar ao Bridge…', () => setDialog('bridge'))}
@@ -82,6 +83,7 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
       {dialog === 'bridge' && <BridgeDialog onClose={() => setDialog(null)} />}
       {dialog === 'worlds' && <TestWorldsDialog onClose={() => setDialog(null)} />}
       {dialog === 'workspace' && <WorkspaceDialog onClose={() => setDialog(null)} />}
+      {dialog === 'apply' && <ApplyDialog onClose={() => setDialog(null)} />}
       {dialog && typeof dialog === 'object' && <ExportDialog kind={dialog.export} onClose={() => setDialog(null)} />}
     </header>
   );

@@ -89,6 +89,8 @@ export function App() {
   const [toast, setToast] = useState<{ msg: string; level: 'info' | 'error' } | null>(() => (startupNotice ? { msg: startupNotice, level: 'error' } : null));
   /** Binários do projeto atual: carregando do workspace e/ou ausentes/divergentes (bloqueiam exports e Preview). */
   const [binLoading, setBinLoading] = useState(false);
+  /** sha256 do worldforge.project.json no disco quando aberto/salvo por este editor (detecta gravação concorrente do MCP/CLI). */
+  const diskSha = useRef<string | null>(null);
 
   const notify = useCallback((msg: string, level: 'info' | 'error' = 'info') => { setToast({ msg, level }); setTimeout(() => setToast((t) => (t?.msg === msg ? null : t)), 5000); }, []);
 
@@ -107,6 +109,7 @@ export function App() {
   }, []);
   // Inicialização: o autosave pode referenciar NBTs; recupera-os do workspace sem exigir reabrir o projeto.
   useEffect(() => { if (workspaceOk) restoreBinaries(project); }, [workspaceOk]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (workspaceOk) workspace.projectSha(project.meta.id).then((h) => { diskSha.current = h; }); }, [workspaceOk]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ao abrir o editor com workspace, carrega a base do Delta salva (se existir).
   useEffect(() => { if (workspaceOk) workspace.load(project.meta.id, 'delta-base').then((b) => b && setBaseline(b)); }, [workspaceOk, project.meta.id]);
@@ -248,6 +251,7 @@ export function App() {
   const lifecycle = {
     load: async (p: Project, label = 'Abrir projeto') => {
       dispatch({ type: 'reset', project: p, label });
+      diskSha.current = label === 'Abrir projeto' && workspaceOk ? await workspace.projectSha(p.meta.id) : null;
       setSaved(serializeProject(p)); setBaseline(p); setNative(null); setNativeJob(null); select({ kind: 'dimension', index: 0 });
       binariesRef.current.clear(); setBinVersion((v) => v + 1);
       if (workspaceOk) {
@@ -259,7 +263,12 @@ export function App() {
     save: async () => {
       const next = { ...project, meta: { ...project.meta, revision: project.meta.revision + 1 } };
       dispatch({ type: 'replace', project: next });
-      if (workspaceOk) { await workspace.save(next); notify(`Salvo: workspace/projects/${next.meta.id} (r${next.meta.revision})`); }
+      if (workspaceOk) {
+        try { await workspace.save(next, 'project', diskSha.current ?? undefined); }
+        catch (e) { notify(`${(e as Error).message} — salvo só no autosave; reabra o projeto do workspace para ver a versão do disco (MCP/CLI).`, 'error'); return; }
+        diskSha.current = sha256(serializeProject(next));
+        notify(`Salvo: workspace/projects/${next.meta.id} (r${next.meta.revision})`);
+      }
       else notify('Workspace indisponível: salvo só no autosave do navegador. Use Exportar › Full Project.');
       setSaved(serializeProject(next));
     },

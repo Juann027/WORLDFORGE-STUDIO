@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useEditor } from '../state/context';
 import { BRIDGE_PROTOCOL, BridgeClient, type TestWorld, type WorldsList } from '../lib/bridge';
-import { workspace, type WorkspaceConfig } from '../lib/workspace';
+import { workspace, type CompactPlan, type ConsumerInfo, type WorkspaceConfig } from '../lib/workspace';
 import { Modal } from './Modal';
 
 const size = (b?: number) => b === undefined ? '—' : b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GiB` : b > 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MiB` : `${Math.ceil(b / 1024)} KiB`;
@@ -125,5 +125,58 @@ export function BridgeDiagnostics({ url, token, gameDir }: { url: string; token:
       <button onClick={run}>Diagnosticar conexão</button>
       {steps && <ul className="small diag">{steps.map((s, i) => <li key={i} className={s.ok ? 'good' : 'err'}>{s.ok ? '✓' : '✗'} {s.label}{s.hint && <div className="hint">{s.hint}</div>}</li>)}</ul>}
     </div>
+  );
+}
+
+/** Deterministic Apply (0.9.2): consumidor escolhido explicitamente, plano revisado, aplicação com backup e rollback. */
+export function ApplyDialog({ onClose }: { onClose: () => void }) {
+  const ed = useEditor();
+  const [consumers, setConsumers] = useState<ConsumerInfo[]>([]);
+  const [consumer, setConsumer] = useState('');
+  const [kind, setKind] = useState<'ai' | 'delta'>('delta');
+  const [allowRemove, setAllowRemove] = useState(false);
+  const [plan, setPlan] = useState<CompactPlan | null>(null);
+  const [add, setAdd] = useState({ name: '', path: '', layout: '' });
+  const act = async (f: () => Promise<unknown>) => { try { await f(); } catch (e) { ed.notify(String((e as Error).message), 'error'); } };
+  useEffect(() => { if (ed.workspaceOk) act(async () => { const l = await workspace.consumers(); setConsumers(l); setConsumer((c) => c || l[0]?.name || ''); }); }, [ed.workspaceOk]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setPlan(null), [consumer, kind, allowRemove]);
+  const req = { project: ed.project.meta.id, kind, consumer, allowRemove };
+  const cur = consumers.find((c) => c.name === consumer);
+  if (!ed.workspaceOk) return <Modal title="Aplicar em projeto consumidor" onClose={onClose}><p className="err">Exige a API de workspace.</p></Modal>;
+  return (
+    <Modal title="Aplicar em projeto consumidor" onClose={onClose} wide>
+      <p className="hint">Usa o projeto SALVO no workspace{ed.dirty ? ' — há alterações não salvas (Ctrl+S antes)' : ''}. Só recursos data/ e assets/ (nunca Java); conflito interrompe antes de escrever; backup em <code>.worldforge/</code> do consumidor; nada de commit/push.</p>
+      <div className="row">
+        <label className="inline">Consumidor<select value={consumer} onChange={(e) => setConsumer(e.target.value)}><option value="">—</option>{consumers.map((c) => <option key={c.name} value={c.name}>{c.name} · {c.path}</option>)}</select></label>
+        <label className="inline">Pacote<select value={kind} onChange={(e) => setKind(e.target.value as 'ai' | 'delta')}><option value="delta">Delta (base → atual)</option><option value="ai">AI Context (completo)</option></select></label>
+        <label className="inline" title="Sem isto, operações REMOVE do Delta bloqueiam a aplicação"><input type="checkbox" checked={allowRemove} onChange={(e) => setAllowRemove(e.target.checked)} /> autorizar exclusões</label>
+        <button disabled={!consumer} onClick={() => act(async () => setPlan(await workspace.planApply(req)))}>Planejar</button>
+      </div>
+      <details><summary className="small">Autorizar novo consumidor</summary>
+        <div className="row small">
+          <input placeholder="nome" value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} style={{ width: '8em' }} />
+          <input placeholder="caminho absoluto (mod ou pasta do datapack)" value={add.path} onChange={(e) => setAdd({ ...add, path: e.target.value })} style={{ flex: 1 }} />
+          <select value={add.layout} onChange={(e) => setAdd({ ...add, layout: e.target.value })}><option value="">auto</option><option value="mod">mod</option><option value="datapack">datapack</option></select>
+          <button disabled={!add.name || !add.path} onClick={() => act(async () => { setConsumers(await workspace.setConsumer({ name: add.name, path: add.path, ...(add.layout ? { layout: add.layout as 'mod' } : {}) })); setConsumer(add.name); })}>Autorizar</button>
+          {cur && <button className="danger" onClick={() => act(async () => { setConsumers(await workspace.setConsumer({ name: cur.name, remove: true })); setConsumer(''); })}>Remover “{cur.name}” da lista</button>}
+        </div>
+      </details>
+      {plan && <>
+        <p className="small"><b>Plano</b> <code>{plan.planSha256.slice(0, 16)}</code> ({plan.layout}): criar {plan.summary.create} · atualizar {plan.summary.update} · excluir {plan.summary.delete} · inalterados {plan.summary.skip}</p>
+        {plan.conflicts.map((c) => <p key={c.path + c.reason} className="err small">✗ {c.path}: {c.reason}</p>)}
+        {plan.needsAuthorization.map((p) => <p key={p} className="warn small">⚠ exclusão exige autorização: {p}</p>)}
+        {plan.warnings.map((w) => <p key={w} className="hint small">⚠ {w}</p>)}
+        <table className="tbl small"><tbody>{plan.ops.map((o) => <tr key={o.target}><td>{o.action}</td><td><code>{o.target}</code>{o.binary ? ' (binário)' : ''}</td></tr>)}</tbody></table>
+        <div className="row">
+          <button className="primary" disabled={!!plan.conflicts.length || !!plan.needsAuthorization.length || !plan.ops.length} onClick={() => confirm(`Aplicar ${plan.ops.length} operação(ões) em ${plan.consumer}?`) && act(async () => {
+            const r = await workspace.runApply({ ...req, planSha256: plan.planSha256 });
+            ed.notify(`Aplicado ${r.applyId}: ${r.written} escritos, ${r.deleted} excluídos. Relatório: ${r.report}`);
+            setPlan(null); setConsumers(await workspace.consumers());
+          })}>Aplicar plano revisado</button>
+        </div>
+      </>}
+      {cur?.applies.length ? <div className="row small">Última aplicação: <code>{cur.applies[cur.applies.length - 1]}</code>
+        <button onClick={() => confirm('Desfazer a última aplicação neste consumidor? (interrompe se algum arquivo foi editado depois)') && act(async () => { const r = await workspace.rollback(cur.name); ed.notify(`Desfeito ${r.applyId}: ${r.restored} restaurados, ${r.removed} removidos`); setConsumers(await workspace.consumers()); })}>Desfazer</button></div> : null}
+    </Modal>
   );
 }

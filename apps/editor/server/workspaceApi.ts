@@ -4,7 +4,9 @@ import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
-import { migrate, migrationPlan, readUserConfig, resolveWorkspace, userConfigFile, writeUserConfig } from './workspaceCore';
+import { migrate, migrationPlan, readUserConfig, resolveWorkspace, shaHex, userConfigFile, writeProjectChecked, writeUserConfig, type Consumer } from './workspaceCore';
+// projectService usa project-core (.ts): carregado pelo Vite (ssrLoadModule) só quando a rota é usada.
+type Svc = typeof import('./projectService');
 
 const MAX_BODY = 64 * 1024 * 1024;
 const ID = /^[a-z0-9_-]{1,64}$/;
@@ -26,6 +28,8 @@ function inside(root: string, rel: string): string {
 }
 
 export function workspaceApi(repoRoot: string): Plugin {
+  let loadSvc: (() => Promise<Svc>) | null = null;
+  const svc = () => { if (!loadSvc) throw new Error('serviço indisponível neste modo (use npm run dev ou a CLI)'); return loadSvc(); };
   const handler = async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     // 0.9.1: resolvido a cada requisição (pasta configurável sem reiniciar); nunca move arquivos.
     const ws = resolveWorkspace(repoRoot), root = ws.root;
@@ -46,6 +50,24 @@ export function workspaceApi(repoRoot: string): Plugin {
         const now = resolveWorkspace(repoRoot), cfg = readUserConfig();
         return send(200, { workspace: now.root, source: now.source, configFile: userConfigFile(), mcInstance: cfg.mcInstance ?? join(repoRoot, 'bridge', 'run', 'client'), mcInstanceSource: cfg.mcInstance ? 'config' : 'default',
           insideInstall: now.root.startsWith(resolve(repoRoot) + sep), legacy: now.source === 'legacy' ? null : { path: now.legacy, plan: migrationPlan(now.legacy, now.root) } });
+      }
+      // 0.9.2 Deterministic Apply: consumidores autorizados explicitamente pelo usuário; plano revisado antes de aplicar.
+      if (parts[0] === 'consumers') {
+        if (m === 'POST') {
+          const c = JSON.parse((await readBody(req)).toString('utf8')) as Consumer & { remove?: boolean };
+          const list = (readUserConfig().consumers ?? []).filter((x) => x.name !== c.name);
+          if (!c.remove) { if (!existsSync(c.path)) return send(400, { error: `pasta não existe: ${c.path}` }); list.push({ name: c.name, path: c.path, ...(c.layout ? { layout: c.layout } : {}) }); }
+          writeUserConfig({ consumers: list });
+        }
+        const { readLedger } = await svc();
+        return send(200, (readUserConfig().consumers ?? []).map((c) => ({ ...c, applies: readLedger(c.path).applies.slice(-5) })));
+      }
+      if (parts[0] === 'apply' && m === 'POST') {
+        const b = JSON.parse((await readBody(req)).toString('utf8'));
+        const { applyFor, compactPlan, planFor, rollback } = await svc();
+        if (parts[1] === 'plan') return send(200, compactPlan(planFor(root, b)));
+        if (parts[1] === 'run') { const r = applyFor(root, b); return send(200, { applyId: r.applyId, written: r.written, deleted: r.deleted, report: r.report }); }
+        if (parts[1] === 'rollback') { const c = (readUserConfig().consumers ?? []).find((x) => x.name === b.consumer); if (!c) return send(403, { error: 'consumidor não autorizado' }); return send(200, rollback(c.path)); }
       }
       if (parts[0] === 'migrate') {
         const b = m === 'POST' ? JSON.parse((await readBody(req)).toString('utf8')) as { from?: string; projects?: string[] } : {};
@@ -75,7 +97,16 @@ export function workspaceApi(repoRoot: string): Plugin {
         if (sub in file && parts.length <= 3) {
           const f = join(dir, file[sub]);
           if (m === 'GET') return existsSync(f) ? send(200, readFileSync(f), 'application/json') : send(404, { error: 'não encontrado' });
-          if (m === 'PUT') { const b = await readBody(req); JSON.parse(b.toString('utf8')); mkdirSync(dir, { recursive: true }); writeFileSync(f, b); return send(200, { ok: true, path: f }); }
+          if (m === 'PUT') {
+            const b = await readBody(req); JSON.parse(b.toString('utf8'));
+            // 0.9.2: x-wf-expected-sha256 = sha do arquivo que o editor carregou/salvou por último (MCP/CLI podem ter gravado depois).
+            const exp = req.headers['x-wf-expected-sha256'];
+            if (sub === 'project' && typeof exp === 'string' && exp) {
+              try { writeProjectChecked(dir, b.toString('utf8'), existsSync(f) ? exp : null); } catch (e) { return send(409, { error: String((e as Error).message) }); }
+              return send(200, { ok: true, path: f, sha256: shaHex(b) });
+            }
+            mkdirSync(dir, { recursive: true }); writeFileSync(f, b); return send(200, { ok: true, path: f });
+          }
         }
         if (sub === 'copy-assets' && m === 'POST') {
           const to = url.searchParams.get('to') ?? '';
@@ -111,7 +142,7 @@ export function workspaceApi(repoRoot: string): Plugin {
   };
   return {
     name: 'worldforge-workspace-api',
-    configureServer: (s) => { s.middlewares.use(handler); },
+    configureServer: (s) => { loadSvc = () => s.ssrLoadModule(join(repoRoot, 'apps/editor/server/projectService.ts')) as Promise<Svc>; s.middlewares.use(handler); },
     configurePreviewServer: (s) => { s.middlewares.use(handler); },
   };
 }

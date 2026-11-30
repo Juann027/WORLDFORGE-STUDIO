@@ -1,5 +1,5 @@
 // Cliente da API local de workspace. Se indisponível (ex.: build estático), o editor usa só autosave local + ZIP.
-import { parseProject, serializeProject, type FileMap, type Project } from '@worldforge/project-core';
+import { parseProject, serializeProject, sha256, type FileMap, type Project } from '@worldforge/project-core';
 
 async function req(path: string, init?: RequestInit): Promise<Response> {
   const r = await fetch(`/api/${path}`, init);
@@ -10,10 +10,17 @@ async function req(path: string, init?: RequestInit): Promise<Response> {
 export const workspace = {
   async available(): Promise<boolean> { try { await req('health'); return true; } catch { return false; } },
   async list(): Promise<{ id: string; name: string; revision: number }[]> { return (await req('projects')).json(); },
+  async projectSha(id: string): Promise<string | null> { try { return sha256(new Uint8Array(await (await req(`projects/${id}`)).arrayBuffer())); } catch { return null; } },
   async open(id: string): Promise<Project> { return parseProject(await (await req(`projects/${id}`)).text()); },
-  async save(p: Project, slot: 'project' | 'autosave' | 'delta-base' = 'project'): Promise<void> {
-    await req(slot === 'project' ? `projects/${p.meta.id}` : `projects/${p.meta.id}/${slot}`, { method: 'PUT', body: serializeProject(p) });
+  async save(p: Project, slot: 'project' | 'autosave' | 'delta-base' = 'project', expectedSha256?: string): Promise<void> {
+    await req(slot === 'project' ? `projects/${p.meta.id}` : `projects/${p.meta.id}/${slot}`, { method: 'PUT', body: serializeProject(p), headers: expectedSha256 ? { 'x-wf-expected-sha256': expectedSha256 } : undefined });
   },
+  // 0.9.2 Deterministic Apply
+  async consumers(): Promise<ConsumerInfo[]> { return (await req('consumers')).json(); },
+  async setConsumer(c: { name: string; path?: string; layout?: 'mod' | 'datapack'; remove?: boolean }): Promise<ConsumerInfo[]> { return (await req('consumers', { method: 'POST', body: JSON.stringify(c) })).json(); },
+  async planApply(b: { project: string; kind: 'ai' | 'delta'; consumer: string; allowRemove?: boolean }): Promise<CompactPlan> { return (await req('apply/plan', { method: 'POST', body: JSON.stringify(b) })).json(); },
+  async runApply(b: { project: string; kind: 'ai' | 'delta'; consumer: string; planSha256: string; allowRemove?: boolean }): Promise<{ applyId: string; written: number; deleted: number; report: string }> { return (await req('apply/run', { method: 'POST', body: JSON.stringify(b) })).json(); },
+  async rollback(consumer: string): Promise<{ applyId: string; restored: number; removed: number }> { return (await req('apply/rollback', { method: 'POST', body: JSON.stringify({ consumer }) })).json(); },
   async load(id: string, slot: 'autosave' | 'delta-base'): Promise<Project | null> {
     try { return parseProject(await (await req(`projects/${id}/${slot}`)).text()); } catch { return null; }
   },
@@ -47,3 +54,5 @@ function toBase64(b: Uint8Array): string {
 
 export interface MigrationItem { id: string; files: number; bytes: number; conflict: boolean; reason?: string }
 export interface WorkspaceConfig { workspace: string; source: 'env' | 'config' | 'legacy'; configFile: string; mcInstance: string; mcInstanceSource: string; insideInstall: boolean; legacy: { path: string; plan: MigrationItem[] } | null }
+export interface ConsumerInfo { name: string; path: string; layout?: 'mod' | 'datapack'; applies: string[] }
+export interface CompactPlan { planSha256: string; layout: string; consumer: string; summary: { create: number; update: number; delete: number; skip: number }; ops: { action: string; target: string; binary?: boolean; sha256?: string }[]; conflicts: { path: string; reason: string }[]; needsAuthorization: string[]; warnings: string[] }

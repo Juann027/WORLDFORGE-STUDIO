@@ -1,11 +1,12 @@
 // Núcleo do workspace (0.9.1), sem Vite: pasta persistente por usuário e migração explícita de workspaces antigos.
 // Regras: nunca move nem sobrescreve; cópia arquivo a arquivo (COPYFILE_EXCL) com sha256 conferido; conflito = projeto pulado.
 import { createHash } from 'node:crypto';
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-export interface UserConfig { workspace?: string; mcInstance?: string }
+export interface Consumer { name: string; path: string; layout?: 'mod' | 'datapack' }
+export interface UserConfig { workspace?: string; mcInstance?: string; consumers?: Consumer[]; mcp?: { allowWrite?: boolean } }
 export const wfHome = () => resolve(process.env.WF_HOME ?? join(homedir(), '.worldforge'));
 export const userConfigFile = () => join(wfHome(), 'config.json');
 
@@ -20,6 +21,10 @@ export function writeUserConfig(patch: UserConfig): UserConfig {
     if (!isAbsolute(v)) throw new Error(`${k}: use um caminho absoluto`);
     next[k] = resolve(v);
   }
+  if (next.consumers) next.consumers = next.consumers.map((c) => {
+    if (!/^[A-Za-z0-9_. -]{1,64}$/.test(c.name) || !isAbsolute(c.path)) throw new Error(`consumidor inválido: ${c.name} (nome simples + caminho absoluto)`);
+    return { name: c.name, path: resolve(c.path), ...(c.layout ? { layout: c.layout } : {}) };
+  });
   mkdirSync(wfHome(), { recursive: true });
   writeFileSync(userConfigFile(), JSON.stringify(next, null, 2));
   return next;
@@ -102,4 +107,37 @@ export function migrate(from: string, to: string, ids?: string[]): MigrationResu
   res.report = join(to, 'migrations', `migration-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
   writeFileSync(res.report, JSON.stringify({ from: resolve(from), to: resolve(to), ...res }, null, 2));
   return res;
+}
+
+// ---------------------------------------------------------------- 0.9.2: acesso compartilhado (API do editor, MCP, CLI)
+export const PROJECT_ID = /^[a-z0-9_-]{1,64}$/;
+export const shaHex = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
+export function projectDir(root: string, id: string): string {
+  if (!PROJECT_ID.test(id)) throw new Error(`id de projeto inválido: ${id}`);
+  return join(root, 'projects', id);
+}
+/** Destino autorizado (listado em ~/.worldforge/config.json › consumers). Nunca aceita caminho arbitrário. */
+export function authorizedConsumer(name: string): Consumer {
+  const c = (readUserConfig().consumers ?? []).find((x) => x.name === name);
+  if (!c) throw new Error(`consumidor "${name}" não autorizado: adicione-o em ${userConfigFile()} (consumers) ou pela interface`);
+  return c;
+}
+/** Lock exclusivo de escrita por projeto (MCP/CLI/API): impede gravações concorrentes. */
+export function withProjectLock<T>(dir: string, f: () => T): T {
+  mkdirSync(dir, { recursive: true });
+  const lock = join(dir, '.write.lock');
+  let fd: number;
+  try { fd = openSync(lock, 'wx'); } catch { throw new Error('projeto em gravação por outro processo; tente de novo'); }
+  try { return f(); } finally { closeSync(fd); unlinkSync(lock); }
+}
+/** Grava o JSON do projeto só se o arquivo atual tiver o sha256 esperado (proteção contra alterações concorrentes). */
+export function writeProjectChecked(dir: string, text: string, expectedSha256: string | null): string {
+  return withProjectLock(dir, () => {
+    const f = join(dir, 'worldforge.project.json');
+    const cur = existsSync(f) ? shaHex(readFileSync(f)) : null;
+    if (expectedSha256 !== null && cur !== expectedSha256) throw Object.assign(new Error(`projeto alterado no disco (sha256 ${cur?.slice(0, 12)} ≠ esperado ${expectedSha256.slice(0, 12)}): recarregue antes de gravar`), { code: 'CONFLICT' });
+    const tmp = `${f}.tmp-${process.pid}`;
+    writeFileSync(tmp, text); renameSync(tmp, f);
+    return shaHex(text);
+  });
 }
