@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useDebounced } from '../lib/ui';
 import { RELIEF_KINDS, RELIEF_LABELS, RELIEF_OPS, RELIEF_REGIONS, TERRAIN_PRESETS, newReliefModifier, previewTerrain, type ReliefKind, type ReliefModifier, type TerrainParams, type TerrainPresetType } from '@worldforge/worldgen';
 
 const NUM: { k: keyof ReliefModifier; label: string; step: number; tip: string }[] = [
@@ -15,12 +16,13 @@ export function ReliefEditor({ type, dimId, p, set }: { type: TerrainPresetType;
   const list = p.relief;
   const upd = (i: number, patch: Partial<ReliefModifier>, label: string) => set(label, list.map((m, k) => (k === i ? { ...m, ...patch } : m)));
   const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= list.length) return; const n = [...list]; [n[i], n[j]] = [n[j], n[i]]; set('reordenar relevo', n); };
+  const pd = useDebounced(p, 200);
   const profile = useMemo(() => {
     if (info.shape === 'floating') return null;
     const req = { centerX: 0, centerZ: 0, size: 1024, step: 8 };
     const row = (q: TerrainParams) => { const s = previewTerrain(type, dimId, q, req); const j = Math.floor(s.depth / 2) * s.width; return s.heights.slice(j, j + s.width); };
-    return { base: row({ ...p, relief: [] }), mod: row(p), sea: p.seaLevel };
-  }, [type, dimId, p, info.shape]);
+    return { base: row({ ...pd, relief: [] }), mod: row(pd), sea: pd.seaLevel };
+  }, [type, dimId, pd, info.shape]);
   if (info.shape === 'floating') return <fieldset><legend>Relevo modular</legend><p className="hint">Ilhas flutuantes usam densidade 3D: modificadores de relevo não se aplicam.</p></fieldset>;
   return (
     <fieldset><legend>Relevo modular</legend>

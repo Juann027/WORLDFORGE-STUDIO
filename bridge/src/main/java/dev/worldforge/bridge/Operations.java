@@ -73,7 +73,7 @@ final class Operations {
         }
         o.add("server", srv);
         JsonArray opsArr = new JsonArray();
-        for (String s : List.of("GET /v1/hello", "GET /v1/registry/{" + String.join("|", REGISTRIES) + "}", "GET /v1/content/{" + String.join("|", Content.KINDS) + "}?q=&ns=&mod=&offset=&limit=&registry=", "POST /v1/sample/start", "GET /v1/sample/status?id=&have=", "POST /v1/sample/cancel", "POST /v1/sample", "POST /v1/teleport", "POST /v1/apply", "GET /v1/apply/status")) opsArr.add(s);
+        for (String s : List.of("GET /v1/hello", "GET /v1/registry/{" + String.join("|", REGISTRIES) + "}", "GET /v1/content/{" + String.join("|", Content.KINDS) + "}?q=&ns=&mod=&offset=&limit=&registry=", "POST /v1/sample/start", "GET /v1/sample/status?id=&have=", "POST /v1/sample/cancel", "POST /v1/sample", "POST /v1/teleport", "POST /v1/apply", "GET /v1/apply/status", "GET /v1/worlds", "POST /v1/worlds/protect", "POST /v1/worlds/delete", "POST /v1/worlds/retention")) opsArr.add(s);
         o.add("operations", opsArr);
         JsonObject lim = new JsonObject();
         lim.addProperty("maxPoints", MAX_POINTS);
@@ -238,6 +238,13 @@ final class Operations {
         if (!net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) throw new BridgeException(409, "apply só no cliente");
         return ClientWorlds.status();
     }
+
+    // ---- Test Worlds Manager (0.9.1) ----
+    private static void clientOnly() { if (!net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) throw new BridgeException(409, "gerência de mundos só no cliente"); }
+    JsonObject worlds() { clientOnly(); return ClientWorlds.worlds(config); }
+    JsonObject worldsProtect(JsonObject req) { clientOnly(); return ClientWorlds.protect(req, config); }
+    JsonObject worldsDelete(JsonObject req) { clientOnly(); return ClientWorlds.delete(req, config); }
+    JsonObject worldsRetention(JsonObject req) { clientOnly(); return ClientWorlds.retention(req, config); }
 
     private boolean isDisposable(String levelName) {
         return config.allowAnyWorld() || levelName.toLowerCase(Locale.ROOT).startsWith(config.disposablePrefix().toLowerCase(Locale.ROOT));

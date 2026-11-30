@@ -3,6 +3,7 @@ import { detectCalamidade } from '@worldforge/calamidade';
 import { useEditor } from '../state/context';
 import { workspace } from '../lib/workspace';
 import { Modal } from './Modal';
+import { BridgeDiagnostics } from './ManageDialogs';
 
 export function BridgeDialog({ onClose }: { onClose: () => void }) {
   const ed = useEditor();
@@ -19,13 +20,14 @@ export function BridgeDialog({ onClose }: { onClose: () => void }) {
         <label>Token da sessão<input value={token} onChange={(e) => setToken(e.target.value)} type="password" placeholder="worldforge-bridge/session.json" /></label>
       </div>
       <div className="row">
-        <input placeholder="Pasta do jogo (vazio = bridge/run/client)" value={gameDir} onChange={(e) => setGameDir(e.target.value)} style={{ flex: 1 }} />
+        <input placeholder="Pasta do jogo (vazio = instância configurada em Projeto › Workspace)" value={gameDir} onChange={(e) => setGameDir(e.target.value)} style={{ flex: 1 }} />
         <button disabled={!ed.workspaceOk} onClick={async () => {
           try { const s = await workspace.bridgeSession(gameDir || undefined); setUrl(s.url); setToken(s.token); } catch (e) { ed.notify(String((e as Error).message), 'error'); }
         }}>Ler token da instância</button>
         <button className="primary" onClick={() => ed.connectBridge(url, token)}>{ed.bridge.status === 'connecting' ? 'Conectando…' : 'Conectar'}</button>
       </div>
       {ed.bridge.status === 'error' && <p className="err">{ed.bridge.error} — o Minecraft com o WorldForge Bridge está aberto?</p>}
+      <BridgeDiagnostics url={url} token={token} gameDir={gameDir} />
       {h && (
         <div className="kv">
           <div><b>Minecraft</b> {h.minecraft} · {h.loader} {h.loaderVersion} · Bridge {h.bridgeVersion} (protocolo {h.protocol})</div>

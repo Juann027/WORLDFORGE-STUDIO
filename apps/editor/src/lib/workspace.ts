@@ -27,6 +27,13 @@ export const workspace = {
     for (const [k, v] of Object.entries(files)) body[k] = typeof v === 'string' ? { text: v } : { base64: toBase64(v) };
     return (await (await req(`exports/${id}/${kind}`, { method: 'POST', body: JSON.stringify(body) })).json()).path;
   },
+  // 0.9.1: pasta persistente e migração explícita
+  async config(): Promise<WorkspaceConfig> { return (await req('config')).json(); },
+  async setConfig(c: { workspace?: string; mcInstance?: string }): Promise<WorkspaceConfig> { return (await req('config', { method: 'POST', body: JSON.stringify(c) })).json(); },
+  async migratePlan(from?: string): Promise<{ from: string; to: string; plan: MigrationItem[] }> { return (await req(`migrate${from ? `?from=${encodeURIComponent(from)}` : ''}`)).json(); },
+  async migrate(from: string, projects?: string[]): Promise<{ copied: string[]; skipped: { id: string; reason: string }[]; warnings: string[]; verified: number; assetsChecked: number; report: string }> {
+    return (await req('migrate', { method: 'POST', body: JSON.stringify({ from, projects }) })).json();
+  },
   async bridgeSession(gameDir?: string): Promise<{ url: string; token: string }> {
     return (await req(`bridge-session${gameDir ? `?gameDir=${encodeURIComponent(gameDir)}` : ''}`)).json();
   },
@@ -37,3 +44,6 @@ function toBase64(b: Uint8Array): string {
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return btoa(s);
 }
+
+export interface MigrationItem { id: string; files: number; bytes: number; conflict: boolean; reason?: string }
+export interface WorkspaceConfig { workspace: string; source: 'env' | 'config' | 'legacy'; configFile: string; mcInstance: string; mcInstanceSource: string; insideInstall: boolean; legacy: { path: string; plan: MigrationItem[] } | null }

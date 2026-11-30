@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { binaryResources, dimensionSeed, isTerrainDimension, createProject, parseProject, sha256, minecraftExport, previewDatapackFiles, previewWorldKey, serializeProject, type ModuleId, type Project } from '@worldforge/project-core';
+import { binaryResources, dimensionSeed, isTerrainDimension, createProject, parseProject, sha256, minecraftExport, previewDatapackFiles, previewWorldKey, serializeProject, type ModuleId, type Project, type TerrainDimension } from '@worldforge/project-core';
 import { previewTerrain, type TerrainSample } from '@worldforge/worldgen';
 import { historyReducer } from './state/history';
 import { EditorCtx, type BridgeState, type EditorApi, type PreviewRequest, type Selection } from './state/context';
 import { BridgeClient, BRIDGE_PROTOCOL, type ApplyStatus } from './lib/bridge';
 import { workspace } from './lib/workspace';
+import { clampPanel, installCollapsibles, loadUi, saveUi, useDebounced, type UiPrefs } from './lib/ui';
 import { MenuBar } from './components/MenuBar';
 import { Hierarchy } from './components/Hierarchy';
 import { Inspector } from './components/Inspector';
@@ -40,11 +41,37 @@ const loadInitialProject = (): Project => {
   }
 };
 
+const previewCache = new Map<string, TerrainSample>();
+function cachedPreview(d: TerrainDimension, req: PreviewRequest): TerrainSample {
+  const k = `${d.id}|${d.preset.type}|${JSON.stringify(d.preset.params)}|${req.centerX},${req.centerZ},${req.size},${req.step}`;
+  let s = previewCache.get(k);
+  if (!s) { s = previewTerrain(d.preset.type, d.id, d.preset.params, req); previewCache.set(k, s); if (previewCache.size > 8) previewCache.delete(previewCache.keys().next().value!); }
+  return s;
+}
+
+/** Alça de redimensionamento de painel lateral (largura persistida em wf.ui). */
+function Splitter({ side, width, onChange }: { side: 'left' | 'right'; width: number; onChange: (w: number) => void }) {
+  const [drag, setDrag] = useState(false);
+  return <div className={`splitter ${drag ? 'drag' : ''}`} title="Arraste para redimensionar · duplo clique = padrão" onDoubleClick={() => onChange(side === 'left' ? 260 : 320)} onMouseDown={(e) => {
+    e.preventDefault(); setDrag(true);
+    const x0 = e.clientX, w0 = width;
+    const move = (ev: MouseEvent) => onChange(clampPanel(w0 + (side === 'left' ? ev.clientX - x0 : x0 - ev.clientX)));
+    const up = () => { setDrag(false); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  }} />;
+}
+
 export function App() {
   const [history, dispatch] = useReducer(historyReducer, undefined, () => ({ past: [], present: { label: 'Abrir projeto', project: initialProject(), at: 0 }, future: [] }));
   const project = history.present.project;
   const [selection, select] = useState<Selection>({ kind: 'dimension', index: 0 });
-  const [module, setModule] = useState<ModuleId>('terrain');
+  const [ui, setUi] = useState(loadUi);
+  const uiRef = useRef(ui); uiRef.current = ui;
+  const updateUi = useCallback((patch: Partial<UiPrefs>) => setUi((u) => { const n = { ...u, ...patch }; saveUi(n); return n; }), []);
+  const [module, setModuleRaw] = useState<ModuleId>(() => (ui.module as ModuleId) ?? 'terrain');
+  const setModule = useCallback((m: ModuleId) => { setModuleRaw(m); updateUi({ module: m }); }, [updateUi]);
+  const appRef = useRef<HTMLDivElement>(null);
+  useEffect(() => appRef.current ? installCollapsibles(appRef.current, () => uiRef.current.collapsed, (collapsed) => updateUi({ collapsed })) : undefined, [updateUi]);
   const [bridge, setBridge] = useState<BridgeState>({ status: 'off', blocks: new Set(), biomes: [], dimensions: [] });
   const binariesRef = useRef(new Map<string, Uint8Array>());
   const [binVersion, setBinVersion] = useState(0);
@@ -96,7 +123,9 @@ export function App() {
   }, [serialized, workspaceOk, project]);
 
   const dim = project.dimensions[selection.kind === 'dimension' ? selection.index : 0] ?? project.dimensions[0];
-  const approx = useMemo(() => (dim && isTerrainDimension(dim) ? previewTerrain(dim.preset.type, dim.id, dim.preset.params, preview) : null), [dim, preview]);
+  // 0.9.1: preview só depois que a edição para (debounce) + cache das últimas amostras (desfazer/refazer não recalcula).
+  const dimForPreview = useDebounced(dim, 120);
+  const approx = useMemo(() => (dimForPreview && isTerrainDimension(dimForPreview) ? cachedPreview(dimForPreview, preview) : null), [dimForPreview, preview]);
 
   // Sincronia: chave determinística do datapack atual × nome do mundo aberto (o Bridge nomeia wf-<ns>-<hash8>).
   const bins = useMemo(() => Object.fromEntries(binariesRef.current), [binVersion]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -254,9 +283,10 @@ export function App() {
 
   return (
     <EditorCtx.Provider value={api}>
-      <div className="app">
+      <div className="app" ref={appRef} style={{ gridTemplateColumns: `${ui.left}px 1fr ${ui.right}px` }}>
         <MenuBar lifecycle={lifecycle} />
         <aside className="left">
+          <Splitter side="left" width={ui.left} onChange={(left) => updateUi({ left })} />
           <Hierarchy />
           <AssetPalette />
         </aside>
@@ -265,6 +295,7 @@ export function App() {
           {module === 'terrain' ? <Viewport /> : <ModulePanel />}
         </main>
         <aside className="right">
+          <Splitter side="right" width={ui.right} onChange={(right) => updateUi({ right })} />
           <Inspector />
           <HistoryPanel />
         </aside>

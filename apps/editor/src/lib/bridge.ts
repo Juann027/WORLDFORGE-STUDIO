@@ -10,6 +10,8 @@ export interface BridgeHello {
 }
 
 export const BRIDGE_PROTOCOL = 1;
+export interface TestWorld { name: string; state: 'disposable' | 'protected' | 'open' | 'unmarked'; deletable: boolean; sizeBytes?: number; modified?: number; namespace?: string; dimension?: string; seed?: number; createdAt?: number }
+export interface WorldsList { worlds: TestWorld[]; realSaves: number; retentionDays: number; saves: string }
 
 export type SampleMode = 'fast' | 'balanced' | 'detailed';
 export interface SampleMetric { pass: number; n: number; step: number; points: number; reused: number; loaded: number; cacheHits: number; generated: number; loadedMs: number; generatorMs: number; msPerGeneratedColumn: number; passMs: number; threads: number }
@@ -69,6 +71,11 @@ export class BridgeClient {
   /** Sem token: separa "nada escutando" de "token errado". */
   ping() { return this.call<{ app: string; protocol: number }>('/v1/ping', undefined, 3000); }
   async hello() { await this.ping(); return this.call<BridgeHello>('/v1/hello', undefined, 5000); }
+  // 0.9.1 Test Worlds Manager
+  worlds() { return this.call<WorldsList>('/v1/worlds', undefined, 130000); }
+  protectWorld(name: string, value: boolean) { return this.call<WorldsList>('/v1/worlds/protect', { name, protected: value }, 130000); }
+  deleteWorlds(names: string[]) { return this.call<{ deleted: string[]; refused: { name: string; reason: string }[]; list: WorldsList }>('/v1/worlds/delete', { names, confirm: true }, 130000); }
+  setRetention(days: number) { return this.call<WorldsList>('/v1/worlds/retention', { days }, 130000); }
   async registry(name: 'block' | 'biome' | 'dimension' | 'dimension_type' | 'noise_settings') { return (await this.call<{ ids: string[] }>(`/v1/registry/${name}`)).ids; }
   /** Conteúdo vanilla + mods (busca/namespace/mod/paginação). Registries de datapack exigem mundo aberto. */
   content(kind: ContentKind, q: ContentQuery = {}) {

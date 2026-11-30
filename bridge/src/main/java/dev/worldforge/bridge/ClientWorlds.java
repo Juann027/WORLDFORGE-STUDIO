@@ -102,6 +102,7 @@ final class ClientWorlds {
             state = current != null ? "leaving" : (exists ? "opening" : "creating");
             listen();
         }
+        runRetention(config);
         return status();
     }
 
@@ -132,6 +133,7 @@ final class ClientWorlds {
             m.addProperty("dimension", dimension);
             m.addProperty("seed", seed);
             m.addProperty("datapackSha256", hash);
+            m.addProperty("createdAt", System.currentTimeMillis());
             Files.writeString(dir.resolve(MARKER), new Gson().toJson(m));
         } catch (IOException e) {
             throw new BridgeException(500, "não foi possível gravar o datapack: " + e.getMessage());
@@ -188,6 +190,89 @@ final class ClientWorlds {
             error = e.toString();
             WorldForgeBridge.LOG.error("[WorldForge] Preview in Minecraft falhou", e);
         }
+    }
+
+    // ---- Test Worlds Manager (0.9.1): listar/proteger/excluir mundos descartáveis; disco fora da thread do render ----
+    private static final java.util.concurrent.ExecutorService DISK = java.util.concurrent.Executors.newSingleThreadExecutor((r) -> { Thread t = new Thread(r, "WorldForge-Worlds"); t.setDaemon(true); return t; });
+    private static volatile int retentionDays = -1;
+
+    private static Path saves() { return Minecraft.getInstance().getLevelSource().getBaseDir(); }
+
+    /** Mundo aberto + destino de um Preview em andamento: nunca excluíveis. */
+    private static java.util.Set<String> busy() {
+        java.util.Set<String> s = new java.util.HashSet<>();
+        var srv = Minecraft.getInstance().getSingleplayerServer();
+        if (srv != null) s.add(srv.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).normalize().getFileName().toString());
+        if (world != null && !state.equals("ready") && !state.equals("failed") && !state.equals("idle")) s.add(world);
+        return s;
+    }
+
+    /** Executa no thread de disco (nunca no render/servidor) e espera o resultado com limite. */
+    private static <T> T onDisk(java.util.concurrent.Callable<T> c) {
+        try { return DISK.submit(c).get(120, java.util.concurrent.TimeUnit.SECONDS); }
+        catch (java.util.concurrent.ExecutionException e) { if (e.getCause() instanceof BridgeException b) throw b; throw new BridgeException(500, String.valueOf(e.getCause())); }
+        catch (java.util.concurrent.TimeoutException e) { throw new BridgeException(504, "operação de disco demorou demais (continua em segundo plano)"); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new BridgeException(500, "interrompido"); }
+    }
+
+    static int retentionDays(BridgeConfig c) {
+        if (retentionDays < 0) {
+            java.util.Properties p = new java.util.Properties();
+            try (var r = Files.newBufferedReader(c.dir().resolve("worlds.properties"))) { p.load(r); } catch (IOException ignored) { }
+            try { retentionDays = Math.max(0, Integer.parseInt(p.getProperty("retentionDays", "0").trim())); } catch (NumberFormatException e) { retentionDays = 0; }
+        }
+        return retentionDays;
+    }
+
+    static JsonObject worlds(BridgeConfig c) {
+        java.util.Set<String> b = busy();
+        JsonObject o = onDisk(() -> DisposableWorlds.list(saves(), b, c.disposablePrefix()));
+        o.addProperty("retentionDays", retentionDays(c));
+        o.addProperty("saves", saves().toAbsolutePath().toString());
+        return o;
+    }
+
+    static JsonObject protect(JsonObject req, BridgeConfig c) {
+        String name = req.has("name") ? req.get("name").getAsString() : null;
+        boolean v = !req.has("protected") || req.get("protected").getAsBoolean();
+        onDisk(() -> { DisposableWorlds.setProtected(saves(), name, v); return null; });
+        return worlds(c);
+    }
+
+    static JsonObject delete(JsonObject req, BridgeConfig c) {
+        if (!req.has("confirm") || !req.get("confirm").isJsonPrimitive() || !req.get("confirm").getAsBoolean()) throw new BridgeException(400, "exclusão exige confirm: true");
+        if (!req.has("names") || !req.get("names").isJsonArray() || req.getAsJsonArray("names").size() == 0 || req.getAsJsonArray("names").size() > 64) throw new BridgeException(400, "names: 1..64 mundos");
+        java.util.List<String> names = new java.util.ArrayList<>();
+        req.getAsJsonArray("names").forEach((e) -> names.add(e.getAsString()));
+        java.util.Set<String> b = busy();
+        JsonObject r = onDisk(() -> DisposableWorlds.delete(saves(), names, b));
+        WorldForgeBridge.LOG.info("[WorldForge] mundos excluídos: {}; recusados: {}", r.get("deleted"), r.get("refused"));
+        r.add("list", worlds(c));
+        return r;
+    }
+
+    static JsonObject retention(JsonObject req, BridgeConfig c) {
+        int d = req.has("days") ? req.get("days").getAsInt() : -1;
+        if (d < 0 || d > 3650) throw new BridgeException(400, "days: 0 (desligada) .. 3650");
+        onDisk(() -> {
+            Files.createDirectories(c.dir());
+            Files.writeString(c.dir().resolve("worlds.properties"), "# WorldForge Test Worlds Manager\nretentionDays=" + d + "\n");
+            return null;
+        });
+        retentionDays = d;
+        runRetention(c);
+        return worlds(c);
+    }
+
+    /** Retenção automática (desligada por padrão): roda no thread de disco, nunca bloqueia o jogo. */
+    static void runRetention(BridgeConfig c) {
+        if (!net.neoforged.fml.loading.FMLEnvironment.dist.isClient() || retentionDays(c) <= 0) return;
+        java.util.Set<String> b = busy();
+        DISK.submit(() -> {
+            DisposableWorlds.cleanTrash(saves());
+            var names = DisposableWorlds.expired(saves(), b, c.disposablePrefix(), retentionDays);
+            if (!names.isEmpty()) WorldForgeBridge.LOG.info("[WorldForge] retenção ({} dias): {}", retentionDays, DisposableWorlds.delete(saves(), names, b));
+        });
     }
 
     static JsonObject status() {

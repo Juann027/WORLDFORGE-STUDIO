@@ -5,9 +5,10 @@ import { workspace } from '../lib/workspace';
 import { Modal } from './Modal';
 import { ExportDialog, type ExportKind } from './ExportDialog';
 import { BridgeDialog } from './BridgeDialog';
+import { TestWorldsDialog, WorkspaceDialog } from './ManageDialogs';
 
 interface Lifecycle { load(p: Project, label?: string): Promise<void>; save(): Promise<void> }
-type Dialog = null | 'new' | 'open' | 'duplicate' | 'bridge' | { export: ExportKind };
+type Dialog = null | 'new' | 'open' | 'duplicate' | 'bridge' | 'worlds' | 'workspace' | { export: ExportKind };
 
 export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
   const ed = useEditor();
@@ -51,6 +52,8 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
         {item('Abrir arquivo…', openFile)}
         {item('Salvar', () => lifecycle.save(), { key: 'Ctrl+S' })}
         {item('Duplicar…', () => setDialog('duplicate'))}
+        <hr />
+        {item('Workspace e instância…', () => setDialog('workspace'), { disabled: !ed.workspaceOk })}
       </>)}
       {top('edit', 'Editar', <>
         {item('Desfazer', ed.undo, { key: 'Ctrl+Z', disabled: !ed.history.past.length })}
@@ -66,6 +69,7 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
       </>)}
       {top('mc', 'Minecraft', <>
         {item(ed.bridge.status === 'on' ? 'Conexão…' : 'Conectar ao Bridge…', () => setDialog('bridge'))}
+        {item('Mundos de teste…', () => setDialog('worlds'), { disabled: ed.bridge.status !== 'on' })}
         {item('Desconectar', ed.disconnectBridge, { disabled: ed.bridge.status !== 'on' })}
       </>)}
       <span className="menubar-title">{ed.project.meta.name}{ed.dirty ? ' •' : ''} <small>{ed.project.meta.namespace} · r{ed.project.meta.revision}</small></span>
@@ -76,6 +80,8 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
       {dialog === 'open' && <OpenDialog onClose={() => setDialog(null)} onOpen={(p) => lifecycle.load(p)} />}
       {dialog === 'duplicate' && <DuplicateDialog onClose={() => setDialog(null)} onDone={(p) => lifecycle.load(p, 'Duplicar projeto')} />}
       {dialog === 'bridge' && <BridgeDialog onClose={() => setDialog(null)} />}
+      {dialog === 'worlds' && <TestWorldsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'workspace' && <WorkspaceDialog onClose={() => setDialog(null)} />}
       {dialog && typeof dialog === 'object' && <ExportDialog kind={dialog.export} onClose={() => setDialog(null)} />}
     </header>
   );

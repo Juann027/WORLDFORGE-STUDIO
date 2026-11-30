@@ -1,9 +1,10 @@
 // API local de arquivos do editor (plugin do Vite). Só escuta em 127.0.0.1 (ver vite.config.ts).
-// Pasta: <repo>/workspace (ou WF_WORKSPACE). Nunca toca saves do Minecraft.
+// Pasta: WF_WORKSPACE > ~/.worldforge/config.json > <repo>/workspace (ver workspaceCore.ts). Nunca toca saves do Minecraft.
 import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
+import { migrate, migrationPlan, readUserConfig, resolveWorkspace, userConfigFile, writeUserConfig } from './workspaceCore';
 
 const MAX_BODY = 64 * 1024 * 1024;
 const ID = /^[a-z0-9_-]{1,64}$/;
@@ -25,10 +26,11 @@ function inside(root: string, rel: string): string {
 }
 
 export function workspaceApi(repoRoot: string): Plugin {
-  const root = resolve(process.env.WF_WORKSPACE ?? join(repoRoot, 'workspace'));
-  const projects = join(root, 'projects');
-  const exportsDir = join(root, 'exports');
   const handler = async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    // 0.9.1: resolvido a cada requisição (pasta configurável sem reiniciar); nunca move arquivos.
+    const ws = resolveWorkspace(repoRoot), root = ws.root;
+    const projects = join(root, 'projects');
+    const exportsDir = join(root, 'exports');
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     if (!url.pathname.startsWith('/api/')) return next();
     const send = (status: number, body: unknown, type = 'application/json') => {
@@ -39,8 +41,20 @@ export function workspaceApi(repoRoot: string): Plugin {
       const parts = url.pathname.slice(5).split('/').map(decodeURIComponent);
       const m = req.method ?? 'GET';
       if (parts[0] === 'health') return send(200, { ok: true, workspace: root });
+      if (parts[0] === 'config') {
+        if (m === 'POST') { const b = JSON.parse((await readBody(req)).toString('utf8')) as { workspace?: string; mcInstance?: string }; writeUserConfig(b); if (b.workspace) mkdirSync(resolve(b.workspace), { recursive: true }); }
+        const now = resolveWorkspace(repoRoot), cfg = readUserConfig();
+        return send(200, { workspace: now.root, source: now.source, configFile: userConfigFile(), mcInstance: cfg.mcInstance ?? join(repoRoot, 'bridge', 'run', 'client'), mcInstanceSource: cfg.mcInstance ? 'config' : 'default',
+          insideInstall: now.root.startsWith(resolve(repoRoot) + sep), legacy: now.source === 'legacy' ? null : { path: now.legacy, plan: migrationPlan(now.legacy, now.root) } });
+      }
+      if (parts[0] === 'migrate') {
+        const b = m === 'POST' ? JSON.parse((await readBody(req)).toString('utf8')) as { from?: string; projects?: string[] } : {};
+        const from = resolve(b.from ?? url.searchParams.get('from') ?? ws.legacy);
+        if (m === 'GET') return send(200, { from, to: root, plan: migrationPlan(from, root) });
+        if (m === 'POST') return send(200, migrate(from, root, b.projects));
+      }
       if (parts[0] === 'bridge-session') {
-        const gameDir = url.searchParams.get('gameDir') || join(repoRoot, 'bridge', 'run', 'client');
+        const gameDir = url.searchParams.get('gameDir') || readUserConfig().mcInstance || join(repoRoot, 'bridge', 'run', 'client');
         const f = join(gameDir, 'worldforge-bridge', 'session.json');
         return existsSync(f) ? send(200, JSON.parse(readFileSync(f, 'utf8'))) : send(404, { error: `session.json não encontrado em ${f}` });
       }

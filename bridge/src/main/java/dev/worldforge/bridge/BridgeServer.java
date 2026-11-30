@@ -210,6 +210,10 @@ final class BridgeServer {
                 case "POST /v1/apply" -> ops.apply(body);
                 case "GET /v1/apply/status" -> ops.applyStatus();
                 case "POST /v1/teleport" -> ops.teleport(body);
+                case "GET /v1/worlds" -> ops.worlds();
+                case "POST /v1/worlds/protect" -> ops.worldsProtect(body);
+                case "POST /v1/worlds/delete" -> ops.worldsDelete(body);
+                case "POST /v1/worlds/retention" -> ops.worldsRetention(body);
                 default -> {
                     if (method.equals("GET") && path.startsWith("/v1/content/")) yield ops.content(path.substring("/v1/content/".length()), q);
                     if (method.equals("GET") && path.startsWith("/v1/registry/")) yield ops.registry(path.substring("/v1/registry/".length()));

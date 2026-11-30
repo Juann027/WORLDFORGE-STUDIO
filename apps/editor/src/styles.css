@@ -191,3 +191,18 @@ input.active { outline: 1px solid #4a9eff; }
 .ug .inline label, .ug .row label { display: inline-flex; gap: 4px; align-items: center; }
 .ug .inline input:not([type=checkbox]):not([type=number]) { width: 320px; }
 .ug svg { display: block; }
+
+/* 0.9.1 — painéis redimensionáveis, seções recolhíveis, busca de módulos, diagnóstico */
+.left, .right { position: relative; }
+.splitter { position: absolute; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 5; }
+.left > .splitter { right: -3px; } .right > .splitter { left: -3px; }
+.splitter:hover, .splitter.drag { background: var(--accent, #4a8fd6); opacity: .5; }
+fieldset > legend { cursor: pointer; user-select: none; }
+fieldset > legend::before { content: '▾ '; opacity: .6; }
+fieldset.collapsed > legend::before { content: '▸ '; }
+fieldset.collapsed > :not(legend) { display: none !important; }
+fieldset.collapsed { padding-bottom: 0; }
+.module-search { width: 130px; margin: 0 6px; }
+.tabs.modules button.hidden { display: none; }
+.diag { list-style: none; padding-left: 0; } .diag .good { color: #7fb238; } .diag .err .hint { color: var(--dim); }
+.status .chip { cursor: help; }
