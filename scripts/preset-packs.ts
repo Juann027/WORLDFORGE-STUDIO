@@ -3,8 +3,8 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { SPAWN_DEFAULTS, addBiome, applyUndergroundPreset, vegetationOf, applyAssemblyPreset, piecesOf, resolvePieces, createDimension, createProject, datapackHash, importEntries, minecraftExport, previewDatapackFiles, setPath, sha256, validateProject, withStructures } from '../packages/project-core/src/index';
-import { STRUCTURE_DEFAULTS, TERRAIN_PRESET_TYPES, caveDensity, newReliefModifier, encodeStructureNbt, newVegetation, spreadCandidate } from '../packages/worldgen/src/index';
+import { SPAWN_DEFAULTS, addBiome, applyDimensionTypePreset, setDimensionTypeField, applyUndergroundPreset, vegetationOf, applyAssemblyPreset, piecesOf, resolvePieces, createDimension, createProject, datapackHash, importEntries, minecraftExport, previewDatapackFiles, setPath, sha256, validateProject, withStructures } from '../packages/project-core/src/index';
+import { STRUCTURE_DEFAULTS, TERRAIN_PRESET_TYPES, DIMENSION_TYPE_PRESETS, buildDimensionType, validateDimensionTypeJson, caveDensity, newReliefModifier, encodeStructureNbt, newVegetation, spreadCandidate } from '../packages/worldgen/src/index';
 
 const out = process.argv[2] ?? 'bridge/build/wf-packs/all';
 let p = createProject({ id: 'presets', name: 'Presets 0.4', namespace: 'wf_presets' });
@@ -99,6 +99,21 @@ rp.climate = { ...rp.climate, enabled: true, erosion: { scale: 384, amplitude: 1
 rp.extraBiomes = [{ biome: 'minecraft:desert', zone: 'land', temperature: 0.6, humidity: -0.6 }, { biome: 'minecraft:badlands', zone: 'land', temperature: 0, humidity: 0, intervals: { erosion: [0.3, 2] } }];
 rp.undergroundBiomes = [{ biome: 'minecraft:dripstone_caves', minDepth: 32, temperature: 0, humidity: 0 }];
 const reliefExpect = { dim: 'relief', seaLevel: rp.seaLevel, h0: rp.seaLevel + rp.baseHeight - rp.islandHeight * rp.islandThreshold + 0.5, amp: rp.islandHeight, floor: rp.seaLevel - rp.oceanDepth, last: `wf_presets:relief/relief_${rp.relief[rp.relief.length - 1].id}`, explicit: 'minecraft:badlands', erosionMin: 0.3, caveBiome: 'minecraft:dripstone_caves' };
+// 0.8.4 — Dimension Properties: presets em dimensões existentes (dimension_type não altera o terreno) + casos para o codec real.
+p = applyDimensionTypePreset(p, 'wf_presets:flat', 'eternal_day');
+p = applyDimensionTypePreset(p, 'wf_presets:mountains', 'nether');
+p = applyDimensionTypePreset(p, 'wf_presets:floating_islands', 'end');
+p = setDimensionTypeField(p, 'wf_presets:floating_islands', 'logical_height', 256);
+const ow = buildDimensionType(-64, 384, {});
+const dtCases: Record<string, unknown>[] = [
+  ...Object.values(DIMENSION_TYPE_PRESETS).map((x) => buildDimensionType(-64, 384, x.values)),
+  { ...ow, monster_spawn_light_level: 16 }, { ...ow, monster_spawn_light_level: { type: 'minecraft:uniform', min_inclusive: 5, max_inclusive: 2 } },
+  { ...ow, monster_spawn_light_level: { type: 'minecraft:constant', value: 3 } }, { ...ow, monster_spawn_block_light_limit: 16 },
+  { ...ow, coordinate_scale: 0 }, { ...ow, logical_height: 400 }, { ...ow, height: 392, logical_height: 100 }, { ...ow, min_y: 1856 },
+  { ...ow, infiniburn: 'minecraft:infiniburn_overworld' }, { ...ow, ambient_light: 'x' }, { ...ow, has_skylight: 'yes' }, { ...ow, effects: 'Bad Id' },
+  { ...ow, min_y: -2048 }, (({ has_raids: _r, ...o }) => o)(ow), (({ effects: _e, ...o }) => o)(ow), { ...ow, fixed_time: -5 },
+];
+const dimTypeExpect = { fixed: { flat: 6000, mountains: 18000, floating_islands: 6000 }, cases: dtCases.map((json) => ({ json, ok: validateDimensionTypeJson(json).length === 0 })) };
 const errors = validateProject(p).filter((i) => i.level === 'error');
 if (errors.length) { console.error(errors); process.exit(1); }
 rmSync(out, { recursive: true, force: true });
@@ -111,5 +126,5 @@ for (const [k, v] of Object.entries(minecraftExport(p, bins))) {
 // Expectativas para o teste Java: hash do Preview (= ClientWorlds.hash), sha do NBT, candidatos random_spread do editor.
 const candidates = [];
 for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) candidates.push({ rx: i, rz: j, ...spreadCandidate(1337n, spread, i, j) });
-writeFileSync(join(out, 'wf-expect.json'), JSON.stringify({ seed: '1337', previewHash: datapackHash(previewDatapackFiles(p, bins), '1337'), nbtSha256: sha256(tower), nbtPath: 'data/wf_presets/structure/tower.nbt', goldBlocks: 12, candidates, assembly: { structure: `wf_presets:${asm.structureId}`, variant: 'wf_presets:wf_variant/village_street_end', templates: piecesOf(p).length }, underground: undergroundExpect, relief: reliefExpect }));
+writeFileSync(join(out, 'wf-expect.json'), JSON.stringify({ seed: '1337', previewHash: datapackHash(previewDatapackFiles(p, bins), '1337'), nbtSha256: sha256(tower), nbtPath: 'data/wf_presets/structure/tower.nbt', goldBlocks: 12, candidates, assembly: { structure: `wf_presets:${asm.structureId}`, variant: 'wf_presets:wf_variant/village_street_end', templates: piecesOf(p).length }, underground: undergroundExpect, relief: reliefExpect, dimType: dimTypeExpect }));
 console.log(`datapack: ${out} (${p.dimensions.length} dimensões)`);

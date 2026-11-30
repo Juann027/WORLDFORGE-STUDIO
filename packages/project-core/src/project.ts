@@ -4,7 +4,7 @@ import { validateOres } from './ores';
 import { validateStructures } from './structures';
 import { validateVegetationModule } from './vegetation';
 import { validateSpawns } from './mobSpawns';
-import { isImportedDimension, isTerrainDimension } from './dimensions';
+import { isImportedDimension, isTerrainDimension, validateDimensionProperties } from './dimensions';
 import { defaultCalamidadeModule, calamidadeRequirements } from '@worldforge/calamidade';
 import { PROJECT_FORMAT, PROJECT_FORMAT_VERSION, TARGET, type DimensionDef, type Issue, type Project } from './schema';
 
@@ -86,6 +86,7 @@ export function validateProject(p: Project): Issue[] {
     if (isTerrainDimension(d)) for (const is of validateTerrain(d.preset.type, d.preset.params)) err(`${base}.preset.params.${is.field}`, is.message);
     else if (isImportedDimension(d)) { if (!(d.preset.source in p.resources)) err(`${base}.preset.source`, `JSON da dimensão ausente: ${d.preset.source}`); }
     else err(`${base}.preset.type`, `Preset não suportado: ${(d.preset as { type: string }).type}`);
+    if (isTerrainDimension(d) || isImportedDimension(d)) for (const is of validateDimensionProperties(p, d)) out.push({ level: is.level, path: `${base}.dimensionType`, message: is.message });
   });
   for (const path of Object.keys(p.resources)) if (!/^(data|assets)\/[a-z0-9_.-]+\/[a-z0-9_./-]+\.json$/.test(path)) err(`resources["${path}"]`, 'Caminho de recurso inválido.');
   for (const [path, json] of Object.entries(p.resources)) if (biomeIdOfPath(path)) out.push(...validateBiome(path, json));

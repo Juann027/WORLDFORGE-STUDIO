@@ -1,4 +1,4 @@
-import { isObject, stringifyResource } from '@worldforge/worldgen';
+import { DIMENSION_TYPE_FIELDS, isObject, stringifyResource } from '@worldforge/worldgen';
 import { sha256 } from './sha256';
 import { getPath } from './biomes';
 import { IMPORTED_PRESET, type DimensionDef, type Project } from './schema';
@@ -19,13 +19,8 @@ export function worldgenKindOf(path: string): { kind: WorldgenKind; id: string }
 export interface EditableField { key: string[]; label: string; type: 'number' | 'int' | 'bool' | 'string' | 'block' }
 /** Campos editáveis no inspector visual por tipo. O resto do JSON é preservado e mostrado só para leitura. */
 export const EDITABLE_FIELDS: Partial<Record<WorldgenKind, EditableField[]>> = {
-  dimension_type: [
-    { key: ['min_y'], label: 'min_y', type: 'int' }, { key: ['height'], label: 'height', type: 'int' }, { key: ['logical_height'], label: 'logical_height', type: 'int' },
-    { key: ['ambient_light'], label: 'Luz ambiente', type: 'number' }, { key: ['coordinate_scale'], label: 'Escala de coordenadas', type: 'number' },
-    { key: ['has_skylight'], label: 'Luz do céu', type: 'bool' }, { key: ['has_ceiling'], label: 'Teto', type: 'bool' }, { key: ['ultrawarm'], label: 'Ultraquente', type: 'bool' },
-    { key: ['natural'], label: 'Natural', type: 'bool' }, { key: ['bed_works'], label: 'Cama funciona', type: 'bool' }, { key: ['respawn_anchor_works'], label: 'Âncora funciona', type: 'bool' },
-    { key: ['piglin_safe'], label: 'Piglin seguro', type: 'bool' }, { key: ['has_raids'], label: 'Raids', type: 'bool' }, { key: ['effects'], label: 'Efeitos (céu)', type: 'string' },
-  ],
+  // 0.8.4: mesma especificação do painel Dimension Properties (limites = codecs reais); IntProvider fica no painel.
+  dimension_type: DIMENSION_TYPE_FIELDS.filter((f) => f.type !== 'light').map((f) => ({ key: [f.key], label: f.label, type: f.type === 'bool' ? 'bool' : f.type === 'int' || f.type === 'long' ? 'int' : f.type === 'number' ? 'number' : 'string' })),
   noise_settings: [
     { key: ['sea_level'], label: 'Nível do mar', type: 'int' }, { key: ['noise', 'min_y'], label: 'noise.min_y', type: 'int' }, { key: ['noise', 'height'], label: 'noise.height', type: 'int' },
     { key: ['default_block', 'Name'], label: 'Bloco padrão', type: 'block' }, { key: ['default_fluid', 'Name'], label: 'Fluido padrão', type: 'block' },

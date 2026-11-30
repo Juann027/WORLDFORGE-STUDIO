@@ -4,6 +4,7 @@ import { blockIdOf, isValidBlockState, isValidRL, normalizeBlockState, TERRAIN_P
 import { useEditor } from '../state/context';
 import { LayersEditor } from './LayersEditor';
 import { ReliefEditor } from './ReliefEditor';
+import { DimensionProperties } from './DimensionProperties';
 
 type P = TerrainParams;
 type NumField = { k: keyof P; label: string; min: number; max: number; step: number; tip: string };
@@ -118,6 +119,7 @@ function DimensionInspector({ index }: { index: number }) {
           </fieldset>
         );
       })}
+      <DimensionProperties dimId={d.id} />
       <ReliefEditor type={d.preset.type} dimId={d.id} p={p} set={(label, relief) => set('relief', relief, `${d.id}: ${label}`)} />
       <fieldset><legend>Materiais das camadas</legend>
         <datalist id="dl-blocks">{knownBlocks.slice(0, 3000).map((b) => <option key={b} value={b} />)}</datalist>
@@ -180,13 +182,15 @@ function ImportedDimensionInspector({ index }: { index: number }) {
   const issues = validateProject(ed.project).filter((i) => i.path.startsWith(`dimensions[${index}]`));
   const setSeed = (seed: string) => ed.apply(`${d.id}: seed`, (q) => ({ ...q, dimensions: q.dimensions.map((x, i) => (i === index && isImportedDimension(x) ? { ...x, preset: { ...x.preset, seed } } : x)) }));
   const files = [rel.dimension, rel.dimensionType, rel.noiseSettings].filter((x): x is string => !!x);
+  const fieldFiles = files.filter((f) => f !== rel.dimensionType);
   return (
     <>
       <h3>📦 {d.id}</h3>
       <p className="hint">Dimensão importada (<code>{d.preset.source}</code>). Não convertida em preset: campos desconhecidos, density functions e surface rules são preservados verbatim.</p>
       {issues.map((i) => <p key={i.path} className="err small">{i.message}</p>)}
       <label className="inline" title="Seed recomendada do mundo de teste (Preview in Minecraft).">Seed<input value={d.preset.seed} onChange={(e) => setSeed(e.target.value.trim())} /></label>
-      {files.map((f) => <ResourceFields key={f} path={f} />)}
+      {fieldFiles.map((f) => <ResourceFields key={f} path={f} />)}
+      <DimensionProperties dimId={d.id} />
       {rel.external.length > 0 && <p className="hint">Referências externas (vanilla/mod, não editáveis aqui): {rel.external.map((x) => <code key={x}>{x}</code>)}</p>}
       <fieldset><legend>Não suportado pelo editor visual</legend>
         {wg.filter((w) => files.includes(w.path) && w.unsupported.length).flatMap((w) => w.unsupported.map((u) => <p key={w.path + u} className="hint small">{w.path.split('/').pop()}: {u}</p>))}

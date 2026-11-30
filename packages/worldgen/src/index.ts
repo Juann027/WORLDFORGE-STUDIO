@@ -12,3 +12,4 @@ export * from './assembly';
 export * from './underground';
 export * from './relief';
 export * from './climate';
+export * from './dimensionType';

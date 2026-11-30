@@ -2,6 +2,7 @@ import { Fbm2D } from './noise';
 import { AQUIFER_DEFAULTS, DEPTH_SCALE, aquiferRouter, caveDensity, caveDensityCombine, depthBands, validateUnderground, type AquiferConfig, type CaveGenerator, type UndergroundBiome } from './underground';
 import { ReliefApprox, reliefDensity, validateRelief, type ReliefModifier } from './relief';
 import { CLIMATE_DEFAULTS, CLIMATE_NOISE_AXES, CLIMATE_NOISE_DEF, ClimateApprox, EXPLICIT_PRIORITY, ROUTER_FIELD, climateAxisDensity, nearestRow, validateClimate, type AdvancedClimate, type ClimateIntervals, type MultiNoiseRow } from './climate';
+import { buildDimensionType, validateDimensionTypeJson } from './dimensionType';
 import { blockIdOf, isValidBlockState, isValidRL, parseBlockState, parseRL } from './resourceLocation';
 import { sampleGrid, type SampleRequest, type TerrainSample } from './sample';
 
@@ -137,6 +138,8 @@ export interface TerrainParams {
   relief: ReliefModifier[];
   /** 0.8.3: clima avançado do noise_router/multi_noise (desligado = legado). */
   climate: AdvancedClimate;
+  /** 0.8.4: overrides do dimension_type (chaves JSON; vazio = legado byte a byte; min_y/height sempre do terreno). */
+  dimensionType: Record<string, unknown>;
 }
 
 const COMMON: Readonly<TerrainParams> = Object.freeze({
@@ -149,7 +152,7 @@ const COMMON: Readonly<TerrainParams> = Object.freeze({
   floatingAltitude: 160, floatingThickness: 40,
   extraBiomes: [], climateScale: 768, transitionBiome: '', transitionWidth: 0.04, layers: [],
   caveGenerators: [], aquifer: { ...AQUIFER_DEFAULTS }, undergroundBiomes: [],
-  relief: [], climate: structuredClone(CLIMATE_DEFAULTS),
+  relief: [], climate: structuredClone(CLIMATE_DEFAULTS), dimensionType: {},
 });
 
 type Shape = 'heightmap' | 'ridged' | 'floating';
@@ -243,6 +246,7 @@ export function validateTerrain(type: TerrainPresetType, p: TerrainParams): Terr
     }
   });
   for (const m of validateUnderground(p, info.shape === 'floating')) out.push({ field: m.startsWith('Gerador') ? 'caveGenerators' : m.startsWith('Aqu') ? 'aquifer' : 'undergroundBiomes', message: m });
+  for (const m of validateDimensionTypeJson(buildDimensionType(p.minY, p.height, p.dimensionType)).filter((x) => !/^(min_y|height)\b/.test(x))) out.push({ field: 'dimensionType', message: `dimension_type: ${m}` });
   for (const m of validateRelief(p.relief, info.hasOcean)) out.push({ field: 'relief', message: m });
   for (const m of validateClimate(p.climate, p.extraBiomes)) out.push({ field: 'climate', message: m });
   p.extraBiomes.forEach((b, i) => {
@@ -589,13 +593,8 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
       },
     },
   };
-  const dimensionType = {
-    ultrawarm: false, natural: true, coordinate_scale: 1.0, has_skylight: true, has_ceiling: false, ambient_light: 0.0,
-    monster_spawn_light_level: { type: 'minecraft:uniform', min_inclusive: 0, max_inclusive: 7 }, monster_spawn_block_light_limit: 0,
-    piglin_safe: false, bed_works: true, respawn_anchor_works: false, has_raids: true,
-    logical_height: p.height, min_y: p.minY, height: p.height,
-    infiniburn: '#minecraft:infiniburn_overworld', effects: 'minecraft:overworld',
-  };
+  const dimensionType = buildDimensionType(p.minY, p.height, p.dimensionType);
+
   const out: Record<string, unknown> = {
     [`data/${ns}/dimension/${path}.json`]: dimension,
     [`data/${ns}/dimension_type/${path}.json`]: dimensionType,
