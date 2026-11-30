@@ -39,7 +39,7 @@ describe('estruturas 0.6.1', () => {
 
   it('resumo do NBT: dimensões e materiais', () => {
     const s = summarizeStructureNbt(new Uint8Array(gunzipSync(nbt())));
-    expect(s).toEqual({ size: [3, 2, 3], dataVersion: 3955, blocks: { 'minecraft:gold_block': 2, 'minecraft:oak_stairs': 1 }, palette: 2, entities: 0 });
+    expect(s).toEqual({ size: [3, 2, 3], dataVersion: 3955, blocks: { 'minecraft:gold_block': 2, 'minecraft:oak_stairs': 1 }, palette: 2, entities: 0, jigsaws: [] });
   });
 
   it('recursos nativos: template_pool de peça única, jigsaw, structure_set random_spread', () => {

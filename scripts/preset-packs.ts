@@ -3,7 +3,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { SPAWN_DEFAULTS, addBiome, createDimension, createProject, datapackHash, importEntries, minecraftExport, previewDatapackFiles, setPath, sha256, validateProject, withStructures } from '../packages/project-core/src/index';
+import { SPAWN_DEFAULTS, addBiome, applyAssemblyPreset, piecesOf, resolvePieces, createDimension, createProject, datapackHash, importEntries, minecraftExport, previewDatapackFiles, setPath, sha256, validateProject, withStructures } from '../packages/project-core/src/index';
 import { STRUCTURE_DEFAULTS, TERRAIN_PRESET_TYPES, encodeStructureNbt, newVegetation, spreadCandidate } from '../packages/worldgen/src/index';
 
 const out = process.argv[2] ?? 'bridge/build/wf-packs/all';
@@ -47,6 +47,11 @@ p = withStructures(imp.project, {
   structures: [{ id: 'tower', name: 'Torre', template: 'wf_presets:tower', ...structuredClone(STRUCTURE_DEFAULTS), biomes: ['wf_presets:mist'] }],
   sets: [{ id: 'towers', name: 'Torres', enabled: true, structures: [{ structure: 'tower', weight: 1 }], ...spread }],
 });
+// 0.8.1 — Structure Assembly: preset de vila (6 peças com conectores) no bioma mist; fim de rua com conector editado → variante.
+const asm = applyAssemblyPreset(p, 'village', ['wf_presets:mist']);
+const endC = resolvePieces(asm.project).find((x) => x.id === 'village_street_end')!.connectors;
+p = withStructures(asm.project, { pieces: piecesOf(asm.project).map((x) => (x.id === 'village_street_end' ? { ...x, connectors: [{ ...endC[0], finalState: 'minecraft:mossy_cobblestone' }] } : x)) });
+const bins = { ...imp.binaries, ...asm.binaries };
 // 0.6.2 — vegetação no bioma mist: árvore (tronco/copa distintos), grupo de flores, cogumelo gigante, reuso; capim marinho global.
 const vTree = newVegetation('tree', 'wftree', 'WF Árvore');
 vTree.tree = { ...vTree.tree!, trunk: 'minecraft:birch_log', foliage: 'minecraft:azalea_leaves', baseHeight: 5, heightRandA: 2 };
@@ -73,7 +78,7 @@ p.modules.mob_spawns = { rules: [
 const errors = validateProject(p).filter((i) => i.level === 'error');
 if (errors.length) { console.error(errors); process.exit(1); }
 rmSync(out, { recursive: true, force: true });
-for (const [k, v] of Object.entries(minecraftExport(p, imp.binaries))) {
+for (const [k, v] of Object.entries(minecraftExport(p, bins))) {
   if (!k.startsWith('datapack/')) continue;
   const dest = join(out, k.slice('datapack/'.length));
   mkdirSync(dirname(dest), { recursive: true });
@@ -82,5 +87,5 @@ for (const [k, v] of Object.entries(minecraftExport(p, imp.binaries))) {
 // Expectativas para o teste Java: hash do Preview (= ClientWorlds.hash), sha do NBT, candidatos random_spread do editor.
 const candidates = [];
 for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) candidates.push({ rx: i, rz: j, ...spreadCandidate(1337n, spread, i, j) });
-writeFileSync(join(out, 'wf-expect.json'), JSON.stringify({ seed: '1337', previewHash: datapackHash(previewDatapackFiles(p, imp.binaries), '1337'), nbtSha256: sha256(tower), nbtPath: 'data/wf_presets/structure/tower.nbt', goldBlocks: 12, candidates }));
+writeFileSync(join(out, 'wf-expect.json'), JSON.stringify({ seed: '1337', previewHash: datapackHash(previewDatapackFiles(p, bins), '1337'), nbtSha256: sha256(tower), nbtPath: 'data/wf_presets/structure/tower.nbt', goldBlocks: 12, candidates, assembly: { structure: `wf_presets:${asm.structureId}`, variant: 'wf_presets:wf_variant/village_street_end', templates: piecesOf(p).length } }));
 console.log(`datapack: ${out} (${p.dimensions.length} dimensões)`);

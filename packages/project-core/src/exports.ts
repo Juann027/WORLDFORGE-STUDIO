@@ -156,7 +156,7 @@ function unsupported(p: Project): string[] {
     'Density functions ou chunk generators customizados em Java (JSON importado é preservado, sem editor visual).',
     ...(oresOf(p).some((o) => o.enabled && o.biomes.length) ? ['Minérios em biomas externos usam biome modifiers NeoForge (alcance global); exigem NeoForge e valem em todas as dimensões que usam esses biomas.'] : []),
     ...(structureSetPlans(p).some((x) => x.global) ? ['structure_sets com biomas externos ou structures reutilizadas têm alcance global (todas as dimensões cujos biomas aceitem a estrutura).'] : []),
-    ...(structuresOf(p).length ? ['Estruturas: uma peça (template_pool de peça única, jigsaw size 1); cidades/dungeons compostas, processors e edição de NBT não suportados.'] : []),
+    ...(structuresOf(p).length ? ['Estruturas: peça única (jigsaw size 1) ou composição Assembly montada pelo Jigsaw nativo (pools, pesos, fallback, profundidade, max_distance). Quantidade de peças, caminhos e terminações NÃO são garantidos; processors e edição bloco a bloco não suportados.'] : []),
     ...(vegetationOf(p).some((v) => v.enabled && v.biomes.length) ? ['Vegetação em biomas externos usa biome modifiers NeoForge (alcance global). Trunk/foliage placers com campos extras (bending, cherry, upwards_branching, random_spread) e tree decorators não são editáveis.'] : []),
     ...(spawnRulesOf(p).some((r) => r.enabled && r.biomes.length) ? ['Spawns em biomas externos usam add_spawns/remove_spawns (alcance global; categoria = a natural da entidade); entidades sem spawn placement compatível podem não aparecer; condições de spawn em Java não suportadas.'] : []),
     'Editores Atmosphere e Events ainda não disponíveis (biomas vanilla mantêm suas features).',
@@ -252,6 +252,7 @@ export function deltaExport(base: Project, current: Project, binaries: Binaries 
   // Base: hashes dos NBTs pelos metadados (bytes antigos não são necessários); atual: bytes verificados.
   const ha: Record<string, string> = Object.fromEntries(Object.entries(buildResources(base)).map(([k, v]) => [k, sha256(v)]));
   for (const a of authorizedTemplatesMeta(base)) ha[a.path] = a.sha256;
+  for (const [k, v] of Object.entries(binaryResources(base, binaries).files)) ha[k] ??= sha256(v); // variantes jigsaw: derivadas dos bytes originais
   const rb = packFiles(current, binaries);
   const hb: Record<string, string> = Object.fromEntries(Object.entries(rb).map(([k, v]) => [k, sha256(v)]));
   for (const a of authorizedTemplatesMeta(current)) if (!(a.path in hb)) hb[a.path] = a.sha256; // bytes indisponíveis: não remover por engano

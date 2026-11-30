@@ -3,6 +3,7 @@ import { biomeIdOfPath, dimensionReferencedIds, dimensionSeed, isTerrainDimensio
 import { STRUCTURE_DEFAULTS, STRUCTURE_SET_DEFAULTS, STRUCTURE_STEPS, TERRAIN_ADAPTATIONS, defaultSalt, newStructureId, spreadCandidate, spreadDensity, type StructureDef, type StructureNbtSummary, type StructureSetDef } from '@worldforge/worldgen';
 import { useEditor } from '../state/context';
 import { BiomeStatus, biomeOptions } from './Inspector';
+import { AssemblyPanel } from './AssemblyPanel';
 
 type Sel = { kind: 'structure' | 'set'; id: string } | null;
 
@@ -12,6 +13,7 @@ export function StructuresPanel() {
   const p = ed.project, ns = p.meta.namespace;
   const defs = structuresOf(p), sets = structureSetsOf(p);
   const [sel, setSel] = useState<Sel>(null);
+  const [mode, setMode] = useState<'single' | 'assembly'>('single');
   const cur: Sel = sel && (sel.kind === 'structure' ? defs.some((s) => s.id === sel.id) : sets.some((t) => t.id === sel.id)) ? sel : defs[0] ? { kind: 'structure', id: defs[0].id } : sets[0] ? { kind: 'set', id: sets[0].id } : null;
   const save = (label: string, m: { structures?: StructureDef[]; sets?: StructureSetDef[] }) => ed.apply(`Structures: ${label}`, (q) => withStructures(q, m));
   const own = Object.keys(p.resources).map(biomeIdOfPath).filter(Boolean) as string[];
@@ -36,7 +38,12 @@ export function StructuresPanel() {
   const t = cur?.kind === 'set' ? sets.find((x) => x.id === cur.id) : undefined;
   return (
     <div className="module-panel">
-      <h2>Structures <small>template NBT · template_pool · jigsaw de peça única · structure_set</small></h2>
+      <h2>Structures <small>template NBT · template_pool · jigsaw · structure_set</small></h2>
+      <div className="row">
+        <button className={mode === 'single' ? 'active' : ''} onClick={() => setMode('single')}>Estruturas</button>
+        <button className={mode === 'assembly' ? 'active' : ''} onClick={() => setMode('assembly')} title="Composição modular: peças, conectores jigsaw, pools, preview">Assembly</button>
+      </div>
+      {mode === 'assembly' ? <AssemblyPanel /> : <>
       <div className="row">
         <button onClick={fromTemplate}>＋ Estrutura (NBT)</button>
         <button onClick={reuse}>Reutilizar structure…</button>
@@ -60,7 +67,7 @@ export function StructuresPanel() {
             return (
               <div key={d.id} className={`node ${cur?.kind === 'structure' && cur.id === d.id ? 'sel' : ''} ${d.enabled ? '' : 'off'}`} onClick={() => setSel({ kind: 'structure', id: d.id })}>
                 <input type="checkbox" checked={d.enabled} onClick={(e) => e.stopPropagation()} onChange={(e) => save(`${d.name}: ativo`, { structures: defs.map((x) => (x.id === d.id ? { ...x, enabled: e.target.checked } : x)) })} />
-                {d.name}{d.reuse ? <small> · reuso</small> : sum ? <small> · {sum.size.join('×')}</small> : null}
+                {d.name}{d.assembly ? <small> · composição</small> : d.reuse ? <small> · reuso</small> : sum ? <small> · {sum.size.join('×')}</small> : null}
               </div>
             );
           })}
@@ -79,6 +86,7 @@ export function StructuresPanel() {
         {s && <StructureEditor key={s.id} s={s} onChange={(patch, label) => save(`${s.name}: ${label}`, { structures: defs.map((x) => (x.id === s.id ? { ...x, ...patch } : x)) })} />}
         {t && <SetEditor key={t.id} t={t} onChange={(patch, label) => save(`${t.name}: ${label}`, { sets: sets.map((x) => (x.id === t.id ? { ...x, ...patch } : x)) })} />}
       </div>
+      </>}
     </div>
   );
 }
@@ -111,18 +119,20 @@ function StructureEditor({ s, onChange }: { s: StructureDef; onChange(patch: Par
         <label className="inline small" title="structure existente (vanilla/mod): nada é gerado; biomas e forma são os dela. Só entra nos conjuntos."><span className="lbl">Structure reutilizada</span>
           <input {...focus('reuse')} value={s.reuse} onChange={(e) => onChange({ reuse: e.target.value }, 'reuso')} /></label>
       ) : (<>
+        {s.assembly ? <p className="hint">Composição Assembly: start pool <code>{s.assembly.startPool}</code>, profundidade {s.assembly.size}, raio {s.assembly.maxDistance} — peças/pools/preview no modo Assembly.</p> : <>
         <label className="inline small" title="data/<ns>/structure/<path>.nbt — importado (exportado byte a byte) ou existente em vanilla/mod (só referência)."><span className="lbl">Template</span>
           <input {...focus('template')} list="dl-templates" value={s.template} onChange={(e) => onChange({ template: e.target.value }, 'template')} /></label>
         <p className="hint">{asset ? `${asset.origin === 'mod-jar' || asset.origin === 'vanilla-installation' ? 'Terceiros — só referenciado' : 'Importado — exportado intacto'} · ${(asset.size / 1024).toFixed(1)} KiB · sha256 ${asset.sha256.slice(0, 12)}…` : 'Template externo: exige o mod/vanilla que o fornece.'}</p>
         {asset?.stored && !ed.binaries.has(asset.path) && <p className="warn small">Bytes do NBT não carregados nesta sessão (reimporte ou abra pelo workspace): ficará fora dos exports e do Preview.</p>}
         {asset?.structure && <NbtView sum={asset.structure} />}
+        </>}
         <fieldset><legend>Posicionamento</legend>
           {sel('step', 'Etapa', STRUCTURE_STEPS, 'GenerationStep.Decoration')}
           {sel('terrainAdaptation', 'Adaptação ao terreno', TERRAIN_ADAPTATIONS, 'beard_thin/beard_box: preenche/aterra embaixo; bury: enterra; encapsulate: envolve; none: nada')}
           <label className="inline small" title="surface/ocean_floor: projeta na heightmap (WORLD_SURFACE_WG/OCEAN_FLOOR_WG) + deslocamento; absolute: Y fixo"><span className="lbl">Vertical</span>
             <select value={s.vertical} onChange={(e) => onChange({ vertical: e.target.value as StructureDef['vertical'] }, 'vertical')}><option value="surface">superfície</option><option value="ocean_floor">fundo do oceano</option><option value="absolute">Y absoluto</option></select></label>
           <label className="inline small"><span className="lbl">{s.vertical === 'absolute' ? 'Y' : 'Deslocamento Y'}</span><input type="number" value={s.y} onChange={(e) => onChange({ y: Math.round(Number(e.target.value)) }, 'Y')} /></label>
-          {sel('projection', 'Projeção', ['rigid', 'terrain_matching'] as const, 'rigid: bloco a bloco como no NBT; terrain_matching: acompanha o relevo (caminhos)')}
+          {!s.assembly && sel('projection', 'Projeção', ['rigid', 'terrain_matching'] as const, 'rigid: bloco a bloco como no NBT; terrain_matching: acompanha o relevo (caminhos)')}
         </fieldset>
         <fieldset><legend>Biomas</legend>
           {s.biomes.map((b) => <div key={b} className="inline small"><code>{b}</code><BiomeStatus id={b} />{!own.has(b) && <span className="badge warn" title="Bioma externo: a estrutura aparece em QUALQUER dimensão que use este bioma (ex.: Overworld).">global</span>}

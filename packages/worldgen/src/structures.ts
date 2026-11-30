@@ -1,4 +1,5 @@
 import { isValidRL, parseRL } from './resourceLocation';
+import { readJigsaws, type AssemblyDef, type JigsawConnector, type PieceDef, type PoolDef } from './assembly';
 
 /**
  * Estruturas = mecanismos nativos 1.21.1: template NBT (data/<ns>/structure/*.nbt) → template_pool de peça única →
@@ -27,6 +28,8 @@ export interface StructureDef {
   vertical: StructureVertical;
   y: number;
   projection: 'rigid' | 'terrain_matching';
+  /** 0.8.1: composição modular — start_pool/size/max_distance em vez do pool de peça única (template ignorado). */
+  assembly?: AssemblyDef;
 }
 
 /** Entrada de conjunto: `structure` = id de StructureDef do projeto ou ResourceLocation de structure existente. */
@@ -46,7 +49,7 @@ export interface StructureSetDef {
   spreadType: 'linear' | 'triangular';
 }
 
-export interface StructuresModule { structures: StructureDef[]; sets: StructureSetDef[]; [k: string]: unknown }
+export interface StructuresModule { structures: StructureDef[]; sets: StructureSetDef[]; /** 0.8.1 */ pieces?: PieceDef[]; pools?: PoolDef[]; [k: string]: unknown }
 
 export const STRUCTURE_DEFAULTS: Omit<StructureDef, 'id' | 'name' | 'template'> = {
   enabled: true, biomes: [], step: 'surface_structures', terrainAdaptation: 'beard_thin', vertical: 'surface', y: 0, projection: 'rigid',
@@ -82,7 +85,7 @@ export function validateStructureDef(s: StructureDef): StructureIssue[] {
   const e = (field: string, message: string) => out.push({ field, message });
   if (!/^[a-z0-9_]{1,48}$/.test(s.id)) e('id', `ID inválido "${s.id}" (a-z 0-9 _).`);
   if (s.reuse !== undefined && s.reuse !== '') { if (!isValidRL(s.reuse)) e('reuse', `structure inválida: "${s.reuse}"`); return out; }
-  if (!isValidRL(s.template)) e('template', `Template inválido: "${s.template}"`);
+  if (!s.assembly && !isValidRL(s.template)) e('template', `Template inválido: "${s.template}"`);
   if (!(STRUCTURE_STEPS as readonly string[]).includes(s.step)) e('step', `Etapa inválida: ${s.step}`);
   if (!(TERRAIN_ADAPTATIONS as readonly string[]).includes(s.terrainAdaptation)) e('terrainAdaptation', `Adaptação inválida: ${s.terrainAdaptation}`);
   if (!Number.isInteger(s.y) || Math.abs(s.y) > 2032) e('y', 'Y inteiro em -2032..2032.');
@@ -109,6 +112,16 @@ export function validateStructureSet(t: StructureSetDef): StructureIssue[] {
 /** template_pool de peça única + structure jigsaw (vazio se reutiliza structure existente). */
 export function generateStructure(ns: string, s: StructureDef): Record<string, unknown> {
   if (s.reuse) return {};
+  if (s.assembly) {
+    const a = s.assembly, start = a.startPool.includes(':') ? a.startPool : `${ns}:${a.startPool}`;
+    return { [`data/${ns}/worldgen/structure/${s.id}.json`]: {
+      type: 'minecraft:jigsaw', biomes: [...s.biomes], step: s.step, terrain_adaptation: s.terrainAdaptation, spawn_overrides: {},
+      start_pool: start, size: a.size, start_height: { absolute: s.y },
+      ...(s.vertical === 'absolute' ? {} : { project_start_to_heightmap: s.vertical === 'surface' ? 'WORLD_SURFACE_WG' : 'OCEAN_FLOOR_WG' }),
+      max_distance_from_center: a.maxDistance, use_expansion_hack: false,
+      ...(a.startJigsawName ? { start_jigsaw_name: a.startJigsawName.includes(':') ? a.startJigsawName : `minecraft:${a.startJigsawName}` } : {}),
+    } };
+  }
   const pool = {
     fallback: 'minecraft:empty',
     elements: [{ weight: 1, element: { element_type: 'minecraft:single_pool_element', location: s.template, processors: 'minecraft:empty', projection: s.projection } }],
@@ -176,7 +189,7 @@ export function spreadCandidate(seed: bigint, t: Pick<StructureSetDef, 'spacing'
 export const spreadDensity = (t: Pick<StructureSetDef, 'spacing' | 'frequency'>) => (1e6 / (t.spacing * 16) ** 2) * Math.min(1, t.frequency);
 
 // ── NBT (Structure NBT do Minecraft): leitura para resumo e escrita mínima para fixtures ──
-export interface StructureNbtSummary { size: [number, number, number]; dataVersion?: number; blocks: Record<string, number>; palette: number; entities: number }
+export interface StructureNbtSummary { size: [number, number, number]; dataVersion?: number; blocks: Record<string, number>; palette: number; entities: number; /** 0.8.1: conectores jigsaw do NBT original. */ jigsaws?: JigsawConnector[] }
 
 const MAX_NBT_DEPTH = 512;
 /** Lê NBT NÃO comprimido (o chamador descomprime o gzip). Longs viram bigint. Lança erro em dados malformados. */
@@ -227,7 +240,7 @@ export function summarizeStructureNbt(raw: Uint8Array): StructureNbtSummary {
     const n = palette[b.state ?? -1]?.Name ?? '?';
     blocks[n] = (blocks[n] ?? 0) + 1;
   }
-  return { size: [size[0], size[1], size[2]], ...(typeof root.DataVersion === 'number' ? { dataVersion: root.DataVersion } : {}), blocks: Object.fromEntries(Object.entries(blocks).sort(([, a], [, b]) => b - a)), palette: palette.length, entities: Array.isArray(root.entities) ? root.entities.length : 0 };
+  return { size: [size[0], size[1], size[2]], ...(typeof root.DataVersion === 'number' ? { dataVersion: root.DataVersion } : {}), blocks: Object.fromEntries(Object.entries(blocks).sort(([, a], [, b]) => b - a)), palette: palette.length, entities: Array.isArray(root.entities) ? root.entities.length : 0, jigsaws: readJigsaws(raw) };
 }
 
 /** Escreve um Structure NBT mínimo NÃO comprimido (fixtures/testes). Data version 1.21.1 = 3955. */
@@ -256,5 +269,6 @@ export function encodeStructureNbt(o: { size: [number, number, number]; palette:
 }
 
 export function structureReferencedIds(s: StructureDef): { biomes: string[]; templates: string[]; structures: string[] } {
+  if (s.assembly) return { biomes: [...new Set(s.biomes)], templates: [], structures: [] };
   return s.reuse ? { biomes: [], templates: [], structures: [s.reuse] } : { biomes: [...new Set(s.biomes)], templates: isValidRL(s.template) ? [s.template] : [], structures: [] };
 }

@@ -1,4 +1,4 @@
-import { isValidRL } from '@worldforge/worldgen';
+import { gunzipBytes, isValidRL, summarizeStructureNbt } from '@worldforge/worldgen';
 import { sha256 } from './sha256';
 import { registerImportedDimensions, resourceSha, worldgenKindOf } from './worldgenImport';
 import type { AssetEntry, AssetKind, AssetOrigin, Dependency, Project } from './schema';
@@ -114,7 +114,10 @@ export function importEntries(project: Project, entries: ImportEntry[], source: 
     if (kind === 'nbt' && /^data\/[a-z0-9_.-]+\/structure\/[a-z0-9_./-]+\.nbt$/.test(path) && EXPORTABLE_ORIGINS.has(origin)) {
       if (e.bytes.length > MAX_STORED_NBT) warnings.push(`${path}: NBT acima de ${MAX_STORED_NBT / 1024} KiB, só indexado.`);
       else if (!(e.bytes[0] === 0x1f && e.bytes[1] === 0x8b)) warnings.push(`${path}: não é Structure NBT (gzip), só indexado.`);
-      else { binaries[path] = e.bytes; entry.stored = true; }
+      else {
+        binaries[path] = e.bytes; entry.stored = true;
+        try { entry.structure = summarizeStructureNbt(gunzipBytes(e.bytes)); } catch (err) { warnings.push(`${path}: NBT ilegível (${(err as Error).message})`); }
+      }
     }
     // JSON de datapack/pacote do usuário vira recurso editável preservado; JSON de JAR/vanilla fica só indexado.
     // Worldgen de JAR de mod também vira recurso editável, marcado com a origem: só é exportado se modificado (override).

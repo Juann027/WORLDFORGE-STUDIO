@@ -177,3 +177,10 @@ button.attention { outline: 2px solid #f2c66d; box-shadow: 0 0 6px #f2c66d88; }
 .ore-row small { width: 48px; font-size: 9px; text-align: right; padding-right: 4px; }
 .ore-row span { display: block; height: 4px; }
 input.active { outline: 1px solid #4a9eff; }
+
+/* 0.8.1 Assembly: tabela de conectores compacta */
+.conn-wrap { overflow-x: auto; max-width: 100%; }
+.conn-table td, .conn-table th { padding: 1px 2px; white-space: nowrap; text-align: left; }
+.conn-table input, .conn-table select { width: auto; min-width: 0; display: inline-block; }
+.conn-table input[type=number] { width: 44px; }
+.conn-table input:not([type]) { width: 160px; }

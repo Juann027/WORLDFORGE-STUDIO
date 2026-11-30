@@ -201,6 +201,7 @@ class WorldgenPresetsTest {
                     case "getBlockTicks": case "getFluidTicks": return net.minecraft.world.ticks.BlackholeTickAccess.emptyLevelList();
                     case "getSeed": return seed;
                     case "registryAccess": return access;
+                    case "holderLookup": if (a[0] == net.minecraft.core.registries.Registries.BLOCK) return net.minecraft.core.registries.BuiltInRegistries.BLOCK.asLookup(); break; // JigsawReplacementProcessor (0.8.1)
                     case "isClientSide": return false;
                     case "ensureCanWrite": return true;
                     case "getBiomeManager": return new BiomeManager((net.minecraft.world.level.WorldGenLevel) self[0], seed);
