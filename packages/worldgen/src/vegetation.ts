@@ -1,4 +1,5 @@
 import { blockIdOf, isValidBlockState, isValidRL, parseBlockState } from './resourceLocation';
+import { CAVE_STEPS, caveDeco, caveDecoBlocks, caveDecoFeatures, validateCaveDeco, type CaveDecoSpec } from './underground';
 
 /**
  * Vegetação = configured_feature + placed_feature vanilla 1.21.1 na etapa VEGETAL_DECORATION (índice 9):
@@ -7,7 +8,7 @@ import { blockIdOf, isValidBlockState, isValidRL, parseBlockState } from './reso
  */
 export const VEGETAL_DECORATION_STEP = 9;
 
-export const VEG_KINDS = ['tree', 'plant', 'mushroom', 'aquatic', 'reuse'] as const;
+export const VEG_KINDS = ['tree', 'plant', 'mushroom', 'aquatic', 'reuse', 'cave'] as const;
 export type VegKind = (typeof VEG_KINDS)[number];
 
 /** Trunk placers sem campos extras além de base_height/height_rand_a/height_rand_b. */
@@ -53,6 +54,8 @@ export interface VegetationDef {
   patch?: PatchSpec;
   mushroom?: MushroomSpec;
   aquatic?: AquaticSpec;
+  /** kind 'cave' (0.8.2): decoração de chão/teto/paredes/submersa; altitude obrigatória. */
+  cave?: CaveDecoSpec;
   /** kind 'reuse': placed_feature existente (só associação aos biomas). */
   reuse?: string;
 }
@@ -73,6 +76,7 @@ export function newVegetation(kind: VegKind, id: string, name: string): Vegetati
   if (kind === 'plant') return { ...base, rarity: 2, support: ['#minecraft:dirt'], patch: structuredClone(PATCH_DEFAULTS) };
   if (kind === 'mushroom') return { ...base, rarity: 4, support: ['#minecraft:dirt'], mushroom: structuredClone(MUSHROOM_DEFAULTS), patch: { ...structuredClone(PATCH_DEFAULTS), materials: [{ state: 'minecraft:brown_mushroom', weight: 1 }, { state: 'minecraft:red_mushroom', weight: 1 }], tries: 16 } };
   if (kind === 'aquatic') return { ...base, count: 16, aquatic: structuredClone(AQUATIC_DEFAULTS) };
+  if (kind === 'cave') return { ...base, count: 20, altitude: { minY: -56, maxY: 40 }, support: ['#minecraft:moss_replaceable'], cave: caveDeco({}) };
   return { ...base, reuse: 'minecraft:flower_default' };
 }
 
@@ -127,6 +131,9 @@ export function validateVegetation(v: VegetationDef): VegIssue[] {
     if (!m) { e('mushroom', 'Configuração ausente.'); return out; }
     if (m.form === 'patch') patch(v.patch);
     else { state('mushroom.cap', m.cap); state('mushroom.stem', m.stem); if (!int(m.radius, 0, 8)) e('mushroom.radius', 'Raio do chapéu 0..8.'); }
+  } else if (v.kind === 'cave') {
+    if (!v.altitude) e('altitude', 'Decoração de caverna exige faixa vertical.');
+    for (const is of validateCaveDeco(v.cave, v.support)) out.push(is);
   } else if (v.kind === 'aquatic') {
     const a = v.aquatic;
     if (!a) { e('aquatic', 'Configuração ausente.'); return out; }
@@ -203,6 +210,13 @@ function treeFeature(t: TreeSpec) {
 /** configured_feature + placed_feature (vazio se reutiliza placed_feature existente). */
 export function generateVegetationFeatures(ns: string, v: VegetationDef): Record<string, unknown> {
   if (v.kind === 'reuse') return {};
+  if (v.kind === 'cave') {
+    const c = caveDecoFeatures(v.cave!, { count: v.count, rarity: v.rarity, minY: v.altitude?.minY ?? -64, maxY: v.altitude?.maxY ?? 0, support: v.support });
+    return {
+      ...(c.configured ? { [`data/${ns}/worldgen/configured_feature/veg_${v.id}.json`]: c.configured } : {}),
+      [`data/${ns}/worldgen/placed_feature/veg_${v.id}.json`]: { feature: c.feature ?? `${ns}:veg_${v.id}`, placement: c.placement },
+    };
+  }
   let configured: unknown, place: unknown[];
   if (v.kind === 'tree') { configured = treeFeature(v.tree!); place = placement(v, 'OCEAN_FLOOR', { dry: true }); }
   else if (v.kind === 'plant' || (v.kind === 'mushroom' && v.mushroom!.form === 'patch')) { configured = patchFeature(v, v.patch!); place = placement(v, 'MOTION_BLOCKING', { supportFilter: false }); }
@@ -230,11 +244,16 @@ export function vegetationReferencedIds(v: VegetationDef): { blocks: string[]; t
     if (v.kind === 'tree' && v.tree) { st(v.tree.trunk); st(v.tree.foliage); st(v.tree.dirt); }
     if (v.kind === 'plant' || (v.kind === 'mushroom' && v.mushroom?.form === 'patch')) v.patch?.materials.forEach((m) => st(m.state));
     if (v.kind === 'mushroom' && v.mushroom?.form !== 'patch') { st(v.mushroom?.cap); st(v.mushroom?.stem); }
+    if (v.kind === 'cave' && v.cave) caveDecoBlocks(v.cave).forEach(st);
   }
-  return { blocks: [...new Set(blocks)], tags: [...new Set(tags)], biomes: [...new Set(v.biomes)], features: v.kind === 'reuse' && v.reuse ? [v.reuse] : [] };
+  const features = v.kind === 'reuse' && v.reuse ? [v.reuse] : v.kind === 'cave' && v.cave?.form === 'feature' && isValidRL(v.cave.feature) ? [v.cave.feature] : [];
+  return { blocks: [...new Set(blocks)], tags: [...new Set(tags)], biomes: [...new Set(v.biomes)], features };
 }
 
 /** Altura aproximada (mín..máx) do tronco: base + 0..a + 0..b. */
 export const treeHeightRange = (t: TreeSpec) => [t.baseHeight, t.baseHeight + t.heightRandA + t.heightRandB] as const;
 /** Tentativas esperadas por chunk (antes de suporte/bioma/espaço). */
 export const vegAttemptsPerChunk = (v: VegetationDef) => v.count / Math.max(1, v.rarity);
+
+/** Etapa de geração (índice em `features` do bioma + nome do biome modifier). */
+export const vegStep = (v: VegetationDef): { index: number; name: string } => (v.kind === 'cave' && v.cave ? { index: CAVE_STEPS[v.cave.step], name: v.cave.step } : { index: VEGETAL_DECORATION_STEP, name: 'vegetal_decoration' });

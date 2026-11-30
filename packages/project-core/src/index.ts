@@ -11,3 +11,4 @@ export * from './ores';
 export * from './structures';
 export * from './vegetation';
 export * from './mobSpawns';
+export * from './underground';

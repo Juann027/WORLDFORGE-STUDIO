@@ -1,4 +1,5 @@
 import { Fbm2D } from './noise';
+import { AQUIFER_DEFAULTS, DEPTH_SCALE, aquiferRouter, caveDensity, caveDensityCombine, depthBands, validateUnderground, type AquiferConfig, type CaveGenerator, type UndergroundBiome } from './underground';
 import { blockIdOf, isValidBlockState, isValidRL, parseBlockState, parseRL } from './resourceLocation';
 import { sampleGrid, type SampleRequest, type TerrainSample } from './sample';
 
@@ -120,6 +121,12 @@ export interface TerrainParams {
   transitionWidth: number;
   /** Camadas personalizadas; vazia (ou todas desligadas) = regras de superfície anteriores, byte a byte. */
   layers: MaterialLayer[];
+  /** 0.8.2: geradores de cavernas combináveis (vazio + caves=false = saída anterior byte a byte). */
+  caveGenerators: CaveGenerator[];
+  /** 0.8.2: aquíferos (noise router barrier/floodedness/spread/lava). */
+  aquifer: AquiferConfig;
+  /** 0.8.2: biomas subterrâneos por profundidade abaixo da superfície gerada + clima. */
+  undergroundBiomes: UndergroundBiome[];
 }
 
 const COMMON: Readonly<TerrainParams> = Object.freeze({
@@ -131,6 +138,7 @@ const COMMON: Readonly<TerrainParams> = Object.freeze({
   baseHeight: 0, deepBlock: '', deepLevel: 0, caves: false, caveScale: 64, caveThreshold: 0.08,
   floatingAltitude: 160, floatingThickness: 40,
   extraBiomes: [], climateScale: 768, transitionBiome: '', transitionWidth: 0.04, layers: [],
+  caveGenerators: [], aquifer: { ...AQUIFER_DEFAULTS }, undergroundBiomes: [],
 });
 
 type Shape = 'heightmap' | 'ridged' | 'floating';
@@ -223,6 +231,7 @@ export function validateTerrain(type: TerrainPresetType, p: TerrainParams): Terr
       });
     }
   });
+  for (const m of validateUnderground(p, info.shape === 'floating')) out.push({ field: m.startsWith('Gerador') ? 'caveGenerators' : m.startsWith('Aqu') ? 'aquifer' : 'undergroundBiomes', message: m });
   p.extraBiomes.forEach((b, i) => {
     if (!isValidRL(b.biome)) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: ID inválido "${b.biome}"` });
     if (Math.abs(b.temperature) > 1 || Math.abs(b.humidity) > 1) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: clima fora de -1..1` });
@@ -235,7 +244,7 @@ export function validateTerrain(type: TerrainPresetType, p: TerrainParams): Terr
 export function terrainReferencedIds(type: TerrainPresetType, p: TerrainParams): { blocks: string[]; biomes: string[] } {
   const info = TERRAIN_PRESETS[type];
   const blocks = TERRAIN_BLOCK_FIELDS.filter((f) => !info.unused.includes(f) && p[f]).map((f) => blockIdOf(p[f]));
-  const biomes = zoneBiomes(type, p).map((z) => z.biome);
+  const biomes = [...zoneBiomes(type, p).map((z) => z.biome), ...p.undergroundBiomes.map((b) => b.biome).filter(isValidRL)];
   for (const l of p.layers) {
     if (!l.enabled) continue;
     for (const b of [l.block, ...(l.mix?.materials.map((m) => m.block) ?? [])]) if (isValidBlockState(b)) blocks.push(blockIdOf(b));
@@ -245,6 +254,7 @@ export function terrainReferencedIds(type: TerrainPresetType, p: TerrainParams):
 }
 
 // ---------------------------------------------------------------- biomas por zona/clima
+const needsClimate = (p: TerrainParams) => p.extraBiomes.length > 0 || depthBands(p.undergroundBiomes).some((b) => b.biomes.length > 1);
 
 interface Zone { biome: string; c: [number, number]; t: [number, number]; h: [number, number] }
 const CLIMATE_BINS = 6;
@@ -406,7 +416,10 @@ export function terrainNoiseIds(type: TerrainPresetType, dimensionId: string, p:
   const id = `${parseRL(dimensionId).namespace}:${parseRL(dimensionId).path}`;
   const out = [`${id}_${TERRAIN_PRESETS[type].noiseSuffix}`];
   if (p.caves) out.push(`${id}_caves`);
-  if (p.extraBiomes.length) out.push(`${id}_temperature`, `${id}_humidity`);
+  if (needsClimate(p)) out.push(`${id}_temperature`, `${id}_humidity`);
+  const ns0 = id.split(':')[0], path0 = parseRL(dimensionId).path;
+  for (const g of p.caveGenerators) if (g.enabled) for (const k of Object.keys(caveDensity(ns0, path0, g).noises)) out.push(`${ns0}:${k}`);
+  if (p.aquifer.enabled) for (const k of Object.keys(aquiferRouter(ns0, path0, p.aquifer).noises)) out.push(`${ns0}:${k}`);
   for (const l of p.layers) if (l.enabled) for (const [part] of layerNoises(l)) out.push(`${id.split(':')[0]}:${layerNoiseName(parseRL(dimensionId).path, l.id, part)}`);
   return out;
 }
@@ -450,6 +463,17 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
     const floorGuard = { type: 'minecraft:y_clamped_gradient', from_y: p.minY, to_y: p.minY + 8, from_value: 1, to_value: 0 };
     finalDensity = { type: 'minecraft:min', argument1: terrain, argument2: { type: 'minecraft:add', argument1: cave, argument2: floorGuard } };
   }
+  const gens = p.caveGenerators.filter((g) => g.enabled);
+  const extraNoises: Record<string, unknown> = {};
+  if (gens.length) {
+    // 0.8.2: geradores combinados por min; guarda da bedrock (min_y..min_y+8) aplicada a todos.
+    const floorGuard = { type: 'minecraft:y_clamped_gradient', from_y: p.minY, to_y: p.minY + 8, from_value: 1, to_value: 0 };
+    const terms = gens.map((g) => { const c = caveDensity(ns, path, g); Object.assign(extraNoises, c.noises); return c.density; });
+    finalDensity = { type: 'minecraft:min', argument1: finalDensity, argument2: { type: 'minecraft:add', argument1: caveDensityCombine(terms), argument2: floorGuard } };
+  }
+  const aq = p.aquifer.enabled ? aquiferRouter(ns, path, p.aquifer) : null;
+  if (aq) Object.assign(extraNoises, aq.noises);
+  const under = info.shape !== 'floating' && p.undergroundBiomes.length > 0;
 
   const aboveWater = (addStone: boolean) => ({ type: 'minecraft:water', offset: -1, surface_depth_multiplier: 0, add_stone_depth: addStone });
   const aboveBeach = (addStone: boolean) => ({ type: 'minecraft:y_above', anchor: { absolute: p.seaLevel + p.beachHeight }, surface_depth_multiplier: 0, add_stone_depth: addStone });
@@ -479,18 +503,18 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
       bedrock,
       ...(info.hasOcean ? [[0, false], ...(p.subsurfaceDepth > 0 ? [[p.subsurfaceDepth, true]] : [])].map(([d, st]) =>
         cond(depth(d as number), cond({ type: 'minecraft:not', invert: aboveBeach(st as boolean) }, { type: 'minecraft:sequence', sequence: [cond(aboveWater(st as boolean), block(p.beachBlock)), block(p.seabedBlock)] }))) : []),
-      ...active.map((l) => layerRule(l, depth, p.caves && info.shape !== 'floating', `${ns}:${path}`)),
+      ...active.map((l) => layerRule(l, depth, (p.caves || p.caveGenerators.some((g) => g.enabled)) && info.shape !== 'floating', `${ns}:${path}`)),
       cond(depth(0), block(p.surfaceBlock)),
       ...(p.subsurfaceDepth > 0 ? [cond(depth(p.subsurfaceDepth), block(p.subsurfaceBlock))] : []),
       ...deep,
     ],
   };
   const climateNoise = (suffix: string) => ({ type: 'minecraft:cache_2d', argument: { type: 'minecraft:noise', noise: `${id}_${suffix}`, xz_scale: round6(64 / p.climateScale), y_scale: 0 } });
-  const climate = !!p.extraBiomes.length;
+  const climate = needsClimate(p);
   const noiseSettings = {
     sea_level: p.seaLevel,
     disable_mob_generation: false,
-    aquifers_enabled: false,
+    aquifers_enabled: !!aq,
     ore_veins_enabled: false,
     legacy_random_source: false,
     default_block: state(p.stoneBlock),
@@ -498,8 +522,9 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
     noise: { min_y: p.minY, height: p.height, size_horizontal: 1, size_vertical: 2 },
     noise_router: {
       barrier: zero, fluid_level_floodedness: zero, fluid_level_spread: zero, lava: zero,
+      ...(aq ? aq.router : {}),
       temperature: climate ? climateNoise('temperature') : zero, vegetation: climate ? climateNoise('humidity') : zero,
-      continents, erosion: zero, depth: zero, ridges: zero,
+      continents, erosion: zero, depth: under ? { type: 'minecraft:mul', argument1: terrain, argument2: round6(1 / DEPTH_SCALE) } : zero, ridges: zero,
       initial_density_without_jaggedness: terrain, final_density: finalDensity,
       vein_toggle: zero, vein_ridged: zero, vein_gap: zero,
     },
@@ -513,7 +538,10 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
       settings: id,
       biome_source: {
         type: 'minecraft:multi_noise',
-        biomes: zoneBiomes(type, p).map((z) => ({ biome: z.biome, parameters: { temperature: z.t, humidity: z.h, continentalness: z.c, erosion: [-1, 1], weirdness: [-1, 1], depth: 0, offset: 0 } })),
+        biomes: [
+          ...zoneBiomes(type, p).map((z) => ({ biome: z.biome, parameters: { temperature: z.t, humidity: z.h, continentalness: z.c, erosion: [-1, 1], weirdness: [-1, 1], depth: under ? [-2, depthBands(p.undergroundBiomes)[0].from] : 0, offset: 0 } })),
+          ...(under ? depthBands(p.undergroundBiomes).flatMap((b) => partition(b.biomes, [-2, 2]).map((z) => ({ biome: z.biome, parameters: { temperature: z.t, humidity: z.h, continentalness: z.c, erosion: [-1, 1], weirdness: [-1, 1], depth: [b.from, b.to], offset: 0 } }))) : []),
+        ],
       },
     },
   };
@@ -530,6 +558,7 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
     [`data/${ns}/worldgen/noise/${path}_${info.noiseSuffix}.json`]: { firstOctave: info.noise.firstOctave, amplitudes: [...info.noise.amplitudes] },
   };
   if (p.caves) out[`data/${ns}/worldgen/noise/${path}_caves.json`] = { firstOctave: -6, amplitudes: [1, 0.5] };
+  for (const [k, v] of Object.entries(extraNoises)) out[`data/${ns}/worldgen/noise/${k}.json`] = v;
   for (const l of active) for (const [part, scale] of layerNoises(l)) out[`data/${ns}/worldgen/noise/${layerNoiseName(path, l.id, part)}.json`] = { firstOctave: octaveOf(scale), amplitudes: [...LAYER_NOISE_AMPLITUDES] };
   if (climate) for (const s of ['temperature', 'humidity']) out[`data/${ns}/worldgen/noise/${path}_${s}.json`] = { firstOctave: -6, amplitudes: [1, 1, 0.5] };
   out[`data/${ns}/worldgen/noise_settings/${path}.json`] = noiseSettings;
@@ -587,4 +616,46 @@ export function previewTerrain(type: TerrainPresetType, dimensionId: string, p: 
     }
   }
   return { source: 'approximate', dimension: dimensionId, ...g, seaLevel: p.seaLevel, heights, water, biomePalette, biomes, surfacePalette, surface };
+}
+
+// ---------------------------------------------------------------- corte vertical APROXIMADO (0.8.2)
+export interface UndergroundSection { x0: number; z: number; step: number; yStep: number; minY: number; cols: number; rows: number; tops: number[]; cells: Uint8Array; band: Int8Array }
+/** Células: 0 rocha, 1 caverna (ar), 2 caverna alagada (aprox.), 3 céu, 4 mar, 5 bedrock. band = índice da faixa subterrânea (-1 superfície). */
+export const SECTION_CELL = ['rock', 'cave', 'cave_water', 'sky', 'sea', 'bedrock'] as const;
+export function undergroundSection(type: TerrainPresetType, p: TerrainParams, z: number, x0: number, cols: number, step: number, yStep = 2): UndergroundSection | null {
+  const info = TERRAIN_PRESETS[type];
+  if (info.shape === 'floating') return null;
+  const fbm = new Fbm2D(p.seed, info.noise.amplitudes);
+  const rows = Math.ceil(p.height / yStep), maxY = p.minY + p.height - 1;
+  const cells = new Uint8Array(cols * rows), band = new Int8Array(cols * rows).fill(-1), tops: number[] = [];
+  const gens = p.caveGenerators.filter((g) => g.enabled).map((g) => ({ g, a: new Fbm2D(`${p.seed}#cave_${g.id}`, [1, g.roughness]), b: new Fbm2D(`${p.seed}#cave_${g.id}_b`, [1, g.roughness]), m: new Fbm2D(`${p.seed}#cave_${g.id}_m`, [1]) }));
+  const legacy = p.caves ? new Fbm2D(`${p.seed}#caves`, [1, 0.5]) : null;
+  const flood = p.aquifer.enabled ? new Fbm2D(`${p.seed}#flood`, [1]) : null;
+  const bands = depthBands(p.undergroundBiomes);
+  for (let i = 0; i < cols; i++) {
+    const x = x0 + i * step, v = fbm.sample(x, z, 1 / p.islandScale);
+    const s = info.shape === 'ridged' ? 0.6 - Math.abs(v) : v, t = type === 'worldforge:flat' ? 0 : p.islandThreshold;
+    let top = Math.floor(p.seaLevel + p.baseHeight + p.islandHeight * (s - t));
+    if (info.hasOcean) top = Math.max(p.seaLevel - p.oceanDepth, top);
+    top = Math.min(maxY, Math.max(p.minY, top)); tops.push(top);
+    const xs = x + 0.618 * z;
+    for (let r = 0; r < rows; r++) {
+      const y = p.minY + r * yStep, k = r * cols + i;
+      if (y > top) { cells[k] = y <= p.seaLevel ? 4 : 3; continue; }
+      if (y < p.minY + 5) { cells[k] = 5; continue; }
+      const depth = top - y;
+      for (let b = bands.length - 1; b >= 0; b--) if (depth >= bands[b].minDepth) { band[k] = b; break; }
+      let cave = !!legacy && y >= p.minY + 8 && Math.abs(legacy.sample(xs, y * 1.5, 1 / p.caveScale)) < p.caveThreshold;
+      for (const { g, a, b, m } of gens) {
+        if (cave) break;
+        if (y < g.minY || y > g.maxY) continue;
+        if (g.frequency < 1 && -m.sample(x, z, 1 / 256) + 1 - 2 * g.frequency > 0) continue;
+        const f = 1 / g.scale, n1 = a.sample(xs, y * g.verticalStretch, f);
+        const d = g.shape === 'cheese' ? 0.6 - g.opening - n1 : g.shape === 'fissure' ? Math.abs(n1) - g.opening : Math.max(Math.abs(n1), Math.abs(b.sample(xs + 977, y * g.verticalStretch, f))) - g.opening;
+        cave = d < 0;
+      }
+      cells[k] = !cave ? 0 : y <= p.seaLevel && (!flood || flood.sample(xs, y, 1 / 48) + p.aquifer.floodedness > 0.3) ? 2 : 1;
+    }
+  }
+  return { x0, z, step, yStep, minY: p.minY, cols, rows, tops, cells, band };
 }

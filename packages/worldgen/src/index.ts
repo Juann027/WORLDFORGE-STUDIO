@@ -9,3 +9,4 @@ export * from './structures';
 export * from './vegetation';
 export * from './nbt';
 export * from './assembly';
+export * from './underground';

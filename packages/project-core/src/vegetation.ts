@@ -1,4 +1,4 @@
-import { VEGETAL_DECORATION_STEP, generateVegetationFeatures, injectOreFeature, validateVegetation, vegFeatureId, type VegetationDef, type VegetationModule } from '@worldforge/worldgen';
+import { generateVegetationFeatures, vegStep, injectOreFeature, validateVegetation, vegFeatureId, type VegetationDef, type VegetationModule } from '@worldforge/worldgen';
 import { biomeIdOfPath, biomePath } from './biomes';
 import type { Issue, Project } from './schema';
 
@@ -24,10 +24,10 @@ export function applyVegetation(p: Project, out: Record<string, unknown>): void 
     const viaModifier = [...pl.global];
     for (const b of pl.local) {
       const path = biomePath(b);
-      const next = injectOreFeature(out[path], pl.feature, VEGETAL_DECORATION_STEP);
+      const next = injectOreFeature(out[path], pl.feature, vegStep(pl.veg).index);
       if (next === null) viaModifier.push(b); else out[path] = next;
     }
-    if (viaModifier.length) out[`data/${ns}/neoforge/biome_modifier/veg_${pl.veg.id}.json`] = { type: 'neoforge:add_features', biomes: viaModifier, features: pl.feature, step: 'vegetal_decoration' };
+    if (viaModifier.length) out[`data/${ns}/neoforge/biome_modifier/veg_${pl.veg.id}.json`] = { type: 'neoforge:add_features', biomes: viaModifier, features: pl.feature, step: vegStep(pl.veg).name };
   }
 }
 

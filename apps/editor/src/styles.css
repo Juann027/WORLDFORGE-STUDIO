@@ -184,3 +184,10 @@ input.active { outline: 1px solid #4a9eff; }
 .conn-table input, .conn-table select { width: auto; min-width: 0; display: inline-block; }
 .conn-table input[type=number] { width: 44px; }
 .conn-table input:not([type]) { width: 160px; }
+
+/* 0.8.2 Underground */
+.ug fieldset { display: block; width: auto; min-width: 0; margin: 8px 0; }
+.ug .inline { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ug .inline label, .ug .row label { display: inline-flex; gap: 4px; align-items: center; }
+.ug .inline input:not([type=checkbox]):not([type=number]) { width: 320px; }
+.ug svg { display: block; }

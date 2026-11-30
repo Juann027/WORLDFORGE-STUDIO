@@ -4,7 +4,7 @@ import { FOLIAGE_HEIGHT_FIELD, FOLIAGE_PLACERS, TRUNK_PLACERS, blockIdOf, newVeg
 import { useEditor } from '../state/context';
 import { BiomeStatus, IdStatus, biomeOptions } from './Inspector';
 
-const KIND_LABEL: Record<VegKind, string> = { tree: 'Árvore', plant: 'Plantas', mushroom: 'Cogumelos', aquatic: 'Aquática', reuse: 'Reuso de feature' };
+const KIND_LABEL: Record<VegKind, string> = { tree: 'Árvore', plant: 'Plantas', mushroom: 'Cogumelos', aquatic: 'Aquática', reuse: 'Reuso de feature', cave: 'Caverna (painel Underground)' };
 
 /** Aba Vegetation: configured/placed features nativas na etapa VEGETAL_DECORATION. */
 export function VegetationPanel() {

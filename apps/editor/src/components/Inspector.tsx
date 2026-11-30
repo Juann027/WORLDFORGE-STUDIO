@@ -105,7 +105,8 @@ function DimensionInspector({ index }: { index: number }) {
         if (!fields.length && g.group !== 'Cavernas e camadas') return null;
         return (
           <fieldset key={g.group}><legend>{g.group}</legend>
-            {g.group === 'Cavernas e camadas' && <label className="inline" title="Túneis de ruído 3D somados à densidade final (min). Biomas mantêm seus carvers."><input type="checkbox" checked={p.caves} onChange={(e) => set('caves', e.target.checked)} /> Cavernas de ruído</label>}
+            {g.group === 'Cavernas e camadas' && <label className="inline" title="Túneis de ruído 3D somados à densidade final (min). Biomas mantêm seus carvers."><input type="checkbox" checked={p.caves} onChange={(e) => set('caves', e.target.checked)} /> Cavernas de ruído (legado)</label>}
+            {g.group === 'Cavernas e camadas' && <p className="hint">Geradores combináveis, aquíferos, biomas subterrâneos e decoração: aba Underground ({p.caveGenerators.filter((x) => x.enabled).length} geradores{p.aquifer.enabled ? ', aquífero' : ''}{p.undergroundBiomes.length ? `, ${p.undergroundBiomes.length} biomas subterrâneos` : ''}).</p>}
             {fields.map((f) => (
               <label key={f.k} className="slider" title={f.tip}>
                 <span>{f.label}</span>

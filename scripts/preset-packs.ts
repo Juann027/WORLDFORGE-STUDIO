@@ -3,8 +3,8 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { SPAWN_DEFAULTS, addBiome, applyAssemblyPreset, piecesOf, resolvePieces, createDimension, createProject, datapackHash, importEntries, minecraftExport, previewDatapackFiles, setPath, sha256, validateProject, withStructures } from '../packages/project-core/src/index';
-import { STRUCTURE_DEFAULTS, TERRAIN_PRESET_TYPES, encodeStructureNbt, newVegetation, spreadCandidate } from '../packages/worldgen/src/index';
+import { SPAWN_DEFAULTS, addBiome, applyUndergroundPreset, vegetationOf, applyAssemblyPreset, piecesOf, resolvePieces, createDimension, createProject, datapackHash, importEntries, minecraftExport, previewDatapackFiles, setPath, sha256, validateProject, withStructures } from '../packages/project-core/src/index';
+import { STRUCTURE_DEFAULTS, TERRAIN_PRESET_TYPES, caveDensity, encodeStructureNbt, newVegetation, spreadCandidate } from '../packages/worldgen/src/index';
 
 const out = process.argv[2] ?? 'bridge/build/wf-packs/all';
 let p = createProject({ id: 'presets', name: 'Presets 0.4', namespace: 'wf_presets' });
@@ -75,6 +75,19 @@ p.modules.mob_spawns = { rules: [
   R({ id: 'frog', entity: 'minecraft:frog', biomes: ['minecraft:desert'], weight: 7, minCount: 1, maxCount: 2, cost: { energyBudget: 0.3, charge: 0.4 } }),
   R({ id: 'norabbit', mode: 'remove', entity: 'minecraft:rabbit', biomes: ['minecraft:desert'] }),
 ] };
+// 0.8.2 — Underground: dimensão própria (continentes) com presets Lush + Dripstone + Crystal (cheese/espaguete/fissura/túnel),
+// biomas subterrâneos por profundidade (24 blocos) e aquífero neutro.
+p.dimensions.push(createDimension('wf_presets:underground', {}, 'worldforge:continents'));
+for (const k of ['lush', 'dripstone', 'crystal'] as const) p = applyUndergroundPreset(p, 'wf_presets:underground', k).project;
+const ug = p.dimensions.find((d) => d.id === 'wf_presets:underground')!;
+if (ug.preset.type !== 'worldforge:imported') ug.preset.params.aquifer = { enabled: true, floodedness: 0, spread: 1, barrier: 1, lava: false };
+const ugParams = ug.preset.type !== 'worldforge:imported' ? ug.preset.params : null;
+const undergroundExpect = {
+  dim: 'underground', seaLevel: ugParams!.seaLevel,
+  generators: ugParams!.caveGenerators.map((g) => ({ id: g.id, shape: g.shape, minY: g.minY, maxY: g.maxY, density: caveDensity('wf_presets', 'underground', g).density })),
+  caveBiomes: ugParams!.undergroundBiomes.map((b) => b.biome),
+  features: vegetationOf(p).filter((v) => v.kind === 'cave' && v.cave!.form !== 'feature').map((v) => ({ id: `wf_presets:veg_${v.id}`, biome: v.biomes[0], surface: v.cave!.surface, step: v.cave!.step })),
+};
 const errors = validateProject(p).filter((i) => i.level === 'error');
 if (errors.length) { console.error(errors); process.exit(1); }
 rmSync(out, { recursive: true, force: true });
@@ -87,5 +100,5 @@ for (const [k, v] of Object.entries(minecraftExport(p, bins))) {
 // Expectativas para o teste Java: hash do Preview (= ClientWorlds.hash), sha do NBT, candidatos random_spread do editor.
 const candidates = [];
 for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) candidates.push({ rx: i, rz: j, ...spreadCandidate(1337n, spread, i, j) });
-writeFileSync(join(out, 'wf-expect.json'), JSON.stringify({ seed: '1337', previewHash: datapackHash(previewDatapackFiles(p, bins), '1337'), nbtSha256: sha256(tower), nbtPath: 'data/wf_presets/structure/tower.nbt', goldBlocks: 12, candidates, assembly: { structure: `wf_presets:${asm.structureId}`, variant: 'wf_presets:wf_variant/village_street_end', templates: piecesOf(p).length } }));
+writeFileSync(join(out, 'wf-expect.json'), JSON.stringify({ seed: '1337', previewHash: datapackHash(previewDatapackFiles(p, bins), '1337'), nbtSha256: sha256(tower), nbtPath: 'data/wf_presets/structure/tower.nbt', goldBlocks: 12, candidates, assembly: { structure: `wf_presets:${asm.structureId}`, variant: 'wf_presets:wf_variant/village_street_end', templates: piecesOf(p).length }, underground: undergroundExpect }));
 console.log(`datapack: ${out} (${p.dimensions.length} dimensões)`);
