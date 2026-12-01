@@ -1,6 +1,11 @@
 // CLI determinística: wf <new|validate|export|delta|plan-apply|apply|rollback> — mesmas funções do editor, sem IA.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { listCatalogs, listMods, searchCatalog, getContent, modSummary, refreshCatalog, validateRefs, catalogStatus, configuredBridge, instances, type Reference } from '../../../apps/editor/server/catalog';
+import { catalogIssues } from '../../../apps/editor/server/worldgenWorkflow';
+import { resolveWorkspace } from '../../../apps/editor/server/workspaceCore';
+import type { ContentKind } from './schema';
 import { apply, planApply, planText, checkedPath, readPackage, recover, rollback, type Layout } from './node/apply';
 import { aiContextExport, binaryResources, createProject, deltaExport, fullProjectExport, minecraftExport, parseProject, serializeProject, validateProject, type FileMap } from './index';
 
@@ -20,7 +25,32 @@ function write(out: string, files: FileMap) {
   console.log(`${Object.keys(files).length} arquivos → ${out}`);
 }
 
+const repoRoot = resolve(fileURLToPath(import.meta.url), '../../../..');
+const catalogRoot = () => resolveWorkspace(repoRoot).root;
 switch (cmd) {
+  case 'catalog': {
+    const root = catalogRoot(), id = opt('catalog', 'default')!;
+    const sub = args[0], kind = opt('kind') as ContentKind | undefined;
+    const query = {kind, q: opt('q'), ns: opt('ns'), mod: opt('mod'), registry: opt('registry'), tag: opt('tag'), property: opt('property'), value: opt('value'), offset: Number(opt('offset', '0')), limit: Number(opt('limit', '30'))};
+    let result: unknown;
+    const saved = () => listCatalogs(root).find(c => c.id === id);
+    if (sub === 'list') result = {catalogs: listCatalogs(root), instances: instances()};
+    else if (sub === 'mods') result = listMods(root, id, query);
+    else if (sub === 'search') result = searchCatalog(root, id, query);
+    else if (sub === 'get') result = getContent(root, id, kind!, args[1], query.registry, query.offset, query.limit);
+    else if (sub === 'summary') result = modSummary(root, id, args[1]);
+    else if (sub === 'validate') result = validateRefs(root, id, JSON.parse(readFileSync(args[1], 'utf8')) as Reference[]);
+    else if (sub === 'refresh') {
+      const instance = opt('instance') ?? saved()?.instance ?? 'default';
+      result = await refreshCatalog(root, id, configuredBridge(repoRoot, instance), {instance, metadata: opt('metadata'), jars: opt('jars')?.split(',')});
+    } else if (sub === 'status') {
+      const s = saved();
+      if (!s) throw new Error('Catalog not synchronized');
+      try { result = await catalogStatus(root, id, configuredBridge(repoRoot, s.instance)); } catch { result = {...s, online: false}; }
+    } else throw new Error('catalog list|mods|search|get|summary|validate|refresh|status');
+    console.log(JSON.stringify(result));
+    break;
+  }
   case 'new': {
     const ns = opt('ns', 'wf_islands')!;
     const p = createProject({ id: opt('id', ns.replace(/[^a-z0-9_-]/g, '_'))!, name: opt('name', 'Ilhas Oceânicas')!, namespace: ns, goal: opt('goal', '') });
@@ -29,7 +59,8 @@ switch (cmd) {
     break;
   }
   case 'validate': {
-    const issues = validateProject(load(args[0]));
+    const p = load(args[0]);
+    const issues = [...validateProject(p), ...catalogIssues(catalogRoot(), p, opt('catalog'))];
     for (const i of issues) console.log(`${i.level.toUpperCase()} ${i.path}: ${i.message}`);
     process.exitCode = issues.some((i) => i.level === 'error') ? 1 : 0;
     if (!issues.length) console.log('OK');
@@ -74,6 +105,7 @@ switch (cmd) {
   }
   default:
     console.log([
+      '     wf catalog list|mods|search|get|summary|validate|refresh|status [--catalog id]',
       'uso: wf new <arquivo> [--ns n --name s --goal s] | validate <proj> | export <proj> --kind minecraft|ai|full [--out d] | delta <base> <atual> [--out d]',
       '     wf plan-apply <pacote> <consumidor> [--layout mod|datapack] [--allow-remove] [--allow-missing-deps] [--json]   (exit 2 = conflito, 3 = remoção a autorizar)',
       '     wf apply <pacote> <consumidor> [--expect-plan <sha256>] [mesmas opções]   ·   wf rollback <consumidor> [--id <applyId>]',

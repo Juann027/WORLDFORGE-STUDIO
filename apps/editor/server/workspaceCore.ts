@@ -7,7 +7,7 @@ import { checkedPath } from '../../../packages/project-core/src/node/apply';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export interface Consumer { name: string; path: string; layout?: 'mod' | 'datapack' }
-export interface UserConfig { workspace?: string; mcInstance?: string; consumers?: Consumer[]; mcp?: { allowWrite?: boolean } }
+export interface UserConfig { workspace?: string; mcInstance?: string; catalogInstances?: Record<string, string>; consumers?: Consumer[]; mcp?: { allowWrite?: boolean } }
 export const wfHome = () => resolve(process.env.WF_HOME ?? join(homedir(), '.worldforge'));
 export const userConfigFile = () => join(wfHome(), 'config.json');
 
@@ -21,6 +21,10 @@ export function writeUserConfig(patch: UserConfig): UserConfig {
     if (v === undefined || v === '') { delete next[k]; continue; }
     if (!isAbsolute(v)) throw new Error(`${k}: use um caminho absoluto`);
     next[k] = resolve(v);
+  }
+  if (next.catalogInstances) for (const [id, path] of Object.entries(next.catalogInstances)) {
+    if (!/^[a-z0-9_-]{1,64}$/.test(id) || id === "default" || typeof path !== "string" || !isAbsolute(path)) throw new Error("Invalid catalog instance");
+    next.catalogInstances[id] = resolve(path);
   }
   if (next.consumers) next.consumers = next.consumers.map((c) => {
     if (!/^[A-Za-z0-9_. -]{1,64}$/.test(c.name) || !isAbsolute(c.path)) throw new Error(`consumidor inválido: ${c.name} (nome simples + caminho absoluto)`);

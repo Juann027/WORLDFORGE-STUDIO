@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
  * Detalhes são calculados apenas para a página pedida. Nunca devolve texturas/modelos (assets de terceiros).
  */
 final class Content {
-    static final List<String> KINDS = List.of("block", "fluid", "entity", "biome", "tag", "structure", "structure_set", "configured_feature", "placed_feature", "density_function");
+    static final List<String> KINDS = List.of("block", "item", "fluid", "entity", "dimension", "dimension_type", "biome", "tag", "structure", "structure_set", "template_pool", "processor_list", "configured_feature", "placed_feature", "density_function", "noise_settings", "noise", "configured_carver", "damage_type");
     static final int DEFAULT_LIMIT = 100, MAX_LIMIT = 500, TAG_VALUES = 64;
 
     private Content() { }
@@ -96,6 +96,15 @@ final class Content {
         Query q = Query.of(params);
         return switch (kind) {
             case "block" -> of(kind, BuiltInRegistries.BLOCK, q, Content::block);
+            case "item" -> of(kind, BuiltInRegistries.ITEM, q, (v, o) -> { o.addProperty("nameKey", v.getDescriptionId()); });
+            case "dimension" -> dimensions(q);
+            case "dimension_type" -> of(kind, dynamic(Registries.DIMENSION_TYPE), q, (v, o) -> { });
+            case "template_pool" -> of(kind, dynamic(Registries.TEMPLATE_POOL), q, (v, o) -> { });
+            case "processor_list" -> of(kind, dynamic(Registries.PROCESSOR_LIST), q, (v, o) -> { });
+            case "noise_settings" -> of(kind, dynamic(Registries.NOISE_SETTINGS), q, (v, o) -> { });
+            case "noise" -> of(kind, dynamic(Registries.NOISE), q, (v, o) -> { });
+            case "configured_carver" -> of(kind, dynamic(Registries.CONFIGURED_CARVER), q, (v, o) -> { });
+            case "damage_type" -> of(kind, dynamic(Registries.DAMAGE_TYPE), q, (v, o) -> { });
             case "fluid" -> of(kind, BuiltInRegistries.FLUID, q, Content::fluid);
             case "entity" -> of(kind, BuiltInRegistries.ENTITY_TYPE, q, Content::entity);
             case "biome" -> of(kind, dynamic(Registries.BIOME), q, Content::biome);
@@ -104,8 +113,15 @@ final class Content {
             case "configured_feature" -> of(kind, dynamic(Registries.CONFIGURED_FEATURE), q, Content::configuredFeature);
             case "placed_feature" -> of(kind, dynamic(Registries.PLACED_FEATURE), q, Content::placedFeature);
             case "density_function" -> of(kind, dynamic(Registries.DENSITY_FUNCTION), q, (v, o) -> { });
-            default -> tags(params.getOrDefault("registry", "block"), q);
+            default -> tags(params.getOrDefault("registry", "block"), q, Math.max(1, Math.min(4096, Query.parse(params.get("valuesLimit"), TAG_VALUES))));
         };
+    }
+
+    private static JsonObject dimensions(Query q) {
+        MinecraftServer server = WorldForgeBridge.server();
+        if (server == null) throw new BridgeException(409, "No world open");
+        List<String> ids = server.levelKeys().stream().map(k -> k.location().toString()).sorted().toList();
+        return page("dimension", ids, q, (id, o) -> { });
     }
 
     private static <T> JsonObject of(String kind, Registry<T> reg, Query q, BiConsumer<T, JsonObject> extra) {
@@ -120,10 +136,10 @@ final class Content {
     }
 
     private static final Map<String, String> TAG_ALIASES = Map.of("entity", "entity_type", "structure", "worldgen/structure", "biome", "worldgen/biome",
-        "configured_feature", "worldgen/configured_feature", "placed_feature", "worldgen/placed_feature");
+        "configured_feature", "worldgen/configured_feature", "placed_feature", "worldgen/placed_feature", "template_pool", "worldgen/template_pool");
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static JsonObject tags(String registry, Query q) {
+    private static JsonObject tags(String registry, Query q, int valuesLimit) {
         String name = TAG_ALIASES.getOrDefault(registry, registry);
         ResourceLocation rl = ResourceLocation.tryParse(name.contains(":") ? name : "minecraft:" + name);
         if (rl == null) throw new BridgeException(400, "registry inválido: " + registry);
@@ -137,7 +153,7 @@ final class Content {
             r.getTag(TagKey.create(r.key(), ResourceLocation.parse(id))).ifPresent(set -> {
                 o.addProperty("size", set.size());
                 JsonArray vals = new JsonArray();
-                set.stream().limit(TAG_VALUES).forEach(h -> h.unwrapKey().ifPresent(k -> vals.add(k.location().toString())));
+                set.stream().limit(valuesLimit).forEach(h -> h.unwrapKey().ifPresent(k -> vals.add(k.location().toString())));
                 o.add("values", vals);
             });
         });
@@ -148,6 +164,7 @@ final class Content {
     // ---- detalhes por tipo (leves: dados, nunca assets) ----
 
     private static void block(Block b, JsonObject o) {
+        o.addProperty("nameKey", b.getDescriptionId());
         BlockState def = b.defaultBlockState();
         JsonObject props = new JsonObject(), defaults = new JsonObject();
         for (Property<?> p : b.getStateDefinition().getProperties()) {
@@ -175,6 +192,7 @@ final class Content {
     }
 
     private static void entity(EntityType<?> t, JsonObject o) {
+        o.addProperty("nameKey", t.getDescriptionId());
         o.addProperty("category", t.getCategory().getName());
         o.addProperty("width", t.getWidth());
         o.addProperty("height", t.getHeight());

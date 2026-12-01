@@ -11,9 +11,9 @@ import { diffValues, type ValueChange } from './diff';
 import { EXPORTABLE_ORIGINS } from './importers';
 import { serializeProject } from './project';
 import { sha256 } from './sha256';
-import { PROJECT_FILE, TARGET, type Dependency, type Project } from './schema';
+import { PROJECT_FILE, TARGET, type ContentRef, type Dependency, type Project } from './schema';
 
-export const GENERATOR = 'worldforge-studio 1.0.0';
+export const GENERATOR = 'worldforge-studio 1.1.0';
 export type FileMap = Record<string, string | Uint8Array>;
 /** Binários do projeto por caminho lógico (assets guardados). NBTs autorizados entram nos exports como arquivos. */
 export type Binaries = Readonly<Record<string, Uint8Array>>;
@@ -43,17 +43,17 @@ export function buildResources(p: Project): Record<string, string> {
 const BUILTIN_NS = new Set(['minecraft', 'neoforge', 'c']);
 
 /** IDs de outros mods referenciados pelo worldgen exportado (blocos/biomas), com o mod dono. */
-export function moddedRefs(p: Project): { id: string; kind: string; mod: string; modVersion?: string }[] {
+export function moddedRefs(p: Project): { id: string; kind: string; mod: string; modVersion?: string; ownership?: ContentRef['ownership'] }[] {
   const own = new Set([p.meta.namespace, ...p.dimensions.map((d) => d.id.split(':')[0])]);
-  const out = new Map<string, { id: string; kind: string; mod: string; modVersion?: string }>();
+  const out = new Map<string, { id: string; kind: string; mod: string; modVersion?: string; ownership?: ContentRef['ownership'] }>();
   for (const d of p.dimensions) {
     const r = dimensionReferencedIds(d);
     for (const [kind, ids] of [['block', r.blocks], ['biome', r.biomes]] as const) for (const id of ids) {
       const [ns, path] = id.split(':');
       if (!path || BUILTIN_NS.has(ns) || own.has(ns) || out.has(id)) continue;
-      if (kind === 'biome' && `data/${ns}/worldgen/biome/${path}.json` in p.resources) continue; // fornecido pelo próprio projeto
+      if (kind === 'biome' && `data/${ns}/worldgen/biome/${path}.json` in p.resources && !isUnmodifiedThirdParty(p, `data/${ns}/worldgen/biome/${path}.json`)) continue; // fornecido pelo próprio projeto
       const ref = p.contentRefs?.[id];
-      out.set(id, { id, kind, mod: ref?.mod ?? ns, ...(ref?.modVersion ? { modVersion: ref.modVersion } : {}) });
+      out.set(id, { id, kind, mod: ref?.mod ?? ns, ...(ref?.modVersion ? { modVersion: ref.modVersion } : {}), ...(ref?.ownership ? {ownership: ref.ownership} : {}) });
     }
   }
   for (const o of [...oresOf(p).map((x) => ({ enabled: x.enabled, r: oreReferencedIds(x) })), ...vegetationOf(p).map((x) => ({ enabled: x.enabled, r: vegetationReferencedIds(x) })), ...spawnRulesOf(p).map((x) => { const s = spawnReferencedIds(x); return { enabled: x.enabled, r: { blocks: [] as string[], tags: [] as string[], biomes: s.biomes, features: [] as string[], entities: s.entities } }; })]) {
@@ -62,9 +62,9 @@ export function moddedRefs(p: Project): { id: string; kind: string; mod: string;
     for (const [kind, ids] of [['block', r.blocks], ['tag', r.tags], ['biome', r.biomes], ['placed_feature', r.features], ['entity', (r as { entities?: string[] }).entities ?? []]] as const) for (const id of ids) {
       const [ns, path] = id.split(':');
       if (!path || BUILTIN_NS.has(ns) || own.has(ns) || out.has(id)) continue;
-      if (kind === 'biome' && `data/${ns}/worldgen/biome/${path}.json` in p.resources) continue;
+      if (kind === 'biome' && `data/${ns}/worldgen/biome/${path}.json` in p.resources && !isUnmodifiedThirdParty(p, `data/${ns}/worldgen/biome/${path}.json`)) continue;
       const ref = p.contentRefs?.[id];
-      out.set(id, { id, kind, mod: ref?.mod ?? ns, ...(ref?.modVersion ? { modVersion: ref.modVersion } : {}) });
+      out.set(id, { id, kind, mod: ref?.mod ?? ns, ...(ref?.modVersion ? { modVersion: ref.modVersion } : {}), ...(ref?.ownership ? {ownership: ref.ownership} : {}) });
     }
   }
   for (const s of structuresOf(p)) {
@@ -73,11 +73,21 @@ export function moddedRefs(p: Project): { id: string; kind: string; mod: string;
     for (const [kind, ids] of [['biome', r.biomes], ['structure_template', r.templates], ['structure', r.structures]] as const) for (const id of ids) {
       const [ns, path] = id.split(':');
       if (!path || BUILTIN_NS.has(ns) || own.has(ns) || out.has(id)) continue;
-      if (kind === 'biome' && `data/${ns}/worldgen/biome/${path}.json` in p.resources) continue;
+      if (kind === 'biome' && `data/${ns}/worldgen/biome/${path}.json` in p.resources && !isUnmodifiedThirdParty(p, `data/${ns}/worldgen/biome/${path}.json`)) continue;
       const ref = p.contentRefs?.[id];
-      out.set(id, { id, kind, mod: ref?.mod ?? ns, ...(ref?.modVersion ? { modVersion: ref.modVersion } : {}) });
+      out.set(id, { id, kind, mod: ref?.mod ?? ns, ...(ref?.modVersion ? { modVersion: ref.modVersion } : {}), ...(ref?.ownership ? {ownership: ref.ownership} : {}) });
     }
   }
+  // Catalog refs for imported resource JSON are included only when actually used.
+  const visit = (v: unknown) => {
+    if (typeof v === 'string') {
+      const id = v.replace(/^#/, '').split('[')[0], ref = p.contentRefs?.[id];
+      const ns = id.split(':')[0];
+      if (ref && !BUILTIN_NS.has(ns) && !own.has(ns) && !out.has(id)) out.set(id, {id, kind: ref.kind, mod: ref.mod, modVersion: ref.modVersion, ownership: ref.ownership});
+    } else if (Array.isArray(v)) v.forEach(visit);
+    else if (v && typeof v === 'object') Object.values(v).forEach(visit);
+  };
+  for (const [path,json] of Object.entries(p.resources)) if (!isUnmodifiedThirdParty(p,path)) visit(json);
   return [...out.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
@@ -85,7 +95,7 @@ export function effectiveDependencies(p: Project): Dependency[] {
   const deps = [...p.dependencies];
   const byMod = new Map<string, { ids: string[]; version?: string }>();
   for (const r of moddedRefs(p)) {
-    if (BUILTIN_NS.has(r.mod)) continue;
+    if (BUILTIN_NS.has(r.mod) || r.ownership === 'unknown') continue;
     const e = byMod.get(r.mod) ?? { ids: [] };
     e.ids.push(r.id); e.version ??= r.modVersion;
     byMod.set(r.mod, e);
@@ -165,7 +175,7 @@ function unsupported(p: Project): string[] {
   ];
 }
 
-const modded = (p: Project) => moddedRefs(p).map(({ id, kind, mod }) => ({ id, kind, mod }));
+const modded = (p: Project) => moddedRefs(p).map(({ id, kind, mod, ownership }) => ({ id, kind, mod, ...(ownership ? {ownership} : {}) }));
 const MODDED_CONSTRAINT = 'IDs de outros mods (ids.modded/moddedRefs) exigem os mods de dependencies instalados; assets desses mods não são incluídos nem devem ser copiados.';
 
 function idsOf(p: Project) {

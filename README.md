@@ -19,7 +19,7 @@ Abra http://127.0.0.1:5173 (ou execute `scripts\start-editor.bat`). Projetos e e
 cd bridge
 gradlew.bat runClient
 ```
-Ou `scripts\start-bridge.bat`. A instância fica em `bridge\run\client` (nunca usa seus saves reais). Alternativa: `gradlew.bat jar` e copiar `bridge\build\libs\worldforge_bridge-1.0.0.jar` para a pasta `mods` de uma instância NeoForge 21.1 de testes.
+Ou `scripts\start-bridge.bat`. A instância fica em `bridge\run\client` (nunca usa seus saves reais). Alternativa: `gradlew.bat jar` e copiar `bridge\build\libs\worldforge_bridge-1.1.0.jar` para a pasta `mods` de uma instância NeoForge 21.1 de testes.
 
 No editor: **Minecraft › Conectar ao Bridge… › Ler token da instância** (ou cole o token de `<pasta do jogo>\worldforge-bridge\session.json`) › **Conectar**. No menu principal do jogo já aparecem versão, mods e blocos; biomas/dimensões e amostras exigem um mundo aberto.
 
@@ -50,3 +50,7 @@ Salve o projeto (Ctrl+S). Em Exportar > Aplicar em projeto consumidor, autorize 
 ### Conflito externo e recuperação de projeto
 
 O editor exibe aviso quando o projeto salvo muda no disco. Baixe as alterações locais ou use Duplicar antes de abrir a versão do disco. Autosaves por sessão em `projects/<id>/autosaves/<sessão>.json`, além de `autosave.json`, podem ser abertos por Arquivo > Abrir arquivo. Os bytes substituídos ficam em `asset-history/<sha256>`. Ao recuperar um projeto com NBT, confira os hashes e reimporte os bytes correspondentes se necessário. Não apague a pasta antiga enquanto estiver migrando.
+
+## Mod Content Intelligence 1.1
+O navegador Conteúdo aceita catálogos persistentes de instâncias e modpacks. Abra o mundo relevante no Bridge, escolha um ID e sincronize. O catálogo serve ao editor, CLI e MCP mesmo offline.
+Consulte [o guia de ferramentas para agentes](docs/MCP_CONTENT_INTELLIGENCE.md) e o [changelog 1.1.0](CHANGELOG-1.1.0.md).

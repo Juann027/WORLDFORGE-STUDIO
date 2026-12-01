@@ -4,7 +4,7 @@ import type { ContentKind, FileMap } from '@worldforge/project-core';
 export interface BridgeHello {
   app: string; protocol: number; bridgeVersion: string; minecraft: string; loader: string; loaderVersion: string;
   mods: { id: string; version: string }[];
-  server: { running: boolean; levelName?: string; disposable?: boolean; players?: number; dimensions?: string[] };
+  server: { running: boolean; levelName?: string; disposable?: boolean; players?: number; dimensions?: string[]; packs?: string[] };
   operations: string[];
   limits: { maxPoints: number; maxSize: number; maxBody: number };
 }
@@ -28,7 +28,7 @@ export type { ContentKind };
 
 /** Item de /v1/content/{kind}. Campos extras variam por tipo (só dados, nunca assets). */
 export interface ContentItem {
-  id: string; ns: string; mod: string;
+  id: string; ns: string; mod: string; nameKey?: string; detailError?: string; modVersion?: string; translation?: string; semantic?: { name?: string; description?: string; purpose?: string; artisticPurpose?: string; mechanicalPurpose?: string; categories?: string[]; restrictions?: string[]; environments?: string[] };
   properties?: Record<string, string[]>; defaults?: Record<string, string>; color?: string; render?: 'cube' | 'complex'; fluid?: string; // block
   source?: boolean; block?: string; // fluid
   category?: string; width?: number; height?: number; // entity
@@ -37,7 +37,7 @@ export interface ContentItem {
   registry?: string; size?: number; values?: string[]; // tag
 }
 export interface ContentPage { kind: ContentKind; total: number; offset: number; limit: number; registry?: string; namespaces: Record<string, { count: number; mod: string }>; items: ContentItem[] }
-export interface ContentQuery { q?: string; ns?: string; mod?: string; offset?: number; limit?: number; registry?: string }
+export interface ContentQuery { q?: string; ns?: string; mod?: string; offset?: number; limit?: number; registry?: string; valuesLimit?: number }
 
 const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((ok, fail) => {
   const t = setTimeout(ok, ms);
@@ -58,7 +58,7 @@ export class BridgeClient {
         method: body === undefined ? 'GET' : 'POST',
         headers: { Authorization: `Bearer ${this.token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: ctl.signal,
+        signal: ctl.signal, redirect: 'error',
       });
     } catch (e) {
       throw new Error(diagnose(this.url, e, timeoutMs));

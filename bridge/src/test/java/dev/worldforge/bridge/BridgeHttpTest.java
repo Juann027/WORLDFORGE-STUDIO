@@ -58,6 +58,11 @@ class BridgeHttpTest {
         HttpResponse<String> zombie = call("GET", "/v1/content/entity?q=zombie&limit=50", "segredo", null, null);
         assertTrue(zombie.body().contains("\"category\":\"monster\"") && zombie.body().contains("\"height\""), zombie.body());
         assertTrue(call("GET", "/v1/content/fluid?q=water", "segredo", null, null).body().contains("\"block\":\"minecraft:water\""));
+        HttpResponse<String> item = call("GET", "/v1/content/item?q=diamond_sword", "segredo", null, null);
+        assertEquals(200, item.statusCode(), item.body());
+        assertTrue(item.body().contains("minecraft:diamond_sword") && item.body().contains("nameKey"), item.body());
+        assertEquals(409, call("GET", "/v1/content/template_pool", "segredo", null, null).statusCode());
+        assertEquals(409, call("GET", "/v1/content/dimension", "segredo", null, null).statusCode());
         assertEquals(409, call("GET", "/v1/content/biome", "segredo", null, null).statusCode());
         assertEquals(404, call("GET", "/v1/content/recipe", "segredo", null, null).statusCode());
         assertEquals(404, call("POST", "/v1/exec", "segredo", null, "{}").statusCode());

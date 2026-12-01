@@ -48,3 +48,6 @@ O arquivo de adoção é um objeto JSON que mapeia cada caminho relativo do paco
 Se houver interrupção, execute `recover` (ou Recuperar no editor). O journal determina a restauração do estado anterior. O lock de processo só é retomado automaticamente quando o PID não existe. Se arquivo/backup ou ledger divergir, conserve o journal e o backup; restaure os bytes esperados a partir de sua cópia antes de tentar de novo. Relatórios de recuperação têm sufixo `.recovery.json`. Rollback e recover não excluem backups.
 
 `expectedSha256` do MCP e do editor refere-se ao JSON exato no disco. Um projeto novo exige que o destino ainda não exista. AI/Delta não serão produzidos se um NBT necessário não estiver disponível ou não conferir. Para variantes Jigsaw de uma base Delta, preserve o NBT original de ambos os estados (o workspace mantém histórico por hash para substituições feitas pelo editor).
+
+## Mod Content Intelligence (1.1)
+O manifesto usa contentRefs vinculadas ao catálogo para inferir os mods e versões das referências efetivas. Campos de propriedade, categoria e semântica não alteram o recurso Minecraft. Namespaces sem dono conhecido recebem aviso de dependência a conferir. Apply/Delta e o journal permanecem os da 1.0. Guia MCP: [MCP_CONTENT_INTELLIGENCE.md](MCP_CONTENT_INTELLIGENCE.md).

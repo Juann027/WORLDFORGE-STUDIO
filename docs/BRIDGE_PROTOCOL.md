@@ -29,3 +29,9 @@ Amostragem (`Sampler.java`): passadas aninhadas 32² → 64² → 128² (fast/ba
 `/v1/apply` nunca escreve em mundo que não tenha o marcador `worldforge-disposable.json` e nunca sai de mundo não descartável (409). Worldgen alterado ⇒ hash novo ⇒ mundo novo (1.21.1 não recarrega worldgen). Teleporte roda na thread do servidor.
 
 `TerrainSample`: `{source, dimension, originX, originZ, step, width, depth, seaLevel, heights[], water[], biomePalette[], biomes[], surfacePalette[], surface[], surfaceSource?}` (linha-maior z→x; `heights` = Y do sólido mais alto sem fluido).
+
+## Extensão 1.1.0 (protocolo 1)
+- `/v1/hello.server.packs`: IDs dos packs selecionados com mundo aberto.
+- `/v1/content` acrescenta item, dimension, dimension_type, template_pool, processor_list, noise_settings, noise, configured_carver e damage_type. Block/item/entity podem incluir nameKey para traduções. Tags aceitam valuesLimit (1..4096, padrão 64).
+- Registries de datapack e dimensões continuam dependentes de mundo aberto (409). Blocos, itens, fluidos e entidades vêm dos registries estáticos.
+- O catálogo usa chamadas paginadas e Bearer local já existentes. Nenhum token é salvo no snapshot.

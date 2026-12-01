@@ -1,4 +1,6 @@
 // Cliente da API local de workspace. Se indisponível (ex.: build estático), o editor usa só autosave local + ZIP.
+import type { ContentPage, ContentQuery } from './bridge';
+import type { ContentKind } from '@worldforge/project-core';
 import { parseProject, serializeProject, sha256, type FileMap, type Project } from '@worldforge/project-core';
 
 async function req(path: string, init?: RequestInit): Promise<Response> {
@@ -8,7 +10,15 @@ async function req(path: string, init?: RequestInit): Promise<Response> {
 }
 
 const autosaveSession = globalThis.crypto.randomUUID();
+export interface CatalogInfo { id: string; instance: string; syncedAt: string; stale: boolean; count: number; unavailable: string[]; world?: string; online?: boolean }
 export const workspace = {
+  async catalogs(): Promise<{catalogs: CatalogInfo[]; instances: string[]}> { return (await req('catalogs')).json(); },
+  async catalogStatus(id: string): Promise<CatalogInfo> { return (await req('catalogs/' + encodeURIComponent(id) + '/status')).json(); },
+  async searchCatalog(id: string, kind: ContentKind, query: ContentQuery & {tag?: string; property?: string; value?: string}): Promise<ContentPage> {
+    const qs = new URLSearchParams(Object.entries({kind, ...query}).filter(([,v]) => v !== undefined && v !== '').map(([k,v]) => [k,String(v)]));
+    return (await req('catalogs/' + encodeURIComponent(id) + '/search?' + qs)).json();
+  },
+  async refreshCatalog(id: string, instance: string, metadata?: string, jars?: string[]): Promise<CatalogInfo> { return (await req('catalogs/' + encodeURIComponent(id) + '/refresh', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({instance, metadata, jars})})).json(); },
   async available(): Promise<boolean> { try { await req('health'); return true; } catch { return false; } },
   async list(): Promise<{ id: string; name: string; revision: number }[]> { return (await req('projects')).json(); },
   async projectSha(id: string): Promise<string | null> { try { return sha256(new Uint8Array(await (await req(`projects/${id}`)).arrayBuffer())); } catch (e) { if ((e as { status?: number }).status === 404) return null; throw e; } },

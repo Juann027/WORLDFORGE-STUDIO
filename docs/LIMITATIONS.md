@@ -33,3 +33,11 @@
 - Adoção por hash explícito inclusive para bytes idênticos. A detecção de mods no TOML verifica declarações, não resolução de versões em tempo de execução.
 - Autosave por sessão e cópia local em conflito; resolução manual pelo usuário. O Delta de uma variante Jigsaw exige os bytes originais; exportação AI completa é alternativa quando os bytes da base não existem.
 - Os novos limites Java ainda exigem verificação no jogo. A configuração Gradle nesta validação foi bloqueada pelo lock do cache.
+
+## Catálogos (1.1.0)
+- O catálogo é um snapshot, não uma leitura em tempo real de todos os dados. A abertura de outro mundo e alterações de versão/IDs de packs são detectadas pela comparação de hello. Mudanças internas de um datapack com o mesmo ID exigem sincronização. O prazo de desatualização é 24h.
+- Registries indisponíveis e entradas antigas mantidas podem ser consultados com avisos. A propriedade de um namespace é inferida pelo match com mod ID; namespaces alternativos sem dono conhecido exigem confirmação manual.
+- Tags capturam até 4.096 membros (64 com Bridge anterior). Busca por tag pode ser parcial. Metadados de JAR são declarações, não validação de comportamento. Apenas en_us.json e META-INF/worldforge-content.json são lidos dos JARs selecionados.
+- Referências de módulos e biomas são resolvidas pelo tipo e as referências de JSON arbitrário são best-effort. O formato legado contentRefs usa uma chave por ID; IDs iguais em registries diferentes devem ser consultados pelo tipo.
+- A sincronização do catálogo no editor exige o serviço local de desenvolvimento. CLI e MCP consultam o mesmo workspace independentemente do editor.
+- O Bridge 1.1 não foi compilado neste ambiente: Gradle falhou ao abrir o lock do cache do wrapper. Teste Minecraft real pendente.

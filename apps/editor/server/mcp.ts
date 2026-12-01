@@ -8,9 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { checkedPath } from '../../../packages/project-core/src/node/apply';
 import { MODULE_IDS, diffValues, importEntries, isTerrainDimension, parseProject, projectBiomes, serializeProject, validateProject, type Project } from '@worldforge/project-core';
 import { applyFor, buildPackage, compactPlan, loadProject, planFor } from './projectService';
+import { listCatalogs, listMods, searchCatalog, getContent, modSummary, refreshCatalog, validateRefs, configuredBridge, instances, catalogStatus, type Search, type Reference } from './catalog';
+import { CREATE_KINDS, createWorldgen, withCatalog, issues, catalogIssues } from './worldgenWorkflow';
+import { CONTENT_KINDS, type ContentKind } from '@worldforge/project-core';
 import { readUserConfig, resolveWorkspace, shaHex, writeProjectChecked } from './workspaceCore';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const MAX_TEXT = 16 * 1024;
 type Json = Record<string, unknown>;
 type Tool = { name: string; description: string; write?: boolean; inputSchema: Json; run: (a: Json) => unknown };
@@ -77,6 +80,10 @@ function summary(p: Project, sha: string) {
 export function createMcp(repoRoot: string) {
   const root = () => resolveWorkspace(repoRoot).root;
   const canWrite = () => process.env.WF_MCP_WRITE === '1' || readUserConfig().mcp?.allowWrite === true;
+  const catalog = str('Catalog ID (list_catalogs)', {pattern: '^[a-z0-9_-]{1,64}$'});
+  const kind = {type: 'string', enum: [...CONTENT_KINDS]};
+  const page = {offset: {type: 'integer', minimum: 0}, limit: {type: 'integer', minimum: 1, maximum: 100}};
+  const selected = (a: Json) => (a.catalog as string | undefined) ?? 'default';
   const tools: Tool[] = [
     { name: 'list_projects', description: 'Projetos do workspace (id, nome, namespace, revisão, sha256).', inputSchema: obj({}), run: () => {
       const d = join(root(), 'projects');
@@ -103,25 +110,26 @@ export function createMcp(repoRoot: string) {
       else throw new Error(`módulo desconhecido: ${mod}`);
       return compact(at(v, a.path as string | undefined));
     } },
-    { name: 'validate_project', description: 'Validação determinística (erros/avisos, até 50).', inputSchema: obj({ project: PROJECT }, ['project']), run: (a) => {
-      const is = validateProject(loadProject(root(), a.project as string).project);
+    { name: 'validate_project', description: 'Validação determinística (erros/avisos, até 50).', inputSchema: obj({ project: PROJECT, catalog }, ['project']), run: (a) => {
+      const is = issues(root(), loadProject(root(), a.project as string).project, a.catalog as string | undefined);
       return { errors: is.filter((i) => i.level === 'error').length, warnings: is.filter((i) => i.level === 'warning').length, issues: is.slice(0, 50).map((i) => ({ level: i.level, path: i.path, message: i.message })) };
     } },
     { name: 'patch_project', write: true, description: 'Altera o projeto com operações JSON Pointer. Exige expectedSha256 (de get_project_summary). Rejeita se criar novos erros de validação. dryRun=true só mostra o resultado.', inputSchema: obj({
-      project: PROJECT, expectedSha256: str('sha256 atual do projeto', { pattern: '^[0-9a-f]{64}$' }), dryRun: { type: 'boolean' },
+      project: PROJECT, catalog, expectedSha256: str('sha256 atual do projeto', { pattern: '^[0-9a-f]{64}$' }), dryRun: { type: 'boolean' },
       operations: { type: 'array', minItems: 1, maxItems: 100, items: obj({ op: { type: 'string', enum: ['set', 'remove', 'insert'] }, path: str('JSON Pointer, ex.: /modules/ores/ores/0/count'), value: {} }, ['op', 'path']) },
     }, ['project', 'expectedSha256', 'operations']), run: (a) => {
       const l = loadProject(root(), a.project as string);
       if (l.sha256 !== a.expectedSha256) throw new Error(`conflito: projeto mudou (sha256 atual ${l.sha256}); releia antes de alterar`);
-      const next = patch(l.project, a.operations as { op: string; path: string; value?: unknown }[]);
-      const errs = (p: Project) => validateProject(p).filter((i) => i.level === 'error').map((i) => `${i.path}: ${i.message}`);
+      const next = withCatalog(root(), patch(l.project, a.operations as { op: string; path: string; value?: unknown }[]), a.catalog as string | undefined);
+      const errs = (p: Project) => issues(root(), p).filter((i) => i.level === 'error').map((i) => `${i.path}: ${i.message}`);
       const before = new Set(errs(l.project)), added = errs(next).filter((e) => !before.has(e));
       if (added.length) throw new Error(`patch criaria erros de validação:\n- ${added.slice(0, 10).join('\n- ')}`);
       const changes = diffValues(l.project, next).slice(0, 30).map((c) => ({ op: c.op, path: c.path }));
-      if (a.dryRun) return { dryRun: true, changes };
+      const warnings = catalogIssues(root(), next).slice(0, 30);
+      if (a.dryRun) return { dryRun: true, changes, warnings };
       const saved = { ...next, meta: { ...next.meta, revision: l.project.meta.revision + 1 } };
       const sha = writeProjectChecked(l.dir, serializeProject(saved), l.sha256);
-      return { revision: saved.meta.revision, sha256: sha, changes };
+      return { revision: saved.meta.revision, sha256: sha, changes, warnings };
     } },
     { name: 'import_structure', write: true, description: 'Importa um Structure NBT de <workspace>/imports/ para o projeto (bytes ficam em assets/, nunca na resposta).', inputSchema: obj({ project: PROJECT, expectedSha256: str('sha256 atual do projeto', { pattern: '^[0-9a-f]{64}$' }), file: str('nome do arquivo .nbt dentro de <workspace>/imports/'), id: str('id da estrutura (a-z0-9_)', { pattern: '^[a-z0-9_]{1,64}$' }) }, ['project', 'expectedSha256', 'file']), run: (a) => {
       const imports = checkedPath(root(), 'imports'), f = checkedPath(imports, a.file as string);
@@ -147,6 +155,46 @@ export function createMcp(repoRoot: string) {
       const r = applyFor(root(), a as never);
       return { applyId: r.applyId, written: r.written, deleted: r.deleted, report: r.report, rollback: `npm run wf -- rollback "${r.plan.consumer}"` };
     } },
+    { name: 'list_catalogs', description: 'List cached catalogs and configured Minecraft instance IDs.', inputSchema: obj({}), run: () => ({catalogs: listCatalogs(root()), instances: instances()}) },
+    { name: 'list_mods', description: 'List installed mods and versions in a cached catalog.', inputSchema: obj({catalog, q: str('Mod ID query'), ...page}), run: a => listMods(root(), selected(a), a as Search) },
+    { name: 'search_content', description: 'Search indexed Minecraft IDs and declared metadata. Use get_content for details. Tag membership can be incomplete.', inputSchema: obj({catalog, kind, q: str('Text'), ns: str('Namespace'), mod: str('Mod ID'), registry: str('Tag registry'), tag: str('Tag ID'), property: str('Block property'), value: str('Property value'), ...page}), run: a => {
+      const {items, namespaces: _namespaces, ...result} = searchCatalog(root(), selected(a), a as Search);
+      return {...result, items: items.map(e => ({id: e.id, kind: e.kind, mod: e.mod, version: e.modVersion, registry: e.registry, category: e.category, stale: e.stale, name: (e.semantic?.name ?? e.translation)?.slice(0, 100)}))};
+    } },
+    { name: 'get_content', description: 'Registry facts, block properties, natural entity category and declared semantic metadata for one ID.', inputSchema: obj({catalog, kind, id: str('Resource ID'), registry: str('Tag registry'), ...page}, ['kind', 'id']), run: a => getContent(root(), selected(a), a.kind as ContentKind, a.id as string, a.registry as string | undefined, a.offset as number | undefined, a.limit as number | undefined) },
+    { name: 'get_mod_summary', description: 'Counts by registry and observed namespaces for one mod.', inputSchema: obj({catalog, mod: str('Mod ID')}, ['mod']), run: a => modSummary(root(), selected(a), a.mod as string) },
+    { name: 'catalog_status', description: 'Compare cached catalog with configured live Bridge, if available.', inputSchema: obj({catalog}), run: async a => {
+      const id = selected(a), cached = listCatalogs(root()).find(c => c.id === id);
+      if (!cached) throw new Error('Catalog not synchronized');
+      try { return await catalogStatus(root(), id, configuredBridge(repoRoot, cached.instance)); } catch { return {...cached, online: false}; }
+    } },
+    { name: 'refresh_catalog', write: true, description: 'Synchronize from a configured local Bridge. Optional metadata JSON and JAR filenames must be in workspace/imports.', inputSchema: obj({catalog, instance: str('Configured instance ID'), metadata: str('JSON filename'), jars: {type: 'array', maxItems: 16, items: {type: 'string'}}}), run: a => {
+      const id = selected(a), instance = (a.instance as string | undefined) ?? listCatalogs(root()).find(c => c.id === id)?.instance ?? 'default';
+      return refreshCatalog(root(), id, configuredBridge(repoRoot, instance), {instance, metadata: a.metadata as string | undefined, jars: a.jars as string[] | undefined});
+    } },
+    { name: 'validate_content_refs', description: 'Validate up to 100 typed IDs, blockstates and natural categories against cached registry facts; missing/stale data yields warnings.', inputSchema: obj({catalog, live: {type: 'boolean'}, refs: {type: 'array', minItems: 1, maxItems: 100, items: obj({id: str('Resource ID or blockstate'), kind, registry: str('Tag registry'), category: str('Natural entity category')}, ['id', 'kind'])}}, ['refs']), run: async a => {
+      const id = selected(a);
+      let confirmed = false;
+      if (a.live) {
+        try {
+          const cached = listCatalogs(root()).find(c=>c.id===id);
+          if (cached) { const status = await catalogStatus(root(), id, configuredBridge(repoRoot, cached.instance)); confirmed = status.online && !status.stale; }
+        } catch { /* offline validation */ }
+      }
+      return {results: validateRefs(root(), id, a.refs as Reference[], confirmed), liveVerified: confirmed};
+    } },
+    { name: 'create_worldgen', write: true, description: 'Create dimension, biome, ore, vegetation, spawn, structure or structure_set using existing defaults and small overrides. Requires expectedSha256.', inputSchema: obj({project: PROJECT, expectedSha256: str('Current project SHA256', {pattern: '^[0-9a-f]{64}$'}), catalog, kind: {type: 'string', enum: [...CREATE_KINDS]}, id: str('New ID'), preset: str('Terrain preset / vegetation kind'), values: {type: 'object'}, dryRun: {type: 'boolean'}}, ['project', 'expectedSha256', 'kind', 'id']), run: a => {
+      const l = loadProject(root(), a.project as string);
+      if (l.sha256 !== a.expectedSha256) throw new Error('Conflict: project changed');
+      const next = withCatalog(root(), createWorldgen(l.project, a.kind as string, a.id as string, a.values as Json | undefined, a.preset as string | undefined), a.catalog as string | undefined);
+      const before = new Set(issues(root(), l.project).filter(i => i.level === 'error').map(i => i.path + ': ' + i.message));
+      const errors = issues(root(), next).filter(i => i.level === 'error' && !before.has(i.path + ': ' + i.message));
+      if (errors.length) throw new Error(JSON.stringify(errors.slice(0, 10)));
+      const warnings = catalogIssues(root(), next).slice(0, 30);
+      if (a.dryRun) return {dryRun: true, id: a.id, warnings};
+      next.meta.revision = l.project.meta.revision + 1;
+      return {id: a.id, revision: next.meta.revision, sha256: writeProjectChecked(l.dir, serializeProject(next), l.sha256), warnings};
+    } },
   ];
 
   const validateArgs = (t: Tool, a: Json) => {
@@ -158,7 +206,8 @@ export function createMcp(repoRoot: string) {
       if (d.type === 'string' && (typeof v !== 'string' || (d.pattern && !new RegExp(d.pattern as string).test(v)) || (d.enum && !(d.enum as string[]).includes(v)))) throw new Error(`argumento inválido: ${k}`);
       if (d.type === 'boolean' && typeof v !== 'boolean') throw new Error(`argumento inválido: ${k}`);
       if (d.type === 'object' && (!v || typeof v !== 'object' || Array.isArray(v))) throw new Error('argumento inválido: ' + k);
-      if (d.type === 'array' && !Array.isArray(v)) throw new Error(`argumento inválido: ${k}`);
+      if (d.type === 'integer' && (!Number.isSafeInteger(v) || typeof v !== 'number' || v < Number(d.minimum ?? -Infinity) || v > Number(d.maximum ?? Infinity))) throw new Error('Invalid integer: ' + k);
+      if (d.type === 'array' && (!Array.isArray(v) || v.length > Number(d.maxItems ?? Infinity) || v.length < Number(d.minItems ?? 0))) throw new Error(`argumento inválido: ${k}`);
     }
   };
 

@@ -4,7 +4,7 @@ import type { ContentItem, ContentPage } from '../lib/bridge';
 import { useEditor } from '../state/context';
 import { averageColor, gunzip, readArchive } from '../lib/files';
 import { summarizeStructureNbt } from '@worldforge/worldgen';
-import { workspace } from '../lib/workspace';
+import { workspace, type CatalogInfo } from '../lib/workspace';
 import { blockColor } from '../lib/colors';
 
 export function AssetPalette() {
@@ -79,28 +79,28 @@ export function AssetPalette() {
     // Campos da aba Ores ("ore:<id>:…"): independem da seleção da hierarquia.
     if (ed.activeBlockField?.startsWith('ore:')) {
       const field = ed.activeBlockField;
-      return ed.apply(`Ores: ${field} = ${blockId}`, (q) => ({ ...setOreField(q, field, blockId), ...(ref ? { contentRefs: { ...q.contentRefs, [blockId.replace(/^#/, '')]: ref } } : {}) }));
+      return ed.apply(`Ores: ${field} = ${blockId}`, (q) => ({ ...setOreField(q, field, blockId), ...(ref ? { ...(typeof ref.catalog === 'string' ? {meta: {...q.meta, contentCatalog: ref.catalog}} : {}), contentRefs: { ...q.contentRefs, [blockId.replace(/^#/, '')]: ref } } : {}) }));
     }
     // Aba Mob Spawns ("spawn:<id>:entity|biome").
     if (ed.activeBlockField?.startsWith('spawn:')) {
       const field = ed.activeBlockField;
-      return ed.apply(`Mob Spawns: ${field} = ${blockId}`, (q) => ({ ...setSpawnField(q, field, blockId), ...(ref ? { contentRefs: { ...q.contentRefs, [blockId]: ref } } : {}) }));
+      return ed.apply(`Mob Spawns: ${field} = ${blockId}`, (q) => ({ ...setSpawnField(q, field, blockId), ...(ref ? { ...(typeof ref.catalog === 'string' ? {meta: {...q.meta, contentCatalog: ref.catalog}} : {}), contentRefs: { ...q.contentRefs, [blockId]: ref } } : {}) }));
     }
     // Aba Vegetation ("veg:<id>:…").
     if (ed.activeBlockField?.startsWith('veg:')) {
       const field = ed.activeBlockField;
-      return ed.apply(`Vegetation: ${field} = ${blockId}`, (q) => ({ ...setVegetationField(q, field, blockId), ...(ref ? { contentRefs: { ...q.contentRefs, [blockId.replace(/^#/, '')]: ref } } : {}) }));
+      return ed.apply(`Vegetation: ${field} = ${blockId}`, (q) => ({ ...setVegetationField(q, field, blockId), ...(ref ? { ...(typeof ref.catalog === 'string' ? {meta: {...q.meta, contentCatalog: ref.catalog}} : {}), contentRefs: { ...q.contentRefs, [blockId.replace(/^#/, '')]: ref } } : {}) }));
     }
     // Aba Structures ("structure:<id>:…" / "set:<id>:add").
     if (ed.activeBlockField?.startsWith('structure:') || ed.activeBlockField?.startsWith('set:')) {
       const field = ed.activeBlockField;
-      return ed.apply(`Structures: ${field} = ${blockId}`, (q) => ({ ...setStructureField(q, field, blockId), ...(ref ? { contentRefs: { ...q.contentRefs, [blockId]: ref } } : {}) }));
+      return ed.apply(`Structures: ${field} = ${blockId}`, (q) => ({ ...setStructureField(q, field, blockId), ...(ref ? { ...(typeof ref.catalog === 'string' ? {meta: {...q.meta, contentCatalog: ref.catalog}} : {}), contentRefs: { ...q.contentRefs, [blockId]: ref } } : {}) }));
     }
     if (!ed.activeBlockField || ed.selection.kind !== 'dimension') return ed.notify('Clique primeiro num campo de bloco no Inspector.');
     const idx = ed.selection.index, field = ed.activeBlockField;
     ed.apply(`Paleta: ${field} = ${blockId}`, (q) => ({
       ...q,
-      ...(ref ? { contentRefs: { ...q.contentRefs, [blockId]: ref } } : {}),
+      ...(ref ? { ...(typeof ref.catalog === 'string' ? {meta: {...q.meta, contentCatalog: ref.catalog}} : {}), contentRefs: { ...q.contentRefs, [blockId]: ref } } : {}),
       dimensions: q.dimensions.map((d, i) => (i === idx && isTerrainDimension(d) ? { ...d, preset: { ...d.preset, params: field.startsWith('layer:')
         // Campo de camada personalizada: "layer:<id>" (mesma paleta/navegador de conteúdo, mesmo passo do histórico).
         // "layer:<id>" = bloco/fallback da camada; "layer:<id>:mix:<j>" = material j da mistura.
@@ -154,7 +154,7 @@ export function AssetPalette() {
 }
 
 const KIND_LABEL: Record<ContentKind, string> = {
-  block: 'Blocos', fluid: 'Fluidos', entity: 'Entidades', biome: 'Biomas', tag: 'Tags', structure: 'Estruturas', structure_set: 'Structure sets',
+  block: 'Blocos', item: 'Itens', dimension: 'Dimensões', dimension_type: 'Dimension types', template_pool: 'Template pools', processor_list: 'Processor lists', noise_settings: 'Noise settings', noise: 'Noise', configured_carver: 'Configured carvers', damage_type: 'Damage types', fluid: 'Fluidos', entity: 'Entidades', biome: 'Biomas', tag: 'Tags', structure: 'Estruturas', structure_set: 'Structure sets',
   configured_feature: 'Configured features', placed_feature: 'Placed features', density_function: 'Density functions',
 };
 const PAGE = 100;
@@ -170,41 +170,82 @@ function ContentBrowser({ pick }: { pick: (id: string, ref?: ContentRef) => void
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<ContentPage | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [catalogs, setCatalogs] = useState<CatalogInfo[]>([]);
+  const [instances, setInstances] = useState(['default']);
+  const [catalog, setCatalog] = useState('');
+  const [instance, setInstance] = useState('default');
+  const [newId, setNewId] = useState('default');
+  const [metadataFile, setMetadataFile] = useState('');
+  const [jarFiles, setJarFiles] = useState('');
+  const [status, setStatus] = useState<CatalogInfo | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [tag, setTag] = useState('');
+  const [property, setProperty] = useState('');
+  const [value, setValue] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => { workspace.catalogs().then(r => { setCatalogs(r.catalogs); setInstances(r.instances); }).catch(() => undefined); }, [refresh]);
+  useEffect(() => {
+    setStatus(null);
+    if (!catalog) return;
+    let active = true;
+    workspace.catalogStatus(catalog).then(r => { if (active) setStatus(r); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [catalog, refresh, ed.bridge.hello, ed.bridge.client]);
+  const sync = async () => {
+    const id = catalog || newId;
+    setSyncing(true); setError(null);
+    try { await workspace.refreshCatalog(id, catalogs.find(c => c.id === id)?.instance ?? instance, metadataFile || undefined, jarFiles ? jarFiles.split(',').map(s => s.trim()).filter(Boolean) : undefined); setCatalog(id); setRefresh(n => n+1); }
+    catch (e) { setError(String((e as Error).message)); }
+    finally { setSyncing(false); }
+  };
   const client = ed.bridge.client;
   const world = ed.bridge.hello?.server.levelName;
-  useEffect(() => setOffset(0), [kind, q, ns, mod, registry]);
+  useEffect(() => setOffset(0), [kind, q, ns, mod, registry, catalog, tag, property, value]);
   useEffect(() => {
-    if (!client) return;
+    if (!client && !catalog) { setPage(null); return; }
     let live = true;
-    const t = setTimeout(() => client.content(kind, { q: q.toLowerCase(), ns, mod, offset, limit: PAGE, ...(kind === 'tag' ? { registry } : {}) })
+    const query = { q: q.toLowerCase(), ns, mod, offset, limit: PAGE, ...(kind === 'tag' ? { registry } : {}) };
+    const t = setTimeout(() => (catalog ? workspace.searchCatalog(catalog, kind, {...query, tag, property, value}) : client!.content(kind, query))
       .then((p) => { if (live) { setPage(p); setError(null); } })
       .catch((e) => { if (live) { setPage(null); setError(String((e as Error).message)); } }), 250);
     return () => { live = false; clearTimeout(t); };
-  }, [client, kind, q, ns, mod, registry, offset, world]);
-  if (!client) return <p className="hint">Conecte o Bridge para consultar o conteúdo dos mods carregados.</p>;
+  }, [client, kind, q, ns, mod, registry, offset, world, catalog, tag, property, value, refresh]);
   const versions = new Map((ed.bridge.hello?.mods ?? []).map((m) => [m.id, m.version]));
   const refOf = (it: ContentItem, k: ContentKind): ContentRef => ({
-    kind: k, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}),
+    kind: k, mod: it.mod === 'datapack' ? it.ns : it.mod, ownership: it.mod === 'datapack' ? 'unknown' : 'namespace-match', ...(catalog ? {catalog} : {}), ...(it.registry ? {registry: it.registry} : {}), ...((it.modVersion ?? versions.get(it.mod)) && it.mod !== 'minecraft' ? { modVersion: it.modVersion ?? versions.get(it.mod) } : {}),
     ...(it.properties ? { properties: it.properties } : {}), ...(it.color ? { color: it.color } : {}), ...(it.render ? { render: it.render } : {}),
   });
   const choose = (it: ContentItem) => {
     if (kind === 'block') return pick(it.id, refOf(it, 'block'));
-    if (kind === 'fluid' && it.block) return pick(it.block, { kind: 'fluid', mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}) });
+    if (kind === 'fluid' && it.block) return pick(it.block, refOf(it, 'fluid'));
     const text = kind === 'tag' ? `#${it.id}` : it.id;
     // Aba Ores: tags/biomas/placed_features vão direto ao campo ativo (mesmo navegador de conteúdo).
-    if (ed.activeBlockField?.startsWith('ore:') && (kind === 'tag' || kind === 'biome' || kind === 'placed_feature')) return pick(text, { kind, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}) });
-    if (ed.activeBlockField?.startsWith('spawn:') && (kind === 'entity' || kind === 'biome')) return pick(it.id, { kind, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}), ...(kind === 'entity' ? { category: it.category, width: it.width, height: it.height } : {}) });
-    if (ed.activeBlockField?.startsWith('veg:') && (kind === 'tag' || kind === 'biome' || kind === 'placed_feature')) return pick(text, { kind, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}) });
-    if ((ed.activeBlockField?.startsWith('structure:') || ed.activeBlockField?.startsWith('set:')) && (kind === 'biome' || kind === 'structure')) return pick(it.id, { kind, mod: it.mod, ...(versions.get(it.mod) && it.mod !== 'minecraft' ? { modVersion: versions.get(it.mod) } : {}) });
+    if (ed.activeBlockField?.startsWith('ore:') && (kind === 'tag' || kind === 'biome' || kind === 'placed_feature')) return pick(text, refOf(it, kind));
+    if (ed.activeBlockField?.startsWith('spawn:') && (kind === 'entity' || kind === 'biome')) return pick(it.id, { ...refOf(it, kind), ...(kind === 'entity' ? { category: it.category, width: it.width, height: it.height } : {}) });
+    if (ed.activeBlockField?.startsWith('veg:') && (kind === 'tag' || kind === 'biome' || kind === 'placed_feature')) return pick(text, refOf(it, kind));
+    if ((ed.activeBlockField?.startsWith('structure:') || ed.activeBlockField?.startsWith('set:')) && (kind === 'biome' || kind === 'structure')) return pick(it.id, refOf(it, kind));
     navigator.clipboard?.writeText(text).then(() => ed.notify(`${text} copiado (editores de ${KIND_LABEL[kind].toLowerCase()} ainda não disponíveis).`)).catch(() => ed.notify(text));
   };
   const nsList = Object.entries(page?.namespaces ?? {});
   return (
     <>
       <div className="content-filters">
+        <select value={catalog} onChange={e => { setCatalog(e.target.value); setNs(''); setMod(''); }} title="Catálogo">
+          <option value="">Bridge ao vivo</option>
+          {catalogs.map(c => <option key={c.id} value={c.id}>{c.id} ({c.count})</option>)}
+        </select>
+        {!catalog && <><input value={newId} onChange={e => setNewId(e.target.value)} placeholder="ID do novo catálogo"/><select value={instance} onChange={e => setInstance(e.target.value)}>{instances.map(i => <option key={i}>{i}</option>)}</select></>}
+        <input placeholder="metadata JSON (imports/) opcional" value={metadataFile} onChange={e => setMetadataFile(e.target.value)}/>
+        <input placeholder="JARs em imports/ separados por vírgula" value={jarFiles} onChange={e => setJarFiles(e.target.value)}/>
+        <button disabled={syncing || !/^[a-z0-9_-]{1,64}$/.test(catalog || newId)} onClick={() => void sync()}>{syncing ? 'Sincronizando…' : 'Sincronizar catálogo'}</button>
+        {status && <p className="hint small">{status.online ? 'Online' : 'Offline'} · {status.stale ? 'Desatualizado' : 'Snapshot salvo'} · {status.unavailable.length} registries indisponíveis · {new Date(status.syncedAt).toLocaleString()}</p>}
+        {!catalog && !client && <p className="hint">Selecione um catálogo salvo ou conecte o Bridge.</p>}
+      </div>
+      <div className="content-filters">
         <select value={kind} onChange={(e) => setKind(e.target.value as ContentKind)}>{CONTENT_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select>
         {kind === 'tag' && <select value={registry} title="Registry das tags" onChange={(e) => setRegistry(e.target.value)}>{['block', 'item', 'fluid', 'entity', 'biome', 'structure', 'configured_feature', 'placed_feature'].map((r) => <option key={r}>{r}</option>)}</select>}
         <input placeholder="buscar nome…" value={q} onChange={(e) => setQ(e.target.value)} />
+        {catalog && <><input placeholder="tag" value={tag} onChange={e => setTag(e.target.value)}/><input placeholder="propriedade" value={property} onChange={e => setProperty(e.target.value)}/><input placeholder="valor" value={value} onChange={e => setValue(e.target.value)}/></>}
         <select value={ns} title="Namespace" onChange={(e) => setNs(e.target.value)}><option value="">todos namespaces</option>{nsList.map(([n, f]) => <option key={n} value={n}>{n} ({f.count})</option>)}</select>
         <select value={mod} title="Mod" onChange={(e) => setMod(e.target.value)}><option value="">todos mods</option>{[...new Set(nsList.map(([, f]) => f.mod))].sort().map((m) => <option key={m} value={m}>{m}</option>)}</select>
       </div>
@@ -213,7 +254,7 @@ function ContentBrowser({ pick }: { pick: (id: string, ref?: ContentRef) => void
         {page?.items.map((it) => (
           <div key={it.id} className="content-item" title={describe(it)} onClick={() => choose(it)}>
             <span className="chip" style={{ background: it.color ?? blockColor(it.id, ed.blockColors), borderRadius: it.render === 'complex' ? 0 : undefined, outline: it.render === 'complex' ? '1px dashed #aaa' : undefined }} />
-            <span className="name">{it.id}</span>
+            <span className="name">{it.semantic?.name ?? it.translation ?? it.id}{(it.semantic?.name || it.translation) && <small> {it.id}</small>}</span>
             <small>{summary(it)}</small>
           </div>
         ))}
@@ -239,6 +280,8 @@ function summary(it: ContentItem): string {
 
 function describe(it: ContentItem): string {
   const lines = [it.id, `mod: ${it.mod}`];
+  if (it.translation) lines.push('Tradução JAR: ' + it.translation);
+  if (it.semantic) lines.push('Metadados declarados: ' + JSON.stringify(it.semantic));
   if (it.properties) for (const [k, v] of Object.entries(it.properties)) lines.push(`${k} = ${v.join(' | ')} (padrão ${it.defaults?.[k]})`);
   if (it.render) lines.push(it.render === 'cube' ? 'cubo simples (cor representativa)' : 'forma complexa: no editor vira cubo de cor; o Minecraft renderiza o modelo real');
   if (it.width !== undefined) lines.push(`placeholder ${it.width}×${it.height} blocos (modelo/animação só no Minecraft)`);

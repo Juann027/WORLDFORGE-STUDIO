@@ -1,5 +1,7 @@
 // API local de arquivos do editor (plugin do Vite). Só escuta em 127.0.0.1 (ver vite.config.ts).
 // Pasta: WF_WORKSPACE > ~/.worldforge/config.json > <repo>/workspace (ver workspaceCore.ts). Nunca toca saves do Minecraft.
+import type { Search } from './catalog';
+type CatalogService = typeof import('./catalog');
 import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -29,6 +31,7 @@ function inside(root: string, rel: string): string {
 }
 
 export function workspaceApi(repoRoot: string): Plugin {
+  let loadCatalog: (() => Promise<CatalogService>) | null = null;
   let loadSvc: (() => Promise<Svc>) | null = null;
   const svc = () => { if (!loadSvc) throw new Error('serviço indisponível neste modo (use npm run dev ou a CLI)'); return loadSvc(); };
   const handler = async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
@@ -75,6 +78,34 @@ export function workspaceApi(repoRoot: string): Plugin {
         const from = resolve(b.from ?? url.searchParams.get('from') ?? ws.legacy);
         if (m === 'GET') return send(200, { from, to: root, plan: migrationPlan(from, root) });
         if (m === 'POST') return send(200, migrate(from, root, b.projects));
+      }
+      if (parts[0] === 'catalogs') {
+        if (!loadCatalog) return send(503, {error: 'Catalog service requires npm run dev'});
+        const {listCatalogs, instances, searchCatalog, configuredBridge, refreshCatalog, catalogStatus} = await loadCatalog();
+        // Catalog writes only accept same-origin JSON from the local editor.
+        const origin = req.headers.origin;
+        if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '') || (origin && origin !== 'http://' + req.headers.host)) return send(403, {error: 'Origin not allowed'});
+        if (m === 'GET' && parts.length === 1) return send(200, {catalogs: listCatalogs(root), instances: instances()});
+        const id = parts[1];
+        if (!ID.test(id ?? '')) return send(400, {error: 'Invalid catalog ID'});
+        if (m === 'GET' && parts[2] === 'search') {
+          const q = Object.fromEntries(url.searchParams) as Search;
+          if (q.offset !== undefined) q.offset = Number(q.offset);
+          if (q.limit !== undefined) q.limit = Number(q.limit);
+          return send(200, searchCatalog(root, id, q));
+        }
+        const saved = listCatalogs(root).find(c => c.id === id);
+        if (m === 'GET' && parts[2] === 'status') {
+          if (!saved) return send(404, {error: 'Catalog not synchronized'});
+          try { return send(200, await catalogStatus(root, id, configuredBridge(repoRoot, saved.instance))); }
+          catch { return send(200, {...saved, online: false}); }
+        }
+        if (m === 'POST' && parts[2] === 'refresh') {
+          if (!req.headers['content-type']?.startsWith('application/json')) return send(415, {error: 'JSON required'});
+          const b = JSON.parse((await readBody(req)).toString('utf8'));
+          const instance = b.instance ?? saved?.instance ?? 'default';
+          return send(200, await refreshCatalog(root, id, configuredBridge(repoRoot, instance), {instance, metadata: b.metadata, jars: b.jars}));
+        }
       }
       if (parts[0] === 'bridge-session') {
         const gameDir = url.searchParams.get('gameDir') || readUserConfig().mcInstance || join(repoRoot, 'bridge', 'run', 'client');
@@ -161,7 +192,7 @@ export function workspaceApi(repoRoot: string): Plugin {
   };
   return {
     name: 'worldforge-workspace-api',
-    configureServer: (s) => { loadSvc = () => s.ssrLoadModule(join(repoRoot, 'apps/editor/server/projectService.ts')) as Promise<Svc>; s.middlewares.use(handler); },
+    configureServer: (s) => { loadCatalog = () => s.ssrLoadModule(join(repoRoot, 'apps/editor/server/catalog.ts')) as Promise<CatalogService>; loadSvc = () => s.ssrLoadModule(join(repoRoot, 'apps/editor/server/projectService.ts')) as Promise<Svc>; s.middlewares.use(handler); },
     configurePreviewServer: (s) => { s.middlewares.use(handler); },
   };
 }

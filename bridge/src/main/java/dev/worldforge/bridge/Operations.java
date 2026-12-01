@@ -70,6 +70,9 @@ final class Operations {
             JsonArray dims = new JsonArray();
             server.levelKeys().forEach(k -> dims.add(k.location().toString()));
             srv.add("dimensions", dims);
+            JsonArray packs = new JsonArray();
+            server.getPackRepository().getSelectedIds().stream().sorted().forEach(packs::add);
+            srv.add("packs", packs);
         }
         o.add("server", srv);
         JsonArray opsArr = new JsonArray();

@@ -101,6 +101,7 @@ export function validateProject(p: Project): Issue[] {
   out.push(...validateStructures(p));
   out.push(...validateVegetationModule(p));
   out.push(...validateSpawns(p));
+  for (const [id,ref] of Object.entries(p.contentRefs ?? {})) if (ref?.ownership === 'unknown') out.push({level:'warning',path:'contentRefs.'+id,message:'Namespace sem proprietário verificado; confira a dependência manualmente.'});
   const cal = calamidadeRequirements(p.modules.calamidade);
   if (cal.dependency && !p.dependencies.some((d) => d.id === cal.dependency!.id)) out.push({ level: 'warning', path: 'dependencies', message: 'Calamidade habilitado sem dependência declarada (será adicionada na exportação).' });
   return out;

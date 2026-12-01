@@ -103,3 +103,9 @@ Inspector/aba Biomes → `apply()` (histórico) → `Project` → `previewTerrai
 - Novo preset: entrada em `TERRAIN_PRESETS` (`terrain.ts`; forma nova = ramo em `generateTerrain`/`previewTerrain`) + caso em `WorldgenPresetsTest` se tiver asserção própria.
 - Novo módulo (ores, structures…): reservar em `modules.<id>`; tab já existe em `ModulePanels.tsx`.
 - Nova operação do Bridge: `Operations.java` + switch em `BridgeServer.handle` + `apps/editor/src/lib/bridge.ts` + `BRIDGE_PROTOCOL.md`.
+
+## Mod Content Intelligence (1.1.0)
+- `apps/editor/server/catalog.ts`: snapshots persistentes `workspace/catalogs/<id>.json`, índices por registry/ID, paginação e metadados declarados. Integra BridgeClient (/v1/hello + /v1/content), CLI, MCP e API de workspace.
+- `apps/editor/server/worldgenWorkflow.ts`: criação compacta usando presets/templates, vinculação de catálogo no projeto, contentRefs e validação associada.
+- `AssetPalette.tsx`: navegador existente com seleção de catálogo, filtros, sincronização e fallback ao vivo.
+- Guia de ferramentas: [MCP_CONTENT_INTELLIGENCE.md](MCP_CONTENT_INTELLIGENCE.md).
