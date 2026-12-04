@@ -1,0 +1,18 @@
+{
+  "format": "worldforge-composition",
+  "version": 1,
+  "id": "realm",
+  "dimension": "realm",
+  "recipe": "worldforge:fantasy_realm",
+  "params": {
+    "amplitude": 80
+  },
+  "overrides": {
+    "sky_islands": {
+      "density": 0.5
+    }
+  },
+  "disable": [
+    "fauna"
+  ]
+}

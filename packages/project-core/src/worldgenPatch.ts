@@ -10,6 +10,7 @@ import { importedDimensionResources } from './worldgenImport';
 import { densityComponents } from '@worldforge/worldgen';
 import { defaultSalt } from '@worldforge/worldgen';
 import type { Project, TerrainPreset } from './schema';
+import { buildResources } from './exports';
 import { COMPOSITION_OPS, COMPOSITION_OPS_SCHEMA, applyCompositionOp, type CompositionOp } from './composition/ops';
 
 export const PATCH_FORMAT = 'worldforge-patch';
@@ -413,9 +414,9 @@ export function applyWorldgenPatch(project: Project, patch: WorldgenPatch | unkn
         default: {
           if ((COMPOSITION_OPS as readonly string[]).includes(o.op)) {
             const r = applyCompositionOp(p, o as unknown as CompositionOp);
-            const before = new Set(Object.entries(p.resources).map(([k, v]) => k + '\u0000' + JSON.stringify(v)));
-            for (const [k, v] of Object.entries(r.project.resources)) if (!before.has(k + '\u0000' + JSON.stringify(v))) touched.add(k);
-            for (const k of Object.keys(p.resources)) if (!(k in r.project.resources)) touched.add(k);
+            // recursos EXPORTADOS (inclui o worldgen gerado de dimensões WorldForge, não só p.resources)
+            const before = buildResources(p), after = buildResources(r.project);
+            for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) if (before[k] !== after[k]) touched.add(k);
             changes.push({ op: o.op, resource: `composition:${r.composition ?? '-'}`, path: [], after: r.result ? { instances: r.result.instances.length, emitted: r.result.emitted.length } : undefined });
             for (const d of r.diagnostics) if (d.level === 'warning') warnings.push(`${at}: ${d.path}: ${d.message}`);
             p = r.project;

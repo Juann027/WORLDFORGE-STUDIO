@@ -8,7 +8,7 @@ import { resolveWorkspace } from '../../../apps/editor/server/workspaceCore';
 import type { ContentKind } from './schema';
 import { apply, planApply, planText, checkedPath, readPackage, recover, rollback, type Layout } from './node/apply';
 import { applyWorldgenPatch, changeSet, guessWorldgenPath, importEntries, projectFromWorldgen, selectiveExport, verifyRoundTrip, worldgenContext, EXPORT_MODES, type ExportMode, type ImportEntry } from './index';
-import { discoverModules, exportRecipe, importLibrary, moduleSchema, registryFor } from './composition';
+import { configuredModule, discoverModules, exportRecipe, importLibrary, moduleSchema, recipeFromComposition, registryFor } from './composition';
 import { sha256, aiContextExport, binaryResources, createProject, deltaExport, fullProjectExport, minecraftExport, parseProject, serializeProject, validateProject, type FileMap } from './index';
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -152,6 +152,18 @@ switch (cmd) {
     else { const r = discoverModules(reg, { category: opt('category'), q: opt('q'), limit: 100 }); for (const m of r.items) console.log(`${m.id.padEnd(40)} ${m.cat.padEnd(12)} ${m.ai}`); for (const x of reg.recipes()) console.log(`${x.id.padEnd(40)} recipe       ${x.ai ?? x.title}`); }
     break;
   }
+  case 'recipe-save': { // wf recipe-save proj.json <composição> ns:id [--title t] — mesma lógica de save_recipe (MCP)
+    const p = load(args[0]); const recipe = recipeFromComposition(p, args[1], { id: args[2], title: opt('title') });
+    const r = applyWorldgenPatch(p, { format: 'worldforge-patch', version: 1, ops: [{ op: 'library.save', recipes: [recipe] }] });
+    r.project.meta.revision++; writeFileSync(args[0], serializeProject(r.project)); console.log(`receita ${recipe.id} (${recipe.modules.length} instâncias) → ${args[0]}`);
+    break;
+  }
+  case 'module-save': { // wf module-save proj.json <base ns:id> <novo ns:id> '{"param":valor}' [--title t] — módulo configurado (extends)
+    const p = load(args[0]); const m = configuredModule(registryFor(p), args[1], args[2], JSON.parse(args[3] ?? '{}'), opt('title'));
+    const r = applyWorldgenPatch(p, { format: 'worldforge-patch', version: 1, ops: [{ op: 'library.save', modules: [m] }] });
+    r.project.meta.revision++; writeFileSync(args[0], serializeProject(r.project)); console.log(`módulo ${m.id} (extends ${args[1]}) → ${args[0]}`);
+    break;
+  }
   case 'recipe-export': { // wf recipe-export proj.json ns:id --out bundle.json
     const p = load(args[0]); const out = opt('out') ?? `${args[1].replace(/[:/]/g, '_')}.json`;
     writeFileSync(out, JSON.stringify(exportRecipe(registryFor(p), args[1], p.meta.namespace), null, 2) + '\n'); console.log(`→ ${out}`);
@@ -224,5 +236,6 @@ switch (cmd) {
       '     wf changes <proj> [--all] · wf patch <proj> <patch.json> [--dry-run] [--out f] · wf context <proj> --target dimension:<id>,biome:<id>,@kind/ns:id [--out f]',
       '     wf plan-apply <pacote> <consumidor> [--layout mod|datapack] [--allow-remove] [--allow-missing-deps] [--json]   (exit 2 = conflito, 3 = remoção a autorizar)',
       '     wf apply <pacote> <consumidor> [--expect-plan <sha256>] [mesmas opções]   ·   wf rollback <consumidor> [--id <applyId>]',
+      '1.5: wf modules [proj] [--category c] [--q t] [--id ns:id] · wf patch <proj> <composição.json> · wf module-save <proj> <base> <ns:id> <json> · wf recipe-save <proj> <composição> <ns:id> · wf recipe-export <proj> <ns:id> --out f · wf recipe-import <proj> <pacote> [--out f]',
     ].join('\n'));
 }

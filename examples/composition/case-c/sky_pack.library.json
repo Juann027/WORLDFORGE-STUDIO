@@ -1,0 +1,77 @@
+{
+  "format": "worldforge-library",
+  "version": 1,
+  "namespace": "alpha",
+  "modules": [
+    {
+      "ai": "Sky islands band: altitude [min,max], density 0..1, size.",
+      "category": "terrain",
+      "description": "Faixa de ilhas flutuantes (densidade 3D) entre duas altitudes; une-se ao solo.",
+      "emit": [],
+      "extends": "worldforge:floating_islands",
+      "format": "worldforge-module",
+      "id": "alpha:high_isles",
+      "moduleVersion": "1.0.0",
+      "params": {
+        "altitude": {
+          "ai": "faixa vertical [min,max]",
+          "default": [
+            200,
+            300
+          ],
+          "max": 2032,
+          "min": -512,
+          "type": "range",
+          "unit": "Y"
+        },
+        "density": {
+          "ai": "0 rare, 1 dense",
+          "default": 0.5,
+          "max": 1,
+          "min": 0,
+          "type": "number"
+        }
+      },
+      "title": "High isles",
+      "version": 1
+    }
+  ],
+  "recipes": [
+    {
+      "create": {
+        "preset": "worldforge:ocean_islands"
+      },
+      "format": "worldforge-recipe",
+      "id": "alpha:sky_pack",
+      "modules": [
+        {
+          "id": "isles",
+          "module": "alpha:high_isles"
+        },
+        {
+          "id": "life",
+          "module": "worldforge:floating_island_ecosystem",
+          "params": {
+            "altitude": [
+              200,
+              300
+            ]
+          }
+        },
+        {
+          "id": "veg",
+          "module": "worldforge:ground_vegetation",
+          "params": {
+            "biomes": [
+              "@life"
+            ],
+            "flower": "minecraft:allium"
+          }
+        }
+      ],
+      "namespace": "alpha",
+      "title": "Sky pack",
+      "version": 1
+    }
+  ]
+}

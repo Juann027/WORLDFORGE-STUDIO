@@ -1,0 +1,23 @@
+{
+  "format": "worldforge-patch",
+  "version": 1,
+  "ops": [
+    {
+      "op": "module.set",
+      "id": "islands",
+      "params": {
+        "density": 0.5
+      }
+    },
+    {
+      "op": "module.add",
+      "id": "vines",
+      "module": "worldforge:hanging_vegetation",
+      "params": {
+        "biomes": [
+          "@sky"
+        ]
+      }
+    }
+  ]
+}

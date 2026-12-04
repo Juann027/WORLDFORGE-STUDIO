@@ -1,0 +1,8 @@
+{
+  "format": "worldforge-composition",
+  "version": 1,
+  "dimension": "isles",
+  "create": { "preset": "worldforge:ocean_islands" },
+  "recipe": "beta:sky_pack",
+  "overrides": { "isles": { "density": 0.8 } }
+}

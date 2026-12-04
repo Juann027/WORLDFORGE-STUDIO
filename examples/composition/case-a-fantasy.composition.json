@@ -1,0 +1,86 @@
+{
+  "format": "worldforge-composition",
+  "version": 1,
+  "id": "realm",
+  "dimension": "realm",
+  "create": {
+    "preset": "worldforge:continents"
+  },
+  "terrain": [
+    {
+      "id": "highlands",
+      "module": "worldforge:fractured_highlands",
+      "amplitude": 65
+    },
+    {
+      "id": "islands",
+      "module": "worldforge:floating_islands",
+      "altitude": [
+        170,
+        280
+      ],
+      "density": 0.35
+    }
+  ],
+  "underground": [
+    {
+      "id": "caverns",
+      "module": "worldforge:mega_caverns",
+      "size": 1.6
+    },
+    {
+      "id": "crystals",
+      "module": "worldforge:crystal_caverns"
+    }
+  ],
+  "environment": [
+    {
+      "id": "alien",
+      "module": "worldforge:alien_forest",
+      "primary": true
+    },
+    {
+      "id": "waste",
+      "module": "worldforge:desolate_wasteland"
+    },
+    {
+      "id": "sky",
+      "module": "worldforge:floating_island_ecosystem",
+      "altitude": [
+        170,
+        280
+      ]
+    }
+  ],
+  "surface": [
+    {
+      "id": "geology",
+      "module": "worldforge:layered_geology"
+    }
+  ],
+  "vegetation": [
+    {
+      "id": "formations",
+      "module": "worldforge:crystal_formations",
+      "biomes": [
+        "@alien"
+      ]
+    }
+  ],
+  "structures": [
+    {
+      "id": "ruins",
+      "module": "worldforge:rare_ruins",
+      "spacing": 96
+    }
+  ],
+  "population": [
+    {
+      "id": "fauna",
+      "module": "worldforge:biome_spawns",
+      "biomes": [
+        "@waste"
+      ]
+    }
+  ]
+}

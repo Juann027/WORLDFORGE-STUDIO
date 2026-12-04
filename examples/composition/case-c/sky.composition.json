@@ -1,0 +1,12 @@
+{
+  "format": "worldforge-composition",
+  "version": 1,
+  "id": "sky",
+  "dimension": "sky",
+  "create": { "preset": "worldforge:ocean_islands" },
+  "modules": [
+    { "id": "isles", "module": "alpha:high_isles" },
+    { "id": "life", "module": "worldforge:floating_island_ecosystem", "altitude": [200, 300] },
+    { "id": "veg", "module": "worldforge:ground_vegetation", "biomes": ["@life"], "flower": "minecraft:allium" }
+  ]
+}
