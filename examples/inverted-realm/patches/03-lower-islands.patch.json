@@ -1,0 +1,8 @@
+{
+  "format": "worldforge-patch",
+  "version": 1,
+  "description": "Abaixar a faixa de ilhas flutuantes 15 blocos (Y148–236 → Y133–221). Só os from_y/to_y da máscara mudam; solo intocado.",
+  "ops": [
+    { "op": "component.shift", "dimension": "respectcraft:inverted_realm", "dy": -15 }
+  ]
+}

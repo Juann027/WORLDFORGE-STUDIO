@@ -1,0 +1,8 @@
+{
+  "format": "worldforge-patch",
+  "version": 1,
+  "description": "Masmorra rara com template existente (vanilla trail_ruins/tower, sem NBT novo), enterrada 15 blocos, só em twisted_wilds: structure + structure_set random_spread 64/24.",
+  "ops": [
+    { "op": "structure.add", "id": "respectcraft:rare_dungeon", "pool": "minecraft:trail_ruins/tower", "biomes": "respectcraft:twisted_wilds", "size": 7, "value": -15, "spacing": 64, "separation": 24 }
+  ]
+}

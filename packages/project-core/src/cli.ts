@@ -34,9 +34,18 @@ function write(out: string, files: FileMap) {
   console.log(`${Object.keys(files).length} arquivos → ${out}`);
 }
 
-const repoRoot = resolve(fileURLToPath(import.meta.url), '../../../..');
+const repoRoot = process.env.WF_ROOT ?? resolve(fileURLToPath(import.meta.url), '../../../..');
 const catalogRoot = () => resolveWorkspace(repoRoot).root;
 switch (cmd) {
+  // 1.4: mesma operação do MCP e da API HTTP (/api/ai/call) — uma implementação. JSON inline ou @arquivo.json.
+  case 'op': {
+    const { createMcp } = await import('../../../apps/editor/server/mcp');
+    const raw = args[1];
+    const a = raw ? JSON.parse(raw.startsWith('@') ? readFileSync(raw.slice(1), 'utf8') : raw) : {};
+    try { console.log(JSON.stringify(await createMcp(repoRoot).call(args[0] ?? 'list_operations', a))); }
+    catch (e) { console.error(JSON.stringify({ level: 'error', message: (e as Error).message })); process.exitCode = 2; }
+    break;
+  }
   case 'creation-kit':
   case 'blueprint-validate':
   case 'blueprint-import': {

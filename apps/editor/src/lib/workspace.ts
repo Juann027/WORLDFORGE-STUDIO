@@ -49,6 +49,8 @@ export const workspace = {
   // 0.9.1: pasta persistente e migração explícita
   async config(): Promise<WorkspaceConfig> { return (await req('config')).json(); },
   async setConfig(c: { workspace?: string; mcInstance?: string }): Promise<WorkspaceConfig> { return (await req('config', { method: 'POST', body: JSON.stringify(c) })).json(); },
+  async bridgeJar(): Promise<{ available: boolean; jar: string | null }> { return (await req('bridge-jar')).json(); },
+  async installBridge(instance: string): Promise<{ installed: string; disabled: string[] }> { return (await req('bridge-jar', { method: 'POST', body: JSON.stringify({ instance }) })).json(); },
   async migratePlan(from?: string): Promise<{ from: string; to: string; plan: MigrationItem[] }> { return (await req(`migrate${from ? `?from=${encodeURIComponent(from)}` : ''}`)).json(); },
   async migrate(from: string, projects?: string[]): Promise<{ copied: string[]; skipped: { id: string; reason: string }[]; warnings: string[]; verified: number; assetsChecked: number; report: string }> {
     return (await req('migrate', { method: 'POST', body: JSON.stringify({ from, projects }) })).json();
@@ -68,3 +70,14 @@ export interface MigrationItem { id: string; files: number; bytes: number; confl
 export interface WorkspaceConfig { workspace: string; source: 'env' | 'config' | 'legacy'; configFile: string; mcInstance: string; mcInstanceSource: string; insideInstall: boolean; legacy: { path: string; plan: MigrationItem[] } | null }
 export interface ConsumerInfo { name: string; path: string; layout?: 'mod' | 'datapack'; applies: string[] }
 export interface CompactPlan { planSha256: string; layout: string; consumer: string; summary: { create: number; update: number; delete: number; skip: number }; ops: { action: string; target: string; binary?: boolean; sha256?: string }[]; conflicts: { path: string; reason: string; adoptSha256?: string }[]; needsAuthorization: string[]; warnings: string[] }
+
+// 1.4: API unificada (/api/ai) — as mesmas ferramentas do MCP e da CLI (`wf op`).
+export interface ProposalInfo { id: string; title: string; author: string; created: string; status: 'pending' | 'approved' | 'rejected'; touched: string[]; changeCount: number }
+export const ai = {
+  async call<T>(tool: string, args: Record<string, unknown>): Promise<T> {
+    const r = await (await req('ai/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool, args }) })).json() as { ok: boolean; result?: T; error?: string };
+    if (!r.ok) throw new Error(r.error);
+    return r.result as T;
+  },
+  async decision(project: string, proposal: string, status: 'approved' | 'rejected'): Promise<void> { await req('ai/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project, proposal, status }) }); },
+};

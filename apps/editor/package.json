@@ -1,13 +1,13 @@
 {
   "name": "@worldforge/editor",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
   "dependencies": {
-    "@worldforge/project-core": "1.2.0",
-    "@worldforge/worldgen": "1.0.0",
-    "@worldforge/calamidade": "0.1.0",
+    "@worldforge/project-core": "*",
+    "@worldforge/worldgen": "*",
+    "@worldforge/calamidade": "*",
     "jszip": "^3.10.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

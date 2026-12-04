@@ -46,6 +46,7 @@ test {
     useJUnitPlatform()
     systemProperty 'wf.datapack', file(providers.gradleProperty('wf.datapack').getOrElse('../examples/ocean-islands/minecraft-export/datapack')).absolutePath
     systemProperty 'wf.packs', file(providers.gradleProperty('wf.packs').getOrElse('build/wf-packs/all')).absolutePath
+    systemProperty 'wf.ir', file(providers.gradleProperty('wf.ir').getOrElse('build/wf-ir')).absolutePath
     systemProperty 'wf.bench', providers.gradleProperty('wf.bench').getOrElse('false')
     testLogging { showStandardStreams = true }
     systemProperty 'wf.sampleOut', layout.buildDirectory.file('native-sample.json').get().asFile.absolutePath

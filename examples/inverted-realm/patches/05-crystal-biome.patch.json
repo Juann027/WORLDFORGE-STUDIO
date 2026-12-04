@@ -1,0 +1,9 @@
+{
+  "format": "worldforge-patch",
+  "version": 1,
+  "description": "Novo bioma crystal_wilds (cópia de twisted_wilds) com brotos de cristal e rochas de ametista; a dimensão passa de bioma fixo para checkerboard com os dois biomas.",
+  "ops": [
+    { "op": "biome.create", "id": "respectcraft:crystal_wilds", "from": "respectcraft:twisted_wilds", "features": { "vegetal_decoration": ["respectcraft:patch_crystal_sprouts", "respectcraft:amethyst_rock"] } },
+    { "op": "set", "resource": "@dimension/respectcraft:inverted_realm", "path": "/generator/biome_source", "value": { "type": "minecraft:checkerboard", "biomes": ["respectcraft:twisted_wilds", "respectcraft:crystal_wilds"], "scale": 4 } }
+  ]
+}

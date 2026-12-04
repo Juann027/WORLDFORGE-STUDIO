@@ -1,0 +1,8 @@
+{
+  "format": "worldforge-patch",
+  "version": 1,
+  "description": "Reduzir pela metade o spawn de água-viva filhote em twisted_wilds (peso 12 → 6).",
+  "ops": [
+    { "op": "spawn.scale", "biome": "respectcraft:twisted_wilds", "entity": "respectcraft:agua_viva_filhote", "factor": 0.5 }
+  ]
+}

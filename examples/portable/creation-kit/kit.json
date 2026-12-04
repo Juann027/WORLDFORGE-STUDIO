@@ -2364,7 +2364,12 @@
       "surface.insert": "{dimension|resource,path?(sequência),index,template?,params?|value(regra nativa)}",
       "surface.remove": "{…,path?,index}",
       "surface.move": "{…,path?,index,to}",
-      "params": "{dimension (gerada),value:{campo:valor}}"
+      "params": "{dimension (gerada),value:{campo:valor}}",
+      "component.shift": "{dimension|resource,dy(blocos),index?(componente; padrão: a única faixa flutuante) | id (gerada)} — desloca só a faixa",
+      "spawn.scale": "{biome,entity,factor} — peso arredondado, mínimo 1",
+      "spawn.set": "{biome,entity,value(peso)}",
+      "biome.create": "{id:\"ns:nome\",from?(bioma modelo do projeto)|value(JSON),features?:{\"vegetal_decoration\":[\"ns:placed\"]}}",
+      "structure.add": "{id:\"ns:nome\",structure:\"ns:existente\"|pool:\"ns:template_pool\"(+biomes,step?,value?=Y),spacing?,separation?,salt?} — cria structure_set (random_spread)"
     },
     "componentKinds": [
       "ground",

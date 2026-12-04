@@ -46,7 +46,10 @@ export function contextTargets(p: Project, targets: string[]): string[] {
  * Contexto compacto: recursos-alvo completos, dependências do projeto (até `depth` níveis) completas ou resumidas,
  * IDs externos só listados, sha256 de base, procedência e esquemas mínimos (patch + tipos de density function).
  */
-export function worldgenContext(p: Project, targets: string[], o: { depth?: number; maxBytes?: number } = {}) {
+export function worldgenContext(p: Project, targets: string[], o: { depth?: number; maxBytes?: number; schema?: boolean } = {}) {
+  // 1.4: "alvo#/json/pointer" devolve só esse trecho do recurso (sha256 continua sendo do recurso inteiro, para "base").
+  const focus = new Map<string, string>();
+  targets = targets.map((t) => { const i = t.indexOf('#/'); if (i < 0) return t; const r = contextTargets(p, [t.slice(0, i)]); for (const x of r) focus.set(x, t.slice(i + 1)); return t.slice(0, i); });
   const roots = contextTargets(p, targets);
   const depth = o.depth ?? 2, maxBytes = o.maxBytes ?? 200_000;
   const included = new Map<string, number>(roots.map((r) => [r, 0]));
@@ -64,14 +67,15 @@ export function worldgenContext(p: Project, targets: string[], o: { depth?: numb
   const status = new Map(changeSet(p).map((c) => [c.path, c.status]));
   let bytes = 0;
   const resources = [...included.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, level]) => {
-    const json = p.resources[path];
-    const size = JSON.stringify(json).length;
+    const ptr = level === 0 ? focus.get(path) : undefined;
+    const json = ptr ? getAt(p.resources[path], ptr.split('/').slice(1).map((x) => (/^\d+$/.test(x) ? Number(x) : x))) : p.resources[path];
+    const size = JSON.stringify(json ?? null).length;
     const full = level === 0 || bytes + size <= maxBytes;
     if (full) bytes += size;
     const k = worldgenKindOf(path);
     const extra: Record<string, unknown> = {};
     if (k?.kind === 'noise_settings') extra.components = densityComponents(getAt(json, ['noise_router', 'final_density'])).components.map((c) => ({ index: c.index, label: c.label, kind: c.kind, combine: c.combine, path: ['noise_router', 'final_density', ...c.path], yMin: c.yMin, yMax: c.yMax, noises: c.noises }));
-    return { path, ref: k ? `@${k.kind}/${k.id}` : path, role: level === 0 ? 'target' : 'dependency', status: status.get(path) ?? 'added', sha256: resourceSha(json), ...extra, ...(full ? { json } : { omitted: `${size} bytes (acima do limite; peça este recurso como alvo)` }) };
+    return { path, ref: k ? `@${k.kind}/${k.id}` : path, role: level === 0 ? 'target' : 'dependency', status: status.get(path) ?? 'added', sha256: resourceSha(p.resources[path]), ...(ptr ? { pointer: ptr } : {}), ...extra, ...(full ? { json } : { omitted: `${size} bytes (acima do limite; peça este recurso como alvo)` }) };
   });
   const generatedDims = p.dimensions.filter(isTerrainDimension).filter((d) => targets.includes(`dimension:${d.id}`)).map((d) => ({ id: d.id, preset: d.preset.type, params: d.preset.params }));
   return {
@@ -79,7 +83,7 @@ export function worldgenContext(p: Project, targets: string[], o: { depth?: numb
     instructions: 'Responda com um worldforge-patch v1 (ver schema). Copie "base" = {path: sha256} dos recursos que editar. Não reescreva recursos inteiros para mudar um campo; não toque em recursos não citados.',
     resources, ...(generatedDims.length ? { generatedDimensions: generatedDims } : {}),
     externalRefs: [...external].sort(),
-    schema: { patch: PATCH_SCHEMA, densityTypes: DENSITY_NODE_SPECS.map((s) => `${s.type}(${s.args.map((a) => a.key).join(',')})`) },
+    ...(o.schema === false ? { schema: 'omitido: list_operations (detail=<op>) dá as assinaturas' } : { schema: { patch: PATCH_SCHEMA, densityTypes: DENSITY_NODE_SPECS.map((s) => `${s.type}(${s.args.map((a) => a.key).join(',')})`) } }),
   };
 }
 

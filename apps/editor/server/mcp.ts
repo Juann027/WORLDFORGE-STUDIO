@@ -6,17 +6,21 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileS
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkedPath } from '../../../packages/project-core/src/node/apply';
-import { applyWorldgenPatch, changeSet, worldgenContext, densityComponentsOf, PATCH_SCHEMA, MODULE_IDS, diffValues, importEntries, isTerrainDimension, parseProject, projectBiomes, serializeProject, validateProject, type Project } from '@worldforge/project-core';
+import { changeSet, worldgenContext, densityComponentsOf, PATCH_SCHEMA, MODULE_IDS, diffValues, importEntries, isTerrainDimension, parseProject, projectBiomes, serializeProject, validateProject, type Project } from '@worldforge/project-core';
 import { applyFor, buildPackage, compactPlan, loadProject, planFor } from './projectService';
 import { listCatalogs, listMods, searchCatalog, getContent, modSummary, refreshCatalog, validateRefs, configuredBridge, instances, catalogStatus, type Search, type Reference } from './catalog';
 import { CREATE_KINDS, createWorldgen, withCatalog, issues, catalogIssues } from './worldgenWorkflow';
 import { CONTENT_KINDS, type ContentKind } from '@worldforge/project-core';
 import { readUserConfig, resolveWorkspace, shaHex, writeProjectChecked } from './workspaceCore';
+import { checkPatch, compactChanges, decide, getProposal, listProposals, propose } from './proposals';
+import { PATCH_OPS, dimensionSeed, isImportedDimension, importedDimensionResources, previewDatapackFiles } from '@worldforge/project-core';
+import { densitySection, densityComponents, getAt, previewTerrain, type TerrainPresetType } from '@worldforge/worldgen';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const MAX_TEXT = 16 * 1024;
 type Json = Record<string, unknown>;
-type Tool = { name: string; description: string; write?: boolean; inputSchema: Json; run: (a: Json) => unknown };
+/** write = grava no projeto/consumidor; human = decisão do usuário (editor) ou escrita habilitada; game = age no Minecraft em execução. */
+export type Tool = { name: string; description: string; write?: boolean; human?: boolean; game?: boolean; inputSchema: Json; run: (a: Json) => unknown };
 
 const str = (d: string, extra: Json = {}) => ({ type: 'string', description: d, ...extra });
 const PROJECT = str('ID do projeto no workspace (list_projects)', { pattern: '^[a-z0-9_-]{1,64}$' });
@@ -150,19 +154,21 @@ export function createMcp(repoRoot: string) {
       const l = loadProject(root(), a.project as string);
       return changeSet(l.project).filter((c) => !a.status || c.status === a.status).map((c) => ({ path: c.path, status: c.status, kind: c.kind, id: c.id, editable: c.editable.slice(0, 8), preserved: c.preserved }));
     } },
-    { name: 'get_worldgen_context', description: 'Contexto compacto para editar worldgen: só os alvos + dependências do projeto (sha256 de base, procedência, componentes de terreno) e o esquema do worldforge-patch. targets: dimension:<id> | biome:<id> | @kind/ns:id | data/…json.', inputSchema: obj({ project: PROJECT, targets: { type: 'array', minItems: 1, maxItems: 16, items: { type: 'string' } }, depth: { type: 'integer', minimum: 0, maximum: 4 } }, ['project', 'targets']), run: (a) => {
+    { name: 'get_worldgen_context', description: 'Contexto compacto para editar worldgen: só os alvos + dependências do projeto (sha256 de base, procedência, componentes de terreno) e o esquema do worldforge-patch. targets: dimension:<id> | biome:<id> | @kind/ns:id | data/…json; sufixo #/ponteiro devolve só o trecho (ex.: biome:ns:id#/spawners). schema=true inclui o esquema do patch (padrão: omitido; use list_operations).', inputSchema: obj({ project: PROJECT, targets: { type: 'array', minItems: 1, maxItems: 16, items: { type: 'string' } }, depth: { type: 'integer', minimum: 0, maximum: 4 }, schema: { type: 'boolean' } }, ['project', 'targets']), run: (a) => {
       const l = loadProject(root(), a.project as string);
-      return { projectSha256: l.sha256, ...worldgenContext(l.project, a.targets as string[], { depth: a.depth as number | undefined, maxBytes: 60_000 }) };
+      return { projectSha256: l.sha256, ...worldgenContext(l.project, a.targets as string[], { depth: a.depth as number | undefined, maxBytes: 60_000, schema: a.schema === true }) };
     } },
-    { name: 'get_terrain_components', description: 'Componentes de terreno da final_density de uma dimensão (importada: ramos nativos com caminhos e parâmetros; gerada: lista do preset).', inputSchema: obj({ project: PROJECT, dimension: str('ID da dimensão') }, ['project', 'dimension']), run: (a) => densityComponentsOf(loadProject(root(), a.project as string).project, a.dimension as string) },
+    { name: 'get_terrain_components', description: 'Componentes de terreno da final_density de uma dimensão (importada: ramos nativos com caminhos e parâmetros; gerada: lista do preset).', inputSchema: obj({ project: PROJECT, dimension: str('ID da dimensão'), detail: { type: 'integer', minimum: 0, maximum: 64 } }, ['project', 'dimension']), run: (a) => {
+      // 1.4: compacto por padrão (rótulo, tipo, faixa Y); detail=<index> traz parâmetros e caminhos de um componente.
+      const r = densityComponentsOf(loadProject(root(), a.project as string).project, a.dimension as string) as { components: Json[] } & Json;
+      if (r.kind !== 'imported') return r;
+      return { ...r, components: r.components.map((c) => (a.detail === c.index ? c : { index: c.index, label: c.label, kind: c.kind, combine: c.combine, yMin: c.yMin, yMax: c.yMax, noises: c.noises })), ...(a.detail === undefined ? { hint: 'detail=<index> para parâmetros; component.shift desloca uma faixa' } : {}) };
+    } },
     { name: 'apply_worldgen_patch', write: true, description: 'Aplica um worldforge-patch (edição cirúrgica: set/scale/frequency/feature.*/carver.*/component.*/surface.*). Exige expectedSha256. Só os recursos citados mudam; rejeita conflito de base e novos erros de validação. dryRun=true mostra as mudanças.', inputSchema: obj({ project: PROJECT, expectedSha256: str('sha256 atual do projeto', { pattern: '^[0-9a-f]{64}$' }), patch: { type: 'object', description: JSON.stringify(PATCH_SCHEMA.ops).slice(0, 900) }, dryRun: { type: 'boolean' } }, ['project', 'expectedSha256', 'patch']), run: (a) => {
       const l = loadProject(root(), a.project as string);
       if (l.sha256 !== a.expectedSha256) throw new Error(`conflito: projeto mudou (sha256 atual ${l.sha256}); releia antes de alterar`);
-      const r = applyWorldgenPatch(l.project, a.patch);
-      const errs = (p: Project) => validateProject(p).filter((i) => i.level === 'error').map((i) => `${i.path}: ${i.message}`);
-      const before = new Set(errs(l.project)), added = errs(r.project).filter((e) => !before.has(e));
-      if (added.length) throw new Error(`patch criaria erros de validação:\n- ${added.slice(0, 10).join('\n- ')}`);
-      const changes = r.changes.slice(0, 40).map((c) => ({ op: c.op, resource: c.resource, path: c.path.join('.'), before: JSON.stringify(c.before ?? null).slice(0, 120), after: JSON.stringify(c.after ?? null).slice(0, 120) }));
+      const r = checkPatch(l.project, a.patch);
+      const changes = compactChanges(r.changes);
       if (a.dryRun) return { dryRun: true, touched: r.touched, changes, warnings: r.warnings };
       const saved = { ...r.project, meta: { ...r.project.meta, revision: l.project.meta.revision + 1 } };
       return { revision: saved.meta.revision, sha256: writeProjectChecked(l.dir, serializeProject(saved), l.sha256), touched: r.touched, changes, warnings: r.warnings };
@@ -222,6 +228,69 @@ export function createMcp(repoRoot: string) {
       next.meta.revision = l.project.meta.revision + 1;
       return {id: a.id, revision: next.meta.revision, sha256: writeProjectChecked(l.dir, serializeProject(next), l.sha256), warnings};
     } },
+    // ── 1.4: descoberta, propostas (humano no controle) e preview ─────────────────────────────────
+    { name: 'list_operations', description: 'Capacidades: ferramentas (nome, obrigatórios, escrita) e operações do worldforge-patch. detail=<op> devolve a assinatura de uma operação. Chame uma vez por sessão.', inputSchema: obj({ detail: str('nome de operação do patch (opcional)') }), run: (a) => {
+      if (a.detail) { const sig = (PATCH_SCHEMA.ops as Record<string, string>)[a.detail as string]; if (!sig) throw new Error(`operação desconhecida: ${String(a.detail)}`); return { op: a.detail, args: sig, envelope: PATCH_SCHEMA.envelope, resource: PATCH_SCHEMA.resource }; }
+      return { version: VERSION, tools: tools.map((t) => `${t.name}(${((t.inputSchema as { required?: string[] }).required ?? []).join(',')})${t.write ? '!' : ''}${t.human ? '?' : ''}${t.game ? '~' : ''}`), legend: '! escrita opt-in · ? decisão do usuário · ~ age no Minecraft', patchOps: PATCH_OPS, semantic: ['frequency', 'component.shift', 'spawn.scale', 'spawn.set', 'biome.create', 'structure.add'] };
+    } },
+    { name: 'propose_worldgen_patch', description: 'Propõe um worldforge-patch para o usuário revisar no editor (Propostas). Não altera o projeto; valida já (conflito/erros = recusa). Fluxo recomendado para IA.', inputSchema: obj({ project: PROJECT, patch: { type: 'object' }, title: str('título curto') }, ['project', 'patch']), run: (a) => {
+      const l = loadProject(root(), a.project as string);
+      const p = propose(l.dir, l.project, l.sha256, a.patch, { title: a.title as string | undefined, author: 'mcp' });
+      return { proposal: p.id, status: p.status, touched: p.touched, changes: p.changes, warnings: p.warnings };
+    } },
+    { name: 'list_proposals', description: 'Propostas do projeto (id, título, status, recursos tocados).', inputSchema: obj({ project: PROJECT, status: { type: 'string', enum: ['pending', 'approved', 'rejected'] } }, ['project']), run: (a) => listProposals(loadProject(root(), a.project as string).dir, a.status as never) },
+    { name: 'get_proposal', description: 'Uma proposta: patch, mudanças compactas e se ainda aplica ao projeto atual.', inputSchema: obj({ project: PROJECT, proposal: str('id') }, ['project', 'proposal']), run: (a) => {
+      const l = loadProject(root(), a.project as string), p = getProposal(l.dir, a.proposal as string);
+      let applies = true, reason: string | undefined;
+      try { checkPatch(l.project, p.patch); } catch (e) { applies = false; reason = (e as Error).message.slice(0, 300); }
+      return { ...p, projectChanged: p.baseSha256 !== l.sha256, applies, ...(reason ? { reason } : {}) };
+    } },
+    { name: 'review_proposal', human: true, description: 'Decisão do usuário: approve (aplica e salva, revisão+1) ou reject. Pelo MCP exige escrita habilitada; no editor a aprovação entra no histórico (desfazível) e o usuário salva.', inputSchema: obj({ project: PROJECT, proposal: str('id'), decision: { type: 'string', enum: ['approve', 'reject'] }, note: str('observação') }, ['project', 'proposal', 'decision']), run: (a) => {
+      const l = loadProject(root(), a.project as string);
+      if (a.decision === 'reject') return decide(l.dir, a.proposal as string, 'rejected', a.note as string | undefined);
+      const p = getProposal(l.dir, a.proposal as string);
+      if (p.status !== 'pending') throw new Error(`proposta já ${p.status}`);
+      const r = checkPatch(l.project, p.patch);
+      const saved = { ...r.project, meta: { ...r.project.meta, revision: l.project.meta.revision + 1 } };
+      const sha = writeProjectChecked(l.dir, serializeProject(saved), l.sha256);
+      decide(l.dir, p.id, 'approved', a.note as string | undefined);
+      return { proposal: p.id, status: 'approved', revision: saved.meta.revision, sha256: sha, touched: r.touched };
+    } },
+    { name: 'preview_approximate', description: 'Preview APROXIMADO (avaliador TS, não é o Minecraft): fração sólida por faixa de Y num corte X, componentes e topo médio. Para validar a forma após um patch, sem Minecraft.', inputSchema: obj({ project: PROJECT, dimension: str('ID da dimensão'), z: { type: 'integer' }, x0: { type: 'integer' }, width: { type: 'integer', minimum: 16, maximum: 2048 }, yStep: { type: 'integer', minimum: 2, maximum: 32 } }, ['project', 'dimension']), run: (a) => {
+      const { project: p } = loadProject(root(), a.project as string);
+      const d = p.dimensions.find((x) => x.id === a.dimension);
+      if (!d) throw new Error(`dimensão inexistente: ${String(a.dimension)}`);
+      if (isImportedDimension(d)) {
+        const ns = importedDimensionResources(p, d.preset.source).noiseSettings;
+        if (!ns) throw new Error('noise_settings externo: sem preview aproximado');
+        const json = p.resources[ns], noise = getAt(json, ['noise']) as { min_y?: number; height?: number } | undefined;
+        const fd = getAt(json, ['noise_router', 'final_density']), yStep = (a.yStep as number | undefined) ?? 8, width = (a.width as number | undefined) ?? 512;
+        const env = { seed: dimensionSeed(d), functions: (id: string) => p.resources[`data/${id.split(':')[0]}/worldgen/density_function/${id.split(':')[1]}.json`] };
+        const sec = densitySection(fd, env, { z: (a.z as number | undefined) ?? 0, x0: (a.x0 as number | undefined) ?? 0, cols: Math.ceil(width / 8), step: 8, minY: noise?.min_y ?? 0, height: noise?.height ?? 256, yStep });
+        const bands: Record<string, number> = {};
+        Array.from(sec.solidByRow).forEach((v, i) => { if (v > 0.005) bands[`y${sec.minY + i * yStep}`] = Math.round(v * 100) / 100; });
+        const tops = sec.tops.filter((t): t is number => t !== null);
+        return { source: 'approximate', dimension: d.id, solidFractionByY: bands, meanTop: tops.length ? Math.round(tops.reduce((s, t) => s + t, 0) / tops.length) : null, emptyColumns: sec.tops.length - tops.length,
+          components: densityComponents(fd).components.map((c) => ({ index: c.index, label: c.label, yMin: c.yMin, yMax: c.yMax })), approximations: sec.approximations.slice(0, 5) };
+      }
+      if (!isTerrainDimension(d)) throw new Error('preset não suportado');
+      const t = previewTerrain(d.preset.type as TerrainPresetType, d.id, d.preset.params, { centerX: (a.x0 as number | undefined) ?? 0, centerZ: (a.z as number | undefined) ?? 0, size: (a.width as number | undefined) ?? 512, step: 16 });
+      const hs = Array.from(t.heights as ArrayLike<number>);
+      return { source: 'approximate', dimension: d.id, preset: d.preset.type, height: { min: Math.min(...hs), max: Math.max(...hs), mean: Math.round(hs.reduce((s, h) => s + h, 0) / hs.length) }, components: (d.preset.params.components ?? []).map((c) => ({ id: c.id, kind: c.kind, yMin: c.yMin, yMax: c.yMax, enabled: c.enabled })) };
+    } },
+    { name: 'request_native_preview', game: true, description: 'Preview NATIVO: envia o datapack do projeto SALVO ao Bridge, que abre um mundo descartável wf-* no Minecraft aberto (sem recompilar o mod). Devolve o estado; acompanhe com native_preview_status.', inputSchema: obj({ project: PROJECT, dimension: str('ID da dimensão'), instance: str('instância configurada (padrão default)') }, ['project', 'dimension']), run: async (a) => {
+      const l = loadProject(root(), a.project as string), d = l.project.dimensions.find((x) => x.id === a.dimension);
+      if (!d) throw new Error(`dimensão inexistente: ${String(a.dimension)}`);
+      const files = previewDatapackFiles(l.project, l.bins);
+      const textBytes = Object.values(files).reduce((n, v) => n + (typeof v === 'string' ? Buffer.byteLength(v) : 0), 0);
+      if (Object.keys(files).length > 2048 || textBytes > 4 * 1024 * 1024) throw new Error('preview excede 2048 arquivos ou 4 MiB de JSON');
+      const st = await configuredBridge(repoRoot, (a.instance as string | undefined) ?? 'default').apply({ namespace: l.project.meta.namespace, dimension: d.id, seed: dimensionSeed(d), files });
+      return { state: st.state, world: st.world, action: st.action, files: Object.keys(files).length, projectSha256: l.sha256 };
+    } },
+    { name: 'native_preview_status', description: 'Estado do preview nativo no Bridge (creating/opening/loading/ready/failed) e diagnóstico.', inputSchema: obj({ instance: str('instância configurada') }), run: async (a) => {
+      try { const b = configuredBridge(repoRoot, (a.instance as string | undefined) ?? 'default'); const [st, hello] = await Promise.all([b.applyStatus(), b.hello().catch(() => null)]); return { online: true, ...st, minecraft: hello?.minecraft, loader: hello ? `${hello.loader} ${hello.loaderVersion}` : undefined, bridge: hello?.bridgeVersion, world: st.world }; }
+      catch (e) { return { online: false, error: (e as Error).message }; }
+    } },
   ];
 
   const validateArgs = (t: Tool, a: Json) => {
@@ -238,35 +307,51 @@ export function createMcp(repoRoot: string) {
     }
   };
 
+  /** Único ponto de execução: MCP, API HTTP (/api/ai) e CLI (wf op). human = requisição do editor local (usuário). */
+  async function call(name: string, args: Json, o: { human?: boolean } = {}): Promise<unknown> {
+    const t = tools.find((x) => x.name === name);
+    if (!t) throw new Error(`ferramenta desconhecida: ${name} (list_operations)`);
+    validateArgs(t, args);
+    if ((t.write || ((t.human || t.game) && !o.human)) && !canWrite()) throw new Error('escrita desativada: habilite com WF_MCP_WRITE=1 ou "mcp": {"allowWrite": true} em ~/.worldforge/config.json' + (t.human ? ' — ou decida no editor (Propostas)' : ''));
+    return t.run(args);
+  }
+
   async function handle(msg: { id?: number | string; method: string; params?: Json }): Promise<Json | null> {
     const ok = (result: unknown) => ({ jsonrpc: '2.0', id: msg.id, result });
     const fail = (code: number, message: string) => ({ jsonrpc: '2.0', id: msg.id ?? null, error: { code, message } });
     if (msg.id === undefined) return null; // notificação
     switch (msg.method) {
       case 'initialize': return ok({ protocolVersion: (msg.params?.protocolVersion as string) ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'worldforge', version: VERSION },
-        instructions: 'WorldForge: comece por list_projects → get_project_summary → get_module (por módulo/path). Escrita exige opt-in e expectedSha256; apply só em consumidores autorizados e após plan_apply.' });
+        instructions: 'WorldForge: list_operations (uma vez) → list_projects → get_project_summary → get_worldgen_context (só os alvos). Mudanças: propose_worldgen_patch (o usuário aprova no editor) ou apply_worldgen_patch (opt-in + expectedSha256). Nunca regenere recursos inteiros; preview_approximate para conferir a forma; apply só em consumidores autorizados após plan_apply.' });
       case 'ping': return ok({});
-      case 'tools/list': return ok({ tools: tools.map((t) => ({ name: t.name, description: t.description + (t.write ? ' [escrita: opt-in]' : ''), inputSchema: t.inputSchema, annotations: { readOnlyHint: !t.write, destructiveHint: false, openWorldHint: false } })) });
+      case 'tools/list': return ok({ tools: tools.map((t) => ({ name: t.name, description: t.description + (t.write || t.human || t.game ? ' [escrita: opt-in]' : ''), inputSchema: t.inputSchema, annotations: { readOnlyHint: !t.write && !t.human && !t.game, destructiveHint: false, openWorldHint: false } })) });
       case 'tools/call': {
         const t = tools.find((x) => x.name === msg.params?.name);
         if (!t) return fail(-32602, `ferramenta desconhecida: ${String(msg.params?.name)}`);
         try {
           const args = (msg.params?.arguments ?? {}) as Json;
           validateArgs(t, args);
-          if (t.write && !canWrite()) throw new Error('escrita desativada: habilite com WF_MCP_WRITE=1 ou "mcp": {"allowWrite": true} em ~/.worldforge/config.json');
-          const result = await t.run(args);
+          const result = await call(t.name, args);
           return ok({ content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: Array.isArray(result) ? { items: result } : result, isError: false });
         } catch (e) { return ok({ content: [{ type: 'text', text: String((e as Error).message) }], isError: true }); }
       }
       default: return fail(-32601, `método não suportado: ${msg.method}`);
     }
   }
-  return { handle, tools };
+  return { handle, tools, call };
 }
 
 // Execução direta: stdio.
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { handle } = createMcp(resolve(fileURLToPath(import.meta.url), '../../../..'));
+// Entradas: `tsx mcp.ts` / `node wf-mcp.mjs` (stdio) e `… call <ferramenta> '<json>'` (CLI de uma chamada, mesma lógica).
+const ENTRY = /(?:^|[\\/])(?:mcp\.ts|wf-mcp\.mjs)$/.test(process.argv[1] ?? '');
+const REPO = process.env.WF_ROOT ?? resolve(fileURLToPath(import.meta.url), '../../../..');
+if (ENTRY && process.argv[2] === 'call') {
+  const { call } = createMcp(REPO);
+  const tool = process.argv[3] ?? 'list_operations';
+  const args = process.argv[4] ? JSON.parse(process.argv[4].startsWith('@') ? readFileSync(process.argv[4].slice(1), 'utf8') : process.argv[4]) : {};
+  call(tool, args).then((r) => process.stdout.write(JSON.stringify(r) + '\n'), (e) => { process.stderr.write(`${(e as Error).message}\n`); process.exit(1); });
+} else if (ENTRY) {
+  const { handle } = createMcp(REPO);
   let buf = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', async (chunk: string) => {
@@ -280,5 +365,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       if (res) process.stdout.write(JSON.stringify(res) + '\n');
     }
   });
-  process.stderr.write(`[worldforge-mcp ${VERSION}] workspace ${resolveWorkspace(resolve(fileURLToPath(import.meta.url), '../../../..')).root}\n`);
+  process.stderr.write(`[worldforge-mcp ${VERSION}] workspace ${resolveWorkspace(REPO).root}\n`);
 }

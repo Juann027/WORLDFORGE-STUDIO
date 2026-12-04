@@ -7,10 +7,14 @@ import {
 } from '@worldforge/worldgen';
 import { resourceSha } from './worldgenImport';
 import { importedDimensionResources } from './worldgenImport';
+import { densityComponents } from '@worldforge/worldgen';
+import { defaultSalt } from '@worldforge/worldgen';
 import type { Project, TerrainPreset } from './schema';
 
 export const PATCH_FORMAT = 'worldforge-patch';
-export const PATCH_OPS = ['set', 'remove', 'insert', 'scale', 'create', 'delete', 'frequency', 'feature.add', 'feature.remove', 'feature.move', 'carver.add', 'carver.remove', 'carver.create', 'component.add', 'component.remove', 'component.set', 'surface.insert', 'surface.remove', 'surface.move', 'params'] as const;
+export const PATCH_OPS = ['set', 'remove', 'insert', 'scale', 'create', 'delete', 'frequency', 'feature.add', 'feature.remove', 'feature.move', 'carver.add', 'carver.remove', 'carver.create', 'component.add', 'component.remove', 'component.set', 'surface.insert', 'surface.remove', 'surface.move', 'params',
+  // 1.4: operações semânticas (intenção → mudança mínima)
+  'component.shift', 'spawn.scale', 'spawn.set', 'biome.create', 'structure.add'] as const;
 export type PatchOpName = (typeof PATCH_OPS)[number];
 
 export interface PatchOp {
@@ -38,6 +42,21 @@ export interface PatchOp {
   params?: SurfaceTemplateParams | Record<string, unknown>;
   carverDef?: Partial<CarverDef> & { type?: CarverType };
   id?: string;
+  /** 1.4: deslocamento vertical em blocos (component.shift). */
+  dy?: number;
+  /** 1.4: entidade (spawn.*). */
+  entity?: string;
+  /** 1.4: bioma modelo (biome.create) / structure ou template_pool existentes (structure.add). */
+  from?: string;
+  structure?: string;
+  pool?: string;
+  biomes?: string | string[];
+  spacing?: number;
+  /** 1.4: profundidade do jigsaw (structure.add com pool), 1..20. */
+  size?: number;
+  separation?: number;
+  salt?: number;
+  features?: Record<string, string[]>;
   note?: string;
 }
 export interface WorldgenPatch { format: typeof PATCH_FORMAT; version: 1; description?: string; namespace?: string; target?: unknown; base?: Record<string, string>; ops: PatchOp[] }
@@ -109,7 +128,7 @@ export function applyWorldgenPatch(project: Project, patch: WorldgenPatch | unkn
   if (!isObject(patch) || patch.format !== PATCH_FORMAT || patch.version !== 1 || !Array.isArray(patch.ops)) throw new Error('Não é um worldforge-patch v1 (format, version, ops).');
   if (patch.ops.length > 512) throw new Error('Patch acima de 512 operações.');
   let p = structuredClone(project);
-  const changes: PatchChange[] = [], touched = new Set<string>(), warnings: string[] = [];
+  const changes: PatchChange[] = [], touched = new Set<string>(), warnings: string[] = [], createdBiomes: [string, string][] = [];
   for (const [ref, sha] of Object.entries((patch.base ?? {}) as Record<string, string>)) {
     const path = resourcePath(ref);
     if (!(path in p.resources)) throw new Error(`Base: ${path} não existe no projeto.`);
@@ -285,10 +304,114 @@ export function applyWorldgenPatch(project: Project, patch: WorldgenPatch | unkn
           changes.push({ op: o.op, resource: `dimension:${td.id}`, path: ['preset', 'params'], before: Object.fromEntries(Object.keys(o.value).map((k) => [k, (params as unknown as Record<string, unknown>)[k]])), after: o.value });
           break;
         }
+        // ── 1.4: operações semânticas ──────────────────────────────────────────────────────────────
+        case 'component.shift': { // desloca uma faixa (componente) dy blocos: só from_y/to_y do componente mudam
+          if (typeof o.dy !== 'number' || !Number.isInteger(o.dy) || o.dy === 0) throw new Error('dy inteiro ≠ 0 obrigatório');
+          const td = terrainParams(p, o.dimension);
+          if (td) {
+            const params = (td.preset as TerrainPreset).params as TerrainParams;
+            const list = params.components ?? [];
+            const id = o.component?.id ?? o.id ?? list.find((c) => c.kind === 'floating')?.id;
+            const c = list.find((x) => x.id === id);
+            if (!c) throw new Error(`componente ${String(id)} inexistente`);
+            const next = list.map((x) => (x.id === id ? { ...x, yMin: x.yMin + o.dy!, yMax: x.yMax + o.dy!, baseY: x.baseY + o.dy! } : x));
+            p = { ...p, dimensions: p.dimensions.map((d) => (d.id === td.id ? { ...d, preset: { ...d.preset, params: { ...params, components: next } } as TerrainPreset } : d)) };
+            changes.push({ op: o.op, resource: `dimension:${td.id}`, path: ['preset', 'params', 'components', id!], before: { yMin: c.yMin, yMax: c.yMax }, after: { yMin: c.yMin + o.dy, yMax: c.yMax + o.dy } });
+            break;
+          }
+          const path = o.resource ? res(o) : noiseSettingsOf(p, o.dimension ?? '');
+          const fdPath: JsonPath = ['noise_router', 'final_density'];
+          const comps = densityComponents(getAt(p.resources[path], fdPath)).components;
+          const comp = o.index !== undefined ? comps.find((c) => c.index === o.index) : comps.filter((c) => c.kind === 'floating').length === 1 ? comps.find((c) => c.kind === 'floating') : undefined;
+          if (!comp) throw new Error(`componente ambíguo ou inexistente: informe index (${comps.map((c) => `${c.index}=${c.label}`).join(', ')})`);
+          let json = p.resources[path];
+          const walk = (node: unknown, at: JsonPath) => {
+            if (Array.isArray(node)) { node.forEach((x, i) => walk(x, [...at, i])); return; }
+            if (!isObject(node)) return;
+            if (String(node.type).replace(/^minecraft:/, '') === 'y_clamped_gradient') for (const k of ['from_y', 'to_y']) if (typeof node[k] === 'number') {
+              const full = [...at, k], nv = (node[k] as number) + o.dy!;
+              if (nv < -2048 || nv > 2047) throw new Error(`${k} fora de -2048..2047`);
+              json = setAt(json, full, nv); changes.push({ op: o.op, resource: path, path: full, before: node[k], after: nv });
+            }
+            for (const [k, v] of Object.entries(node)) if (typeof v === 'object') walk(v, [...at, k]);
+          };
+          walk(getAt(json, [...fdPath, ...comp.path]), [...fdPath, ...comp.path]);
+          if (json === p.resources[path]) throw new Error('componente sem y_clamped_gradient (desloque com set)');
+          p = { ...p, resources: { ...p.resources, [path]: json } }; touched.add(path);
+          break;
+        }
+        case 'spawn.scale': case 'spawn.set': { // peso de uma criatura num bioma do projeto
+          const path = resourcePath(o.resource ?? `@biome/${o.biome}`);
+          if (!(path in p.resources)) throw new Error(`Bioma ausente: ${path} (externo: use o módulo mob_spawns → biome modifier)`);
+          if (!o.entity) throw new Error('entity obrigatório');
+          const sp = getAt(p.resources[path], ['spawners']);
+          if (!isObject(sp)) throw new Error('bioma sem spawners');
+          let hit = 0, json = p.resources[path];
+          for (const [cat, list] of Object.entries(sp)) if (Array.isArray(list)) list.forEach((e, i) => {
+            if (!isObject(e) || e.type !== o.entity) return;
+            const before = e.weight as number;
+            const after = o.op === 'spawn.set' ? Math.round(Number(o.value)) : Math.max(1, Math.round(before * (o.factor ?? NaN)));
+            if (!Number.isInteger(after) || after < 0) throw new Error(o.op === 'spawn.set' ? 'value inteiro ≥ 0 obrigatório' : 'factor > 0 obrigatório');
+            json = setAt(json, ['spawners', cat, i, 'weight'], after); hit++;
+            changes.push({ op: o.op, resource: path, path: ['spawners', cat, i, 'weight'], before, after });
+          });
+          if (!hit) throw new Error(`${o.entity} não está nos spawners de ${path}`);
+          p = { ...p, resources: { ...p.resources, [path]: json } }; touched.add(path);
+          break;
+        }
+        case 'biome.create': { // novo bioma: cópia de um modelo do projeto (from) ou JSON (value), com features opcionais
+          if (!o.id) throw new Error('id (ns:nome) obrigatório');
+          const path = resourcePath(`@biome/${o.id}`);
+          if (path in p.resources) throw new Error(`${path} já existe`);
+          let json: unknown = o.value !== undefined ? structuredClone(o.value) : undefined;
+          if (json === undefined) {
+            const src = resourcePath(`@biome/${o.from ?? ''}`);
+            if (!o.from || !(src in p.resources)) throw new Error('from (bioma do projeto) ou value obrigatório');
+            json = structuredClone(p.resources[src]);
+          }
+          if (!isObject(json)) throw new Error('bioma deve ser objeto');
+          for (const [step, feats] of Object.entries(o.features ?? {})) {
+            const s = stepIndex(/^\d+$/.test(step) ? Number(step) : step);
+            const cur = (getAt(json, ['features']) as string[][] | undefined) ?? [];
+            const all = Array.from({ length: Math.max(cur.length, s + 1) }, (_, i) => [...(cur[i] ?? [])]);
+            for (const f of feats) if (!all[s].includes(f)) all[s].push(f);
+            json = setAt(json, ['features'], all);
+          }
+          write(o, path, [], undefined, json, json);
+          createdBiomes.push([at, o.id]);
+          break;
+        }
+        case 'structure.add': { // estrutura rara a partir de structure (só structure_set) ou template_pool existentes
+          if (!o.id || !/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(o.id)) throw new Error('id (ns:nome) obrigatório');
+          if (!o.structure === !o.pool) throw new Error('informe structure (existente) ou pool (template_pool existente)');
+          const spacing = o.spacing ?? 48, separation = o.separation ?? Math.max(1, Math.floor(spacing / 3));
+          if (!(Number.isInteger(spacing) && Number.isInteger(separation) && spacing >= 1 && spacing <= 4096 && separation >= 0 && separation < spacing)) throw new Error('spacing 1..4096 e 0 ≤ separation < spacing');
+          let structure = o.structure!;
+          if (o.pool) {
+            const sp = resourcePath(`@structure/${o.id}`);
+            if (sp in p.resources) throw new Error(`${sp} já existe`);
+            const biomes = o.biomes ?? (() => { throw new Error('biomes obrigatório com pool (#tag, id ou lista)'); })();
+            const size = o.size ?? 1;
+            if (!Number.isInteger(size) || size < 1 || size > 20) throw new Error('size 1..20');
+            const json = { type: 'minecraft:jigsaw', biomes, step: o.step ?? 'underground_structures', terrain_adaptation: 'beard_box', spawn_overrides: {}, start_pool: o.pool, size, start_height: { absolute: typeof o.value === 'number' ? o.value : 0 }, project_start_to_heightmap: 'WORLD_SURFACE_WG', max_distance_from_center: 80, use_expansion_hack: false };
+            write(o, sp, [], undefined, json, json);
+            structure = o.id;
+          }
+          const setPath = resourcePath(`@structure_set/${o.id}`);
+          if (setPath in p.resources) throw new Error(`${setPath} já existe`);
+          const { namespace, path: name } = parseRL(o.id);
+          const set = { structures: [{ structure, weight: 1 }], placement: { type: 'minecraft:random_spread', spacing, separation, salt: o.salt ?? defaultSalt(namespace, name.replace(/\//g, '_')), spread_type: 'linear' } };
+          write(o, setPath, [], undefined, set, set);
+          break;
+        }
         default: throw new Error(`operação desconhecida (${PATCH_OPS.join(', ')})`);
       }
     } catch (e) { throw new Error(`${at}: ${(e as Error).message}`); }
   });
+  for (const [at, id] of createdBiomes) {
+    const used = Object.entries(p.resources).some(([k, v]) => /\/(dimension|worldgen\/multi_noise_biome_source_parameter_list)\//.test(k) && JSON.stringify(v).includes(`"${id}"`)) || JSON.stringify(p.dimensions).includes(`"${id}"`);
+    if (!used) warnings.push(`${at}: ${id} ainda não está na distribuição de biomas de nenhuma dimensão (inclua-o no biome_source com set/insert ou no editor).`);
+  }
   return { project: p, changes, touched: [...touched].sort(), warnings };
 }
 
@@ -318,6 +441,10 @@ export const PATCH_SCHEMA = {
     'component.set': 'gerada: {dimension,component:{id,…campos}}; importada: {dimension|resource,path(na final_density),value}', 'component.remove': 'gerada: {dimension,id}; importada: {dimension|resource,path}',
     'surface.insert': '{dimension|resource,path?(sequência),index,template?,params?|value(regra nativa)}', 'surface.remove': '{…,path?,index}', 'surface.move': '{…,path?,index,to}',
     params: '{dimension (gerada),value:{campo:valor}}',
+    'component.shift': '{dimension|resource,dy(blocos),index?(componente; padrão: a única faixa flutuante) | id (gerada)} — desloca só a faixa',
+    'spawn.scale': '{biome,entity,factor} — peso arredondado, mínimo 1', 'spawn.set': '{biome,entity,value(peso)}',
+    'biome.create': '{id:"ns:nome",from?(bioma modelo do projeto)|value(JSON),features?:{"vegetal_decoration":["ns:placed"]}}',
+    'structure.add': '{id:"ns:nome",structure:"ns:existente"(mantém os biomas dela)|pool:"ns:template_pool"(+biomes,size?1..20,step?,value?=Y relativo à superfície),spacing?,separation?,salt?} — cria structure_set (random_spread)',
   },
   componentKinds: TERRAIN_COMPONENT_KINDS, combineOps: COMBINE_OPS, surfaceTemplates: SURFACE_TEMPLATES, decorationSteps: DECORATION_STEPS, carverTypes: CARVER_TYPES,
 } as const;

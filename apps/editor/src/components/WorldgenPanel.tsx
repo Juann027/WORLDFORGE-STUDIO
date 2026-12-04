@@ -10,19 +10,21 @@ import {
   type CombineOp, type DensityEnv, type DensityNodeView, type JsonPath, type NoiseDef, type SurfaceRuleView, type SurfaceTemplate, type TerrainComponent, type TerrainComponentKind, type CarverType,
 } from '@worldforge/worldgen';
 import {
-  STATUS_LABELS, changeSet, getPath, importedDimensionResources, isImportedDimension, isTerrainDimension, projectBiomes, resourceDiff, revertResource, setPath, worldgenKindOf,
+  STATUS_LABELS, applyWorldgenPatch, changeSet, getPath, importedDimensionResources, isImportedDimension, isTerrainDimension, projectBiomes, resourceDiff, revertResource, setPath, worldgenKindOf,
   type DimensionDef, type Project, type ResourceStatus,
 } from '@worldforge/project-core';
 import { useEditor } from '../state/context';
+import { ProposalsTab } from './ProposalsTab';
 import { blockColor } from '../lib/colors';
 
-type Tab = 'terrain' | 'density' | 'surface' | 'carvers' | 'resources';
+type Tab = 'terrain' | 'density' | 'surface' | 'carvers' | 'resources' | 'proposals';
 const TABS: { id: Tab; label: string; tip: string }[] = [
   { id: 'terrain', label: 'Composição', tip: 'Componentes de terreno (solo, ilhas, faixas, cavernas…), corte vertical e distribuição por altitude.' },
   { id: 'density', label: 'Density functions', tip: 'Grafo do noise_router / density_function: nós nativos editáveis, desconhecidos preservados.' },
   { id: 'surface', label: 'Superfície', tip: 'surface_rule nativa: ordem, condições, blocos, tetos e faixas.' },
   { id: 'carvers', label: 'Carvers', tip: 'configured_carver (cave/canyon) e associação por bioma.' },
   { id: 'resources', label: 'Recursos nativos', tip: 'Procedência (nativo/modificado/gerado), JSON avançado e original × atual.' },
+  { id: 'proposals', label: 'Propostas IA', tip: 'Patches propostos por IA (MCP/API ou colados): revisar, aprovar (desfazível) ou rejeitar.' },
 ];
 
 /** noise_settings efetivo de uma dimensão: importada = recurso do projeto (editável); gerada = saída do preset (leitura). */
@@ -60,7 +62,8 @@ export function WorldgenPanel() {
         </label>
         <nav className="tabs sub">{TABS.map((t) => <button key={t.id} className={tab === t.id ? 'on' : ''} title={t.tip} onClick={() => setTab(t.id)}>{t.label}</button>)}</nav>
       </div>
-      {!d && tab !== 'resources' && tab !== 'carvers' ? <p className="hint">Nenhuma dimensão. Importe um datapack/mod (paleta › Importar) ou crie uma dimensão.</p>
+      {tab === 'proposals' ? <ProposalsTab />
+        : !d && tab !== 'resources' && tab !== 'carvers' ? <p className="hint">Nenhuma dimensão. Importe um datapack/mod (paleta › Importar) ou crie uma dimensão.</p>
         : tab === 'terrain' ? <TerrainComposition d={d} />
         : tab === 'density' ? <DensityTab d={d} />
         : tab === 'surface' ? <SurfaceTab d={d} />
@@ -111,6 +114,7 @@ function TerrainComposition({ d }: { d: DimensionDef }) {
                 <input type="number" step="any" value={x.value} onChange={(e) => putNs(`${c.label}: ${x.label}`, (j) => setAt(j, [...fdPath, ...x.path], Number(e.target.value)))} /></label>
             ))}
             {c.params.length > 24 && <p className="hint">+{c.params.length - 24} parâmetros: use a aba Density functions.</p>}
+            {c.yMin !== null && <ShiftBand onShift={(dy) => ed.apply(`${c.label}: Y ${dy > 0 ? '+' : ''}${dy}`, (q) => applyWorldgenPatch(q, { format: 'worldforge-patch', version: 1, ops: [{ op: 'component.shift', dimension: d.id, index: c.index, dy }] }).project)} />}
             {native.components.length > 1 && <button className="danger small" onClick={() => putNs(`remover ${c.label}`, (j) => setAt(j, fdPath, removeComponent(getAt(j, fdPath), c.path)))}>Remover componente</button>}
           </fieldset>
         ))}
@@ -127,6 +131,14 @@ function TerrainComposition({ d }: { d: DimensionDef }) {
       <SectionView d={d} fd={fd} src={src} minY={minY} height={height} bands={isImportedDimension(d) ? native?.components.map((c) => ({ label: c.label, a: c.yMin, b: c.yMax })) ?? [] : generated.filter((c) => c.enabled).map((c) => ({ label: c.name || c.id, a: c.yMin, b: c.yMax }))} />
     </div>
   );
+}
+
+/** 1.4: desloca a faixa inteira (mesma operação semântica component.shift da IA/CLI): só from_y/to_y mudam. */
+function ShiftBand({ onShift }: { onShift: (dy: number) => void }) {
+  const [dy, setDy] = useState(-15);
+  return <div className="row small" title="Move a faixa inteira para cima/baixo, sem tocar no resto da final_density"><span className="lbl">Deslocar faixa</span>
+    <input type="number" step={1} value={dy} onChange={(e) => setDy(Math.trunc(Number(e.target.value)))} style={{ width: 70 }} /> blocos
+    <button className="small" disabled={!dy} onClick={() => onShift(dy)}>Aplicar</button></div>;
 }
 
 function YBand({ minY, height, a, b }: { minY: number; height: number; a: number | null; b: number | null }) {

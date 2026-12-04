@@ -1,22 +1,31 @@
 {
   "name": "worldforge-studio",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.4.0",
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev": "npm run dev -w @worldforge/editor",
     "build": "npm run typecheck && npm run build -w @worldforge/editor",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "wf": "node --import tsx packages/project-core/src/cli.ts",
-    "wf-mcp": "tsx apps/editor/server/mcp.ts"
+    "wf-mcp": "tsx apps/editor/server/mcp.ts",
+    "desktop:prepare": "npm run build && node scripts/build-desktop.mjs",
+    "desktop:build": "npm run desktop:prepare && cd desktop && tauri build",
+    "desktop:build:win-cross": "npm run build && node scripts/build-desktop.mjs --target win-x64 && cd desktop && tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc",
+    "wf-op": "node --import tsx packages/project-core/src/cli.ts op"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^22.10.0",
+    "esbuild": "^0.28.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "vitest": "^3.0.5",
-    "vite": "^6.0.3"
+    "vite": "^6.0.3",
+    "vitest": "^3.0.5"
   }
 }

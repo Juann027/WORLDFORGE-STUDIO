@@ -1,2 +1,2 @@
-{ "name": "@worldforge/project-core", "version": "1.3.0", "private": true, "type": "module", "main": "src/index.ts",
-  "dependencies": { "@worldforge/worldgen": "1.0.0", "@worldforge/calamidade": "0.1.0", "@zip.js/zip.js": "^2.25.1", "jszip": "^3.10.1", "ajv": "^8.20.0" } }
+{ "name": "@worldforge/project-core", "version": "1.4.0", "private": true, "type": "module", "main": "src/index.ts",
+  "dependencies": { "@worldforge/worldgen": "*", "@worldforge/calamidade": "*", "@zip.js/zip.js": "^2.25.1", "jszip": "^3.10.1", "ajv": "^8.20.0" } }

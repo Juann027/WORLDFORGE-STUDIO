@@ -11,6 +11,9 @@ import { checkedPath } from '../../../packages/project-core/src/node/apply';
 import { migrate, migrationPlan, readUserConfig, resolveWorkspace, shaHex, userConfigFile, writeProjectChecked, writeUserConfig, type Consumer } from './workspaceCore';
 // projectService usa project-core (.ts): carregado pelo Vite (ssrLoadModule) só quando a rota é usada.
 type Svc = typeof import('./projectService');
+type Ops = typeof import('./mcp');
+type Props = typeof import('./proposals');
+export interface Loaders { catalog: () => Promise<CatalogService>; svc: () => Promise<Svc>; ops: () => Promise<Ops>; proposals: () => Promise<Props> }
 
 const MAX_BODY = 64 * 1024 * 1024;
 const ID = /^[a-z0-9_-]{1,64}$/;
@@ -31,11 +34,12 @@ function inside(root: string, rel: string): string {
   return checkedPath(root, rel);
 }
 
-export function workspaceApi(repoRoot: string): Plugin {
-  let loadCatalog: (() => Promise<CatalogService>) | null = null;
-  let loadSvc: (() => Promise<Svc>) | null = null;
-  const svc = () => { if (!loadSvc) throw new Error('serviço indisponível neste modo (use npm run dev ou a CLI)'); return loadSvc(); };
-  const handler = async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+/** Handler HTTP da API local. Usado pelo plugin do Vite (dev) e pelo servidor standalone (desktop, `server/standalone.ts`). */
+export function workspaceHandler(repoRoot: string, getLoaders: () => Loaders | null) {
+  const need = <K extends keyof Loaders>(k: K): ReturnType<Loaders[K]> => { const l = getLoaders(); if (!l) throw new Error('serviço indisponível neste modo (use o WorldForge desktop, npm run dev ou a CLI)'); return l[k]() as ReturnType<Loaders[K]>; };
+  const svc = () => need('svc');
+  let ops: { call: (n: string, a: Record<string, unknown>, o?: { human?: boolean }) => Promise<unknown>; tools: { name: string }[] } | null = null;
+  return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     // 0.9.1: resolvido a cada requisição (pasta configurável sem reiniciar); nunca move arquivos.
     const ws = resolveWorkspace(repoRoot), root = ws.root;
     const projects = join(root, 'projects');
@@ -44,7 +48,8 @@ export function workspaceApi(repoRoot: string): Plugin {
     if (!url.pathname.startsWith('/api/')) return next();
     const send = (status: number, body: unknown, type = 'application/json') => {
       res.statusCode = status; res.setHeader('Content-Type', type);
-      res.end(type === 'application/json' ? JSON.stringify(body) : (body as Buffer | string));
+      // Buffer/texto vão como estão (o arquivo do projeto já é JSON); objetos são serializados.
+      res.end(Buffer.isBuffer(body) || typeof body === 'string' ? body : JSON.stringify(body));
     };
     try {
       const parts = url.pathname.slice(5).split('/').map(decodeURIComponent);
@@ -80,9 +85,27 @@ export function workspaceApi(repoRoot: string): Plugin {
         if (m === 'GET') return send(200, { from, to: root, plan: migrationPlan(from, root) });
         if (m === 'POST') return send(200, migrate(from, root, b.projects));
       }
+      // 1.4 API unificada: as mesmas ferramentas do MCP e da CLI (`wf op`). Requisições do editor (Origin = host) contam como
+      // decisão do usuário (propostas, preview nativo); clientes sem Origin seguem a regra de escrita do MCP.
+      if (parts[0] === 'ai') {
+        const sameOrigin = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '') && req.headers.origin === 'http://' + req.headers.host;
+        if (req.headers.origin && !sameOrigin) return send(403, { error: 'Origin not allowed' });
+        if (!ops) ops = (await need('ops')).createMcp(repoRoot);
+        if (m === 'GET' && parts[1] === 'tools') return send(200, await ops.call('list_operations', {}));
+        if (m === 'POST' && parts[1] === 'call') {
+          const b = JSON.parse((await readBody(req)).toString('utf8')) as { tool?: string; args?: Record<string, unknown> };
+          try { return send(200, { ok: true, result: await ops.call(String(b.tool), b.args ?? {}, { human: sameOrigin }) }); }
+          catch (e) { return send(400, { ok: false, error: String((e as Error).message) }); }
+        }
+        // Editor: aprovação já aplicada no histórico local (desfazível; o usuário salva) → só registra a decisão.
+        if (m === 'POST' && parts[1] === 'decision' && sameOrigin) {
+          const b = JSON.parse((await readBody(req)).toString('utf8')) as { project: string; proposal: string; status: 'approved' | 'rejected'; note?: string };
+          if (!ID.test(b.project)) return send(400, { error: 'id inválido' });
+          return send(200, (await need('proposals')).decide(checkedPath(projects, b.project), b.proposal, b.status, b.note));
+        }
+      }
       if (parts[0] === 'catalogs') {
-        if (!loadCatalog) return send(503, {error: 'Catalog service requires npm run dev'});
-        const {listCatalogs, instances, searchCatalog, configuredBridge, refreshCatalog, catalogStatus} = await loadCatalog();
+        const {listCatalogs, instances, searchCatalog, configuredBridge, refreshCatalog, catalogStatus} = await need('catalog');
         // Catalog writes only accept same-origin JSON from the local editor.
         const origin = req.headers.origin;
         if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '') || (origin && origin !== 'http://' + req.headers.host)) return send(403, {error: 'Origin not allowed'});
@@ -90,7 +113,7 @@ export function workspaceApi(repoRoot: string): Plugin {
         const id = parts[1];
         if (!ID.test(id ?? '')) return send(400, {error: 'Invalid catalog ID'});
         if (m === 'GET' && parts[2] === 'portable') {
-          const {portableCatalog}=await loadCatalog();
+          const {portableCatalog}=await need('catalog');
           return send(200,portableCatalog(root,id,url.searchParams.getAll('mod'),url.searchParams.getAll('registry'),url.searchParams.getAll('dimension')));
         }
         if (m === 'POST' && parts[2] === 'review' && req.headers['content-type']?.startsWith('application/json')) {
@@ -114,6 +137,24 @@ export function workspaceApi(repoRoot: string): Plugin {
           const b = JSON.parse((await readBody(req)).toString('utf8'));
           const instance = b.instance ?? saved?.instance ?? 'default';
           return send(200, await refreshCatalog(root, id, configuredBridge(repoRoot, instance), {instance, metadata: b.metadata, jars: b.jars}));
+        }
+      }
+      // 1.4 desktop: instala o Bridge embarcado numa instância NeoForge externa (só copia o JAR para mods/; nunca executa nada).
+      if (parts[0] === 'bridge-jar') {
+        const dirs = [join(repoRoot, 'bridge'), join(repoRoot, 'bridge', 'build', 'libs')];
+        const jar = dirs.flatMap((d) => (existsSync(d) ? readdirSync(d).filter((f) => /^worldforge_bridge-[0-9.]+\.jar$/.test(f)).map((f) => join(d, f)) : []))[0];
+        if (m === 'GET') return send(200, { available: !!jar, jar: jar ? jar.split(sep).pop() : null });
+        if (m === 'POST') {
+          if (!jar) return send(404, { error: 'Bridge não incluído nesta instalação (compile: cd bridge && ./gradlew jar)' });
+          const b = JSON.parse((await readBody(req)).toString('utf8')) as { instance?: string };
+          const inst = resolve(b.instance ?? readUserConfig().mcInstance ?? '');
+          if (!b.instance && !readUserConfig().mcInstance) return send(400, { error: 'Configure a pasta da instância primeiro' });
+          if (!existsSync(inst)) return send(400, { error: `pasta não existe: ${inst}` });
+          const mods = join(inst, 'mods'); mkdirSync(mods, { recursive: true });
+          const old = readdirSync(mods).filter((f) => /^worldforge_bridge-.*\.jar$/.test(f) && f !== jar.split(sep).pop());
+          for (const f of old) renameSync(join(mods, f), join(mods, f + '.disabled'));
+          cpSync(jar, join(mods, jar.split(sep).pop()!));
+          return send(200, { ok: true, installed: join(mods, jar.split(sep).pop()!), disabled: old });
         }
       }
       if (parts[0] === 'bridge-session') {
@@ -211,9 +252,18 @@ export function workspaceApi(repoRoot: string): Plugin {
       send(500, { error: String((e as Error).message ?? e) });
     }
   };
+}
+
+export function workspaceApi(repoRoot: string): Plugin {
+  let loaders: Loaders | null = null;
+  const handler = workspaceHandler(repoRoot, () => loaders);
   return {
     name: 'worldforge-workspace-api',
-    configureServer: (s) => { loadCatalog = () => s.ssrLoadModule(join(repoRoot, 'apps/editor/server/catalog.ts')) as Promise<CatalogService>; loadSvc = () => s.ssrLoadModule(join(repoRoot, 'apps/editor/server/projectService.ts')) as Promise<Svc>; s.middlewares.use(handler); },
+    configureServer: (s) => {
+      const load = <T>(f: string) => () => s.ssrLoadModule(join(repoRoot, 'apps/editor/server', f)) as Promise<T>;
+      loaders = { catalog: load('catalog.ts'), svc: load('projectService.ts'), ops: load('mcp.ts'), proposals: load('proposals.ts') };
+      s.middlewares.use(handler);
+    },
     configurePreviewServer: (s) => { s.middlewares.use(handler); },
   };
 }

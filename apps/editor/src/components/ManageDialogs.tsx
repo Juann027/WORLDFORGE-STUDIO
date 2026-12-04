@@ -80,6 +80,7 @@ export function WorkspaceDialog({ onClose }: { onClose: () => void }) {
         <label className="inline" title="Projetos, assets (NBT), autosaves, bases do Delta e exports. Mudar a pasta NÃO move arquivos.">Pasta persistente<input style={{ flex: 1 }} value={ws} onChange={(e) => setWs(e.target.value)} disabled={cfg.source === 'env'} /></label>
         <label className="inline" title="Pasta do jogo usada pelo start-bridge (runClient) e para ler o token. Reutilizável entre versões do WorldForge da mesma linha do Minecraft (1.21.1).">Instância Minecraft<input style={{ flex: 1 }} value={mc} onChange={(e) => setMc(e.target.value)} /></label>
         <div className="row"><button className="primary" disabled={ws === cfg.workspace && mc === cfg.mcInstance} onClick={() => act(() => workspace.setConfig({ workspace: cfg.source === 'env' ? undefined : ws, mcInstance: mc }))}>Salvar em {cfg.configFile}</button></div>
+        <BridgeInstall instance={mc} />
         <h3>Migrar de um workspace antigo</h3>
         <p className="hint">Cópia arquivo a arquivo com sha256 conferido (NBT incluído). O original nunca é movido nem apagado; projetos que já existem aqui são pulados.</p>
         <div className="row"><input style={{ flex: 1 }} placeholder="pasta do workspace antigo" value={from} onChange={(e) => setFrom(e.target.value)} /><button onClick={() => act(async () => setPlan(await workspace.migratePlan(from || undefined)))}>Analisar</button></div>
@@ -181,4 +182,16 @@ export function ApplyDialog({ onClose }: { onClose: () => void }) {
         <button onClick={() => confirm('Desfazer a última aplicação neste consumidor? (interrompe se algum arquivo foi editado depois)') && act(async () => { const r = await workspace.rollback(cur.name); ed.notify(`Desfeito ${r.applyId}: ${r.restored} restaurados, ${r.removed} removidos`); setConsumers(await workspace.consumers()); })}>Desfazer</button></div> : null}
     </Modal>
   );
+}
+
+/** 1.4: copia o Bridge embarcado (desktop) para <instância>/mods. Versões antigas viram .disabled (nada é apagado). */
+function BridgeInstall({ instance }: { instance: string }) {
+  const [jar, setJar] = useState<string | null | undefined>(undefined);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { workspace.bridgeJar().then((j) => setJar(j.jar)).catch(() => setJar(null)); }, []);
+  if (jar === undefined) return null;
+  return <div className="row">
+    <button disabled={!jar || !instance} title="Copia o JAR do Bridge para a pasta mods/ da instância NeoForge 21.1 (não executa nada; versões antigas são renomeadas para .disabled)." onClick={() => workspace.installBridge(instance).then((r) => setMsg(`Instalado: ${r.installed}${r.disabled.length ? ` (desativados: ${r.disabled.join(', ')})` : ''}`), (e) => setMsg(String((e as Error).message)))}>Instalar Bridge nesta instância</button>
+    <span className="hint">{jar ? msg || jar : 'Bridge não incluído nesta instalação.'}</span>
+  </div>;
 }
