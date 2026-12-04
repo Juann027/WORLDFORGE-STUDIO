@@ -5,6 +5,7 @@ const BASE: Record<string, string> = {
   'minecraft:podzol': '#5b4021', 'minecraft:mycelium': '#7a6b74', 'minecraft:clay': '#a1a6b3', 'minecraft:deepslate': '#4f4f53',
   'minecraft:sandstone': '#d8cb94', 'minecraft:terracotta': '#985e43', 'minecraft:moss_block': '#596e2d', 'minecraft:mud': '#3c3a3d',
   'minecraft:netherrack': '#6f3332', 'minecraft:end_stone': '#dbdea0', 'minecraft:basalt': '#4d4c51', 'minecraft:blackstone': '#2b2428',
+  'minecraft:purple_terracotta': '#764656', 'minecraft:magenta_terracotta': '#96586c', 'minecraft:calcite': '#dfe0dc', 'minecraft:tuff': '#6c6d66',
   'minecraft:bedrock': '#3a3a3a', 'minecraft:lava': '#d4580f', 'minecraft:ice': '#91b7fd', 'minecraft:coarse_dirt': '#77553b',
 };
 

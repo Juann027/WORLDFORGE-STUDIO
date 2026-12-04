@@ -3,6 +3,7 @@ import { BIOME_FIELDS, addBiome, biomeIdOfPath, biomePath, colorToHex, getPath, 
 import { CLIMATE_NOISE_AXES, CLIMATE_PARAMS, TERRAIN_PRESETS, isValidRL, type AdvancedClimate, type ClimateBiome, type ClimateIntervals, type TerrainParams } from '@worldforge/worldgen';
 import { useEditor } from '../state/context';
 import { BiomeStatus, biomeOptions } from './Inspector';
+import { BiomeGeneration } from './BiomeGeneration';
 
 /** Aba Biomes: biomas do projeto (JSON 1.21.1 editado campo a campo) e distribuição dos biomas no terreno de cada dimensão. */
 export function BiomesPanel() {
@@ -71,9 +72,6 @@ function BiomeEditor({ path }: { path: string }) {
   const id = biomeIdOfPath(path)!;
   const put = (key: string[], v: unknown) => ed.apply(`${id}: ${key.join('.')}`, (q) => ({ ...q, resources: { ...q.resources, [path]: setPath(q.resources[path], key, v) } }));
   const issues = validateBiome(path, json);
-  const gen = json as { features?: unknown[]; spawners?: Record<string, unknown[]>; carvers?: Record<string, unknown> };
-  const nFeatures = Array.isArray(gen.features) ? gen.features.reduce<number>((n, s) => n + (Array.isArray(s) ? s.length : 1), 0) : 0;
-  const nSpawns = gen.spawners && typeof gen.spawners === 'object' ? Object.values(gen.spawners).reduce<number>((n, l) => n + (Array.isArray(l) ? l.length : 0), 0) : 0;
   return (
     <div className="biome-editor">
       <h3>{id}</h3>
@@ -85,6 +83,8 @@ function BiomeEditor({ path }: { path: string }) {
           <label key={k} className="inline small" title={f.tip}><span className="lbl">{f.label}</span>
             {f.type === 'bool' ? <input type="checkbox" checked={!!v} onChange={(e) => put(f.key, e.target.checked)} />
               : f.type === 'number' ? <><input type="range" min={f.min} max={f.max} step={0.05} value={Number(v ?? 0)} onChange={(e) => put(f.key, Number(e.target.value))} /><input type="number" step={0.05} value={Number(v ?? 0)} onChange={(e) => put(f.key, Number(e.target.value))} /></>
+              : f.type === 'string' ? <><input value={String(v ?? '')} placeholder="—" onChange={(e) => put(f.key, e.target.value || undefined)} />{f.optional && v !== undefined && <button className="icon tiny" title="Remover" onClick={() => put(f.key, undefined)}>✕</button>}</>
+              : f.type === 'int' ? <input type="number" step={1} min={f.min} max={f.max} value={v === undefined ? '' : Number(v)} placeholder="—" onChange={(e) => put(f.key, e.target.value === '' ? undefined : Math.round(Number(e.target.value)))} />
               : f.type === 'enum' ? <select value={String(v ?? '')} onChange={(e) => put(f.key, e.target.value || undefined)}>{f.optional && <option value="">—</option>}{f.options!.map((o) => <option key={o} value={o}>{o}</option>)}</select>
               : <>
                 <input type="color" value={colorToHex(v) || '#7fb238'} onChange={(e) => put(f.key, hexToColor(e.target.value))} />
@@ -94,7 +94,8 @@ function BiomeEditor({ path }: { path: string }) {
           </label>
         );
       })}
-      <p className="hint">Preservados (sem editor visual nesta etapa): {nFeatures} features, {nSpawns} spawns, carvers {Object.keys(gen.carvers ?? {}).join(', ') || '—'}{Object.keys(json).filter((k) => !['temperature', 'downfall', 'has_precipitation', 'temperature_modifier', 'effects', 'features', 'spawners', 'spawn_costs', 'carvers'].includes(k)).map((k) => ` · ${k}`).join('')}.</p>
+      <BiomeGeneration path={path} />
+      {Object.keys(json).filter((k) => !['temperature', 'downfall', 'has_precipitation', 'temperature_modifier', 'effects', 'features', 'spawners', 'spawn_costs', 'carvers'].includes(k)).length > 0 && <p className="hint">Campos extras preservados: {Object.keys(json).filter((k) => !['temperature', 'downfall', 'has_precipitation', 'temperature_modifier', 'effects', 'features', 'spawners', 'spawn_costs', 'carvers'].includes(k)).join(', ')} (JSON avançado: Worldgen › Recursos nativos).</p>}
     </div>
   );
 }

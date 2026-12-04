@@ -420,10 +420,12 @@ export class DensityEvaluator {
   private readonly noiseCache = new Map<string, ApproxNoise>();
   private readonly fnCache = new Map<string, unknown>();
   constructor(private readonly env: DensityEnv) {}
-  private noise(id: string): ApproxNoise {
+  private noise(id: string, internal?: NoiseDef): ApproxNoise {
     let n = this.noiseCache.get(id);
     if (!n) {
-      const def = this.env.noises?.(id) ?? VANILLA_NOISES[norm(id)];
+      let external: NoiseDef | undefined;
+      try { external = internal ? undefined : this.env.noises?.(id); } catch { external = undefined; }
+      const def = internal ?? external ?? VANILLA_NOISES[norm(id)];
       if (!def) this.approximations.add(`ruído ${id} sem definição (padrão)`);
       n = new ApproxNoise(`${this.env.seed}:${id}`, def ?? { firstOctave: -7, amplitudes: [1, 1] });
       this.noiseCache.set(id, n);
@@ -432,7 +434,7 @@ export class DensityEvaluator {
   }
   private ref(id: string): unknown {
     if (this.fnCache.has(id)) return this.fnCache.get(id);
-    let f = this.env.functions?.(id);
+    let f: unknown; try { f = this.env.functions?.(id); } catch { f = undefined; }
     if (f === undefined) { f = VANILLA_DENSITY_APPROX[norm(id)]; if (f === undefined) { this.approximations.add(`density_function ${id} externa (0)`); f = 0; } else if (typeof f === 'object') this.approximations.add(`${id} ≈ ruído 3D aproximado`); }
     this.fnCache.set(id, f);
     return f;
@@ -465,11 +467,10 @@ export class DensityEvaluator {
       case 'minecraft:shift_a': case 'minecraft:shift_b': case 'minecraft:shift': return this.noise(String(json.argument)).sample(x / 4, t === 'minecraft:shift' ? y / 4 : 0, z / 4) * 4;
       case 'minecraft:old_blended_noise': {
         this.approximations.add('old_blended_noise ≈ Perlin 3D');
-        const key = `blended:${json.xz_factor}:${json.y_factor}`;
-        const n = this.noise(key);
-        // Período ~ fator/escala do vanilla; amplitude calibrada para ~±0.9 (faixa típica do base_3d_noise).
+        const n = this.noise(`#blended/${json.xz_factor}/${json.y_factor}`, { firstOctave: -7, amplitudes: [1, 1] });
+        // Período ~ fator/escala do vanilla; desvio-padrão calibrado ≈ 0.33 (valores raramente além de ±1; distribuição, não forma).
         const fx = Number(json.xz_scale ?? 0.25) / Number(json.xz_factor ?? 80) * 1.4, fy = Number(json.y_scale ?? 0.125) / Number(json.y_factor ?? 160) * 2.8;
-        return n.sample(x * fx * 64, y * fy * 64, z * fx * 64) * 1.8;
+        return n.sample(x * fx * 64, y * fy * 64, z * fx * 64) * 1.4;
       }
       case 'minecraft:weird_scaled_sampler': { this.approximations.add('weird_scaled_sampler ≈ ruído'); return Math.abs(this.noise(String(json.noise)).sample(x, y, z)) * 2; }
       case 'minecraft:end_islands': { this.approximations.add('end_islands ≈ ilha central'); const d = Math.sqrt(x * x + z * z) / 8; return Math.max(-0.84375, Math.min(0.5625, (100 - d * 8) / 128)) ; }

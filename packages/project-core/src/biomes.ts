@@ -102,6 +102,8 @@ export function validateBiome(path: string, b: unknown): Issue[] {
   const music = isObject(b.effects) && isObject(b.effects.music) ? b.effects.music : null;
   if (music && Number(music.min_delay) > Number(music.max_delay)) err('effects.music', 'min_delay > max_delay.');
   const particle = isObject(b.effects) && isObject(b.effects.particle) ? b.effects.particle : null;
+  if (particle && !(isObject(particle.options) && typeof particle.options.type === 'string')) err('effects.particle.options.type', 'Partícula sem tipo.');
+  for (const k of ['music', 'additions_sound']) { const x = isObject(b.effects) ? b.effects[k] : undefined; if (isObject(x) && typeof x.sound !== 'string') err(`effects.${k}.sound`, 'Som obrigatório.'); }
   if (particle && !(Number(particle.probability) >= 0 && Number(particle.probability) <= 1)) err('effects.particle.probability', 'Probabilidade 0..1.');
   if (isObject(b.spawners)) for (const [cat, list] of Object.entries(b.spawners)) if (Array.isArray(list)) list.forEach((e, i) => {
     if (!isObject(e) || typeof e.type !== 'string') err(`spawners.${cat}[${i}]`, 'Entrada sem type.');

@@ -1,17 +1,20 @@
 import { useMemo, useState } from 'react';
-import { aiContextExport, deltaExport, fullProjectExport, minecraftExport, validateProject, type FileMap } from '@worldforge/project-core';
+import { aiContextExport, deltaExport, fullProjectExport, minecraftExport, selectiveExport, STATUS_LABELS, validateProject, type FileMap } from '@worldforge/project-core';
 import { useEditor } from '../state/context';
 import { workspace } from '../lib/workspace';
 import { downloadZip } from '../lib/files';
 import { Modal } from './Modal';
 
-export type ExportKind = 'minecraft' | 'full' | 'ai' | 'delta';
-const TITLES: Record<ExportKind, string> = { minecraft: 'Minecraft Export', full: 'Full Project', ai: 'AI Context', delta: 'Delta Export' };
+export type ExportKind = 'minecraft' | 'full' | 'ai' | 'delta' | 'modified' | 'mod' | 'patch';
+const TITLES: Record<ExportKind, string> = { minecraft: 'Minecraft Export', full: 'Full Project', ai: 'AI Context', delta: 'Delta Export', modified: 'Só modificados (vs. original importado)', mod: 'Recursos do mod consumidor', patch: 'Patch portátil' };
 const DESC: Record<ExportKind, string> = {
   minecraft: 'Datapack 1.21.1 (pack_format 48) com dimension, dimension_type, noise e noise_settings nos caminhos data/ corretos.',
   full: 'Projeto editável completo + texturas do próprio usuário (nunca assets vanilla nem de JARs de terceiros).',
   ai: 'Pacote compacto para IA: manifest.json + AI_APPLY.md + recursos prontos para aplicar. Sem binários.',
   delta: 'Somente o que mudou desde a base: parâmetros (antes/depois), arquivos add/modify/remove com hashes da base.',
+  modified: 'Só recursos modificados, adicionados ou removidos em relação ao worldgen importado (nativos intactos ficam de fora). Formato Delta: aplicável com Exportar › Aplicar (hash da base, backup, ledger, rollback).',
+  mod: 'Árvore src/main/resources/ completa: recursos nativos inalterados saem byte a byte iguais ao original; inclui relatório de mudanças.',
+  patch: 'worldforge-patch com as mudanças campo a campo (set/remove/create/delete) e hashes da base: revisão humana ou por IA, reaplicável em outro projeto.',
 };
 
 export function ExportDialog({ kind, onClose }: { kind: ExportKind; onClose: () => void }) {
@@ -24,6 +27,11 @@ export function ExportDialog({ kind, onClose }: { kind: ExportKind; onClose: () 
     if (kind === 'delta') {
       const d = deltaExport(ed.baseline, ed.project, bins);
       return { files: d.files, info: [...d.changes.map((c) => `${c.op} ${c.path}: ${JSON.stringify(c.before ?? null)} → ${JSON.stringify(c.after ?? null)}`.slice(0, 160)), ...d.operations.map((o) => `${o.op.toUpperCase()} ${o.path}`)] };
+    }
+    if (kind === 'modified' || kind === 'mod' || kind === 'patch') {
+      const r = selectiveExport(ed.project, kind, bins);
+      const touched = r.changes.filter((c) => c.status !== 'native');
+      return { files: r.files, info: touched.length ? touched.map((c) => `${c.status.toUpperCase().padEnd(9)} ${c.path} — ${STATUS_LABELS[c.status]}`) : ['Nenhuma mudança em relação ao original importado.'] };
     }
     const f = kind === 'minecraft' ? minecraftExport(ed.project, bins) : kind === 'ai' ? aiContextExport(ed.project, bins) : fullProjectExport(ed.project, bins);
     return { files: f, info: [] };

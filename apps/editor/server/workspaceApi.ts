@@ -14,7 +14,7 @@ type Svc = typeof import('./projectService');
 
 const MAX_BODY = 64 * 1024 * 1024;
 const ID = /^[a-z0-9_-]{1,64}$/;
-const KINDS = new Set(['minecraft', 'full', 'ai', 'delta']);
+const KINDS = new Set(['minecraft', 'full', 'ai', 'delta', 'modified', 'mod', 'patch']);
 
 function readBody(req: IncomingMessage): Promise<Buffer> {
   return new Promise((ok, fail) => {

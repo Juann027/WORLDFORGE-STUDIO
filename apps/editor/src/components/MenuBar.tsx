@@ -46,7 +46,7 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
 
   return (
     <header className="menubar">
-      <span className="brand">⛰ WorldForge <small>1.2</small></span>
+      <span className="brand">⛰ WorldForge <small>1.3</small></span>
       {top('project', 'Projeto', <>
         {item('Novo…', () => setDialog('new'))}
         {item('Abrir do workspace…', () => setDialog('open'), { disabled: !ed.workspaceOk })}
@@ -68,6 +68,9 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
         {item('AI Creation Kit…', () => setDialog('kit'))}
         {item('AI Context', () => setDialog({ export: 'ai' }))}
         {item('Delta (base → atual)', () => setDialog({ export: 'delta' }))}
+        {item('Só modificados (worldgen importado)', () => setDialog({ export: 'modified' }))}
+        {item('Recursos do mod consumidor', () => setDialog({ export: 'mod' }))}
+        {item('Patch portátil (worldforge-patch)', () => setDialog({ export: 'patch' }))}
         <hr />
         {item('Marcar estado atual como base do Delta', ed.markBaseline)}
         {item('Aplicar em projeto consumidor…', () => setDialog('apply'), { disabled: !ed.workspaceOk })}

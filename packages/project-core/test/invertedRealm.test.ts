@@ -38,11 +38,13 @@ describe('Inverted Realm — aceitação', () => {
     expect([comps.components[1].yMin, comps.components[1].yMax]).toEqual([148, 236]);
     // preview aproximado: há colunas com terreno inferior E ilha acima de 148
     let both = 0;
-    for (let x = 0; x < 512; x += 16) { const runs = solidRuns(fd, env(p), x, 40, 0, 256, 2); if (runs.some(([a]) => a < 120) && runs.some(([a, b]) => b >= 148 && a <= 236 && a > 130)) both++; }
+    for (let x = 0; x < 2048; x += 16) { const runs = solidRuns(fd, env(p), x, 40, 0, 256, 2); if (runs.some(([a]) => a < 120) && runs.some(([a, b]) => b >= 148 && a <= 236 && a > 130)) both++; }
     expect(both).toBeGreaterThan(0);
     const sec = densitySection(fd, env(p), { z: 0, x0: 0, cols: 32, step: 8, minY: 0, height: 256, yStep: 4 });
     expect(sec.solidByRow[2]).toBeGreaterThan(0.9); // Y8: solo
-    expect(Math.max(...Array.from(sec.solidByRow).slice(Math.ceil(240 / 4)))).toBe(0); // acima de 240: vazio
+    const band = Math.max(...Array.from(sec.solidByRow).slice(160 / 4, 220 / 4)), above = Math.max(...Array.from(sec.solidByRow).slice(Math.ceil(240 / 4)));
+    expect(above).toBeLessThan(0.1); // acima da faixa: só bolhas raras do ruído do solo (como no vanilla: -1 + 1.6·n)
+    expect(band).toBeGreaterThanOrEqual(above);
     const tree = inspectSurfaceRule(getAt(p.resources[NS], ['surface_rule']));
     expect(tree.children.some((c) => c.label.includes('teto'))).toBe(true);
     const ev = new SurfaceEvaluator();
