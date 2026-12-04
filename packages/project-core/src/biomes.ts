@@ -27,7 +27,7 @@ export function biomeTemplate(): Record<string, unknown> {
   };
 }
 
-export interface BiomeField { key: string[]; label: string; type: 'number' | 'bool' | 'color' | 'enum'; optional?: boolean; min?: number; max?: number; options?: string[]; tip?: string }
+export interface BiomeField { key: string[]; label: string; type: 'number' | 'bool' | 'color' | 'enum' | 'string' | 'int'; group?: 'clima' | 'cores' | 'som' | 'partículas'; optional?: boolean; min?: number; max?: number; options?: string[]; tip?: string }
 export const BIOME_FIELDS: BiomeField[] = [
   { key: ['temperature'], label: 'Temperatura', type: 'number', min: -2, max: 2, tip: 'Afeta neve/gelo, cor de grama/folhagem e mobs. >0.95 seco/quente, <0.15 neva.' },
   { key: ['downfall'], label: 'Precipitação (downfall)', type: 'number', min: 0, max: 1 },
@@ -40,7 +40,24 @@ export const BIOME_FIELDS: BiomeField[] = [
   { key: ['effects', 'grass_color'], label: 'Grama (opcional)', type: 'color', optional: true, tip: 'Vazio = cor calculada por temperatura/precipitação.' },
   { key: ['effects', 'foliage_color'], label: 'Folhagem (opcional)', type: 'color', optional: true },
   { key: ['effects', 'grass_color_modifier'], label: 'Modificador da grama', type: 'enum', optional: true, options: ['none', 'dark_forest', 'swamp'] },
+  // 1.3: som, música e partículas ambiente (campos do codec BiomeSpecialEffects 1.21.1; ausentes = sem efeito)
+  { key: ['effects', 'ambient_sound'], label: 'Som ambiente (loop)', type: 'string', optional: true, group: 'som', tip: 'SoundEvent, ex.: minecraft:ambient.warped_forest.loop' },
+  { key: ['effects', 'mood_sound', 'sound'], label: 'Mood: som', type: 'string', optional: true, group: 'som' },
+  { key: ['effects', 'mood_sound', 'tick_delay'], label: 'Mood: atraso (ticks)', type: 'int', optional: true, group: 'som', min: 0, max: 24000 },
+  { key: ['effects', 'mood_sound', 'block_search_extent'], label: 'Mood: alcance', type: 'int', optional: true, group: 'som', min: 0, max: 32 },
+  { key: ['effects', 'mood_sound', 'offset'], label: 'Mood: offset', type: 'number', optional: true, group: 'som', min: 0, max: 8 },
+  { key: ['effects', 'additions_sound', 'sound'], label: 'Adições: som', type: 'string', optional: true, group: 'som' },
+  { key: ['effects', 'additions_sound', 'tick_chance'], label: 'Adições: chance/tick', type: 'number', optional: true, group: 'som', min: 0, max: 1 },
+  { key: ['effects', 'music', 'sound'], label: 'Música', type: 'string', optional: true, group: 'som', tip: 'ex.: minecraft:music.end' },
+  { key: ['effects', 'music', 'min_delay'], label: 'Música: atraso mín.', type: 'int', optional: true, group: 'som', min: 0, max: 48000 },
+  { key: ['effects', 'music', 'max_delay'], label: 'Música: atraso máx.', type: 'int', optional: true, group: 'som', min: 0, max: 48000 },
+  { key: ['effects', 'music', 'replace_current_music'], label: 'Música: substitui a atual', type: 'bool', optional: true, group: 'som' },
+  { key: ['effects', 'particle', 'options', 'type'], label: 'Partícula: tipo', type: 'string', optional: true, group: 'partículas', tip: 'ParticleType, ex.: minecraft:white_ash; opções extras no JSON avançado.' },
+  { key: ['effects', 'particle', 'probability'], label: 'Partícula: probabilidade', type: 'number', optional: true, group: 'partículas', min: 0, max: 0.1 },
 ];
+
+/** Categorias de spawn (MobCategory 1.21.1). */
+export const SPAWN_CATEGORIES = ['monster', 'creature', 'ambient', 'axolotls', 'underground_water_creature', 'water_creature', 'water_ambient', 'misc'] as const;
 
 export function getPath(o: unknown, key: string[]): unknown {
   let v = o;
@@ -81,5 +98,14 @@ export function validateBiome(path: string, b: unknown): Issue[] {
   else for (const k of ['fog_color', 'sky_color', 'water_color', 'water_fog_color']) if (!Number.isInteger(b.effects[k])) err(`effects.${k}`, 'Cor obrigatória (inteiro RGB).');
   for (const k of ['carvers', 'spawners', 'spawn_costs']) if (b[k] !== undefined && !isObject(b[k])) err(k, 'Deve ser objeto.');
   if (b.features !== undefined && !Array.isArray(b.features)) err('features', 'Deve ser lista.');
+  if (Array.isArray(b.features) && b.features.length > 11) out.push({ level: 'warning', path: `resources["${path}"].features`, message: 'Mais de 11 etapas: features excedentes são ignoradas.' });
+  const music = isObject(b.effects) && isObject(b.effects.music) ? b.effects.music : null;
+  if (music && Number(music.min_delay) > Number(music.max_delay)) err('effects.music', 'min_delay > max_delay.');
+  const particle = isObject(b.effects) && isObject(b.effects.particle) ? b.effects.particle : null;
+  if (particle && !(Number(particle.probability) >= 0 && Number(particle.probability) <= 1)) err('effects.particle.probability', 'Probabilidade 0..1.');
+  if (isObject(b.spawners)) for (const [cat, list] of Object.entries(b.spawners)) if (Array.isArray(list)) list.forEach((e, i) => {
+    if (!isObject(e) || typeof e.type !== 'string') err(`spawners.${cat}[${i}]`, 'Entrada sem type.');
+    else if (!(Number(e.weight) >= 0) || !(Number(e.minCount) >= 1) || !(Number(e.maxCount) >= Number(e.minCount))) err(`spawners.${cat}[${i}]`, 'weight ≥ 0 e 1 ≤ minCount ≤ maxCount.');
+  });
   return out;
 }

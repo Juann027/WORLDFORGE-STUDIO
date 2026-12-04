@@ -1,0 +1,41 @@
+{
+  "format": "worldforge-patch",
+  "version": 1,
+  "target": {
+    "minecraft": "1.21.1",
+    "loader": "neoforge"
+  },
+  "namespace": "respectcraft",
+  "base": {
+    "data/respectcraft/worldgen/noise_settings/inverted_realm.json": "e790d36fa3ee3a8f8aacd695983d006fa9df27a9ff522e8abb9cbb216a25a989",
+    "data/respectcraft/worldgen/placed_feature/twisted_trees.json": "35efa8bb46064c077a83e9afcfc9dfa8451bbe74eaaa26dd2b3b018000b38cfb"
+  },
+  "ops": [
+    {
+      "op": "set",
+      "resource": "data/respectcraft/worldgen/noise_settings/inverted_realm.json",
+      "path": [
+        "noise_router",
+        "final_density",
+        "argument",
+        "argument2",
+        "argument",
+        "argument2",
+        "argument2",
+        "argument2",
+        "argument1"
+      ],
+      "value": -0.02
+    },
+    {
+      "op": "set",
+      "resource": "data/respectcraft/worldgen/placed_feature/twisted_trees.json",
+      "path": [
+        "placement",
+        0,
+        "above_noise"
+      ],
+      "value": 7
+    }
+  ]
+}

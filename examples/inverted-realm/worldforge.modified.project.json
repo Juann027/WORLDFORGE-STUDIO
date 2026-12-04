@@ -1,0 +1,1195 @@
+{
+  "assets": [
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/dimension/inverted_realm.json",
+      "sha256": "4e2b1f2d7f26d0c6c14602dfd40337d1440859449c5da1b9f32c82927c2ab75a",
+      "size": 249,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/dimension_type/inverted_realm.json",
+      "sha256": "696d2a9e55a3bd08e97d3ec140d803abe168b2f77221e68344cda1c58f11344c",
+      "size": 493,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/tags/block/twisted_logs.json",
+      "sha256": "3bad20a8a37f410d24295989b1fffdf4974d68167f1fb7119ea98f5d65f6afaf",
+      "size": 189,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/tags/entity_type/bosses.json",
+      "sha256": "0c615d27d6e7932dab70603593b0d4b2098f06e605c17c7e8549a677ec84ef94",
+      "size": 39,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/biome/twisted_wilds.json",
+      "sha256": "606846e24f53315b3e309765f72c6f3886bb7856c875aaed5e33664e8506c72f",
+      "size": 2349,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/configured_feature/amethyst_rock.json",
+      "sha256": "fabda6f25ed159731e505739b103fce696992aa2b86a814ba72964448f7fb53d",
+      "size": 119,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/configured_feature/patch_crystal_sprouts.json",
+      "sha256": "88cb59b14ac5a3244b90c1368cd198d8707ec129cdaa130130ce6ab1502b57c3",
+      "size": 1846,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/configured_feature/patch_violet_flowers.json",
+      "sha256": "409783e32a5e03303be2e580a97abc0fc5a583c5b60fae186e0bc39559d1f742",
+      "size": 901,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/configured_feature/twisted_bent_tree.json",
+      "sha256": "d39f9975b80901d0cc94cb7c670f502bc3b14be5f7307d7e75064346fb8c630f",
+      "size": 1448,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/configured_feature/twisted_giant_tree.json",
+      "sha256": "38d564b66f2eeddc498d7bbcd42588745e09be5eff53409c70d41080394d5fc7",
+      "size": 1272,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/configured_feature/twisted_tree.json",
+      "sha256": "d5281939d3dcf1e9e2fece407afb919c796aef906f4cc0900bc86ae4a1d72876",
+      "size": 2107,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/configured_feature/twisted_trees.json",
+      "sha256": "ac0c6c466170ddb6cf3294f0200807d57588a18cc7f44832de8733f46566c8a5",
+      "size": 1558,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/noise_settings/inverted_realm.json",
+      "sha256": "dd75af59cd4434387dd476db6a916c654f1d4c959e84411621511472b728a3e7",
+      "size": 6372,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/placed_feature/amethyst_rock.json",
+      "sha256": "06d6175352b67670442db712f0d39ac91b0943b31516bcf4c59693d7087f1439",
+      "size": 320,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/placed_feature/patch_crystal_sprouts.json",
+      "sha256": "a96506b57b4d3d7a43035196e36d00b3bfdf14e4413c49aa513d6cdc999371bb",
+      "size": 328,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/placed_feature/patch_violet_flowers.json",
+      "sha256": "d28ee8bd73accdc4b180a7e55a0f0656af417498deb4d1d1203c6ca2f604649b",
+      "size": 327,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    },
+    {
+      "kind": "data",
+      "origin": "datapack",
+      "path": "data/respectcraft/worldgen/placed_feature/twisted_trees.json",
+      "sha256": "9829b7b70a33388faa473c992400cc4b8242c44ad62bab4dad5e4cd34b895550",
+      "size": 743,
+      "source": "examples/inverted-realm/original/datapack",
+      "stored": false
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "minecraft",
+      "kind": "minecraft",
+      "required": true,
+      "versionRange": "[1.21.1]"
+    },
+    {
+      "id": "neoforge",
+      "kind": "loader",
+      "required": true,
+      "versionRange": "[21.1,21.2)"
+    }
+  ],
+  "dimensions": [
+    {
+      "id": "respectcraft:inverted_realm",
+      "preset": {
+        "seed": "0",
+        "source": "data/respectcraft/dimension/inverted_realm.json",
+        "type": "worldforge:imported",
+        "version": 1
+      }
+    }
+  ],
+  "format": "worldforge-project",
+  "formatVersion": 1,
+  "meta": {
+    "goal": "",
+    "id": "inverted_realm",
+    "loader": {
+      "name": "neoforge",
+      "version": "[21.1,21.2)"
+    },
+    "minecraft": "1.21.1",
+    "name": "Inverted Realm (RespectCraft)",
+    "namespace": "respectcraft",
+    "revision": 2
+  },
+  "modules": {
+    "calamidade": {
+      "adapters": [],
+      "enabled": false
+    }
+  },
+  "nativeBaseline": {
+    "data/respectcraft/dimension/inverted_realm.json": {
+      "bytesSha256": "4e2b1f2d7f26d0c6c14602dfd40337d1440859449c5da1b9f32c82927c2ab75a",
+      "origin": "datapack",
+      "sha256": "4e2b1f2d7f26d0c6c14602dfd40337d1440859449c5da1b9f32c82927c2ab75a",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"type\": \"respectcraft:inverted_realm\",\n  \"generator\": {\n    \"type\": \"minecraft:noise\",\n    \"settings\": \"respectcraft:inverted_realm\",\n    \"biome_source\": {\n      \"type\": \"minecraft:fixed\",\n      \"biome\": \"respectcraft:twisted_wilds\"\n    }\n  }\n}\n"
+    },
+    "data/respectcraft/dimension_type/inverted_realm.json": {
+      "bytesSha256": "696d2a9e55a3bd08e97d3ec140d803abe168b2f77221e68344cda1c58f11344c",
+      "origin": "datapack",
+      "sha256": "6c18644697a628a0930ea111efd0d5a3c9808dc56f3d1ed859989bdbb117fdc1",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"ambient_light\": 0.08,\n  \"bed_works\": true,\n  \"coordinate_scale\": 1.0,\n  \"effects\": \"respectcraft:inverted_realm\",\n  \"fixed_time\": 12400,\n  \"has_ceiling\": false,\n  \"has_raids\": false,\n  \"has_skylight\": true,\n  \"height\": 256,\n  \"infiniburn\": \"#minecraft:infiniburn_overworld\",\n  \"logical_height\": 256,\n  \"min_y\": 0,\n  \"monster_spawn_block_light_limit\": 0,\n  \"monster_spawn_light_level\": 0,\n  \"natural\": false,\n  \"piglin_safe\": false,\n  \"respawn_anchor_works\": false,\n  \"ultrawarm\": false\n}\n"
+    },
+    "data/respectcraft/tags/block/twisted_logs.json": {
+      "bytesSha256": "3bad20a8a37f410d24295989b1fffdf4974d68167f1fb7119ea98f5d65f6afaf",
+      "origin": "datapack",
+      "sha256": "3bad20a8a37f410d24295989b1fffdf4974d68167f1fb7119ea98f5d65f6afaf",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"replace\": false,\n  \"values\": [\n    \"respectcraft:twisted_log\",\n    \"respectcraft:twisted_wood\",\n    \"respectcraft:stripped_twisted_log\",\n    \"respectcraft:stripped_twisted_wood\"\n  ]\n}\n"
+    },
+    "data/respectcraft/tags/entity_type/bosses.json": {
+      "bytesSha256": "0c615d27d6e7932dab70603593b0d4b2098f06e605c17c7e8549a677ec84ef94",
+      "origin": "datapack",
+      "sha256": "0c615d27d6e7932dab70603593b0d4b2098f06e605c17c7e8549a677ec84ef94",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"replace\": false,\n  \"values\": []\n}\n"
+    },
+    "data/respectcraft/worldgen/biome/twisted_wilds.json": {
+      "bytesSha256": "606846e24f53315b3e309765f72c6f3886bb7856c875aaed5e33664e8506c72f",
+      "origin": "datapack",
+      "sha256": "b960c1090dcb950add8725ec3b67f577fcbb80befbb8d3a2ec01258c24406313",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"has_precipitation\": false,\n  \"temperature\": 0.8,\n  \"downfall\": 0.0,\n  \"effects\": {\n    \"sky_color\": 11032055,\n    \"fog_color\": 11559640,\n    \"water_color\": 12602367,\n    \"water_fog_color\": 3870566,\n    \"grass_color\": 10178520,\n    \"foliage_color\": 14698650,\n    \"particle\": {\n      \"options\": {\n        \"type\": \"minecraft:dust_color_transition\",\n        \"from_color\": [\n          0.95,\n          0.4,\n          0.9\n        ],\n        \"to_color\": [\n          0.55,\n          0.3,\n          1.0\n        ],\n        \"scale\": 0.8\n      },\n      \"probability\": 0.004\n    },\n    \"ambient_sound\": \"minecraft:ambient.warped_forest.loop\",\n    \"mood_sound\": {\n      \"sound\": \"minecraft:ambient.warped_forest.mood\",\n      \"tick_delay\": 6000,\n      \"block_search_extent\": 8,\n      \"offset\": 2.0\n    },\n    \"additions_sound\": {\n      \"sound\": \"minecraft:ambient.warped_forest.additions\",\n      \"tick_chance\": 0.0111\n    },\n    \"music\": {\n      \"sound\": \"minecraft:music.end\",\n      \"min_delay\": 6000,\n      \"max_delay\": 24000,\n      \"replace_current_music\": true\n    }\n  },\n  \"spawners\": {\n    \"monster\": [],\n    \"creature\": [],\n    \"ambient\": [\n      {\n        \"type\": \"respectcraft:agua_viva_filhote\",\n        \"weight\": 12,\n        \"minCount\": 2,\n        \"maxCount\": 4\n      },\n      {\n        \"type\": \"respectcraft:agua_viva\",\n        \"weight\": 1,\n        \"minCount\": 1,\n        \"maxCount\": 1\n      }\n    ],\n    \"axolotls\": [],\n    \"underground_water_creature\": [],\n    \"water_creature\": [],\n    \"water_ambient\": [],\n    \"misc\": []\n  },\n  \"spawn_costs\": {},\n  \"carvers\": {\n    \"air\": [\n      \"minecraft:cave\",\n      \"minecraft:canyon\"\n    ]\n  },\n  \"features\": [\n    [],\n    [],\n    [\n      \"minecraft:amethyst_geode\"\n    ],\n    [],\n    [],\n    [],\n    [\n      \"minecraft:ore_coal_lower\",\n      \"minecraft:ore_iron_middle\",\n      \"minecraft:ore_iron_small\",\n      \"minecraft:ore_copper\",\n      \"minecraft:ore_gold\",\n      \"minecraft:ore_redstone\",\n      \"minecraft:ore_lapis\",\n      \"minecraft:ore_diamond\"\n    ],\n    [],\n    [\n      \"minecraft:spring_water\"\n    ],\n    [\n      \"minecraft:glow_lichen\",\n      \"respectcraft:amethyst_rock\",\n      \"respectcraft:twisted_trees\",\n      \"minecraft:patch_grass_plain\",\n      \"minecraft:patch_tall_grass_2\",\n      \"respectcraft:patch_violet_flowers\",\n      \"respectcraft:patch_crystal_sprouts\"\n    ],\n    []\n  ]\n}\n"
+    },
+    "data/respectcraft/worldgen/configured_feature/amethyst_rock.json": {
+      "bytesSha256": "fabda6f25ed159731e505739b103fce696992aa2b86a814ba72964448f7fb53d",
+      "origin": "datapack",
+      "sha256": "fabda6f25ed159731e505739b103fce696992aa2b86a814ba72964448f7fb53d",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"type\": \"minecraft:forest_rock\",\n  \"config\": {\n    \"state\": {\n      \"Name\": \"minecraft:amethyst_block\"\n    }\n  }\n}\n"
+    },
+    "data/respectcraft/worldgen/configured_feature/patch_crystal_sprouts.json": {
+      "bytesSha256": "88cb59b14ac5a3244b90c1368cd198d8707ec129cdaa130130ce6ab1502b57c3",
+      "origin": "datapack",
+      "sha256": "88cb59b14ac5a3244b90c1368cd198d8707ec129cdaa130130ce6ab1502b57c3",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"type\": \"minecraft:random_patch\",\n  \"config\": {\n    \"tries\": 12,\n    \"xz_spread\": 5,\n    \"y_spread\": 2,\n    \"feature\": {\n      \"feature\": {\n        \"type\": \"minecraft:simple_block\",\n        \"config\": {\n          \"to_place\": {\n            \"type\": \"minecraft:weighted_state_provider\",\n            \"entries\": [\n              {\n                \"weight\": 1,\n                \"data\": {\n                  \"Name\": \"minecraft:amethyst_cluster\",\n                  \"Properties\": {\n                    \"facing\": \"up\",\n                    \"waterlogged\": \"false\"\n                  }\n                }\n              },\n              {\n                \"weight\": 2,\n                \"data\": {\n                  \"Name\": \"minecraft:large_amethyst_bud\",\n                  \"Properties\": {\n                    \"facing\": \"up\",\n                    \"waterlogged\": \"false\"\n                  }\n                }\n              },\n              {\n                \"weight\": 2,\n                \"data\": {\n                  \"Name\": \"minecraft:medium_amethyst_bud\",\n                  \"Properties\": {\n                    \"facing\": \"up\",\n                    \"waterlogged\": \"false\"\n                  }\n                }\n              }\n            ]\n          }\n        }\n      },\n      \"placement\": [\n        {\n          \"type\": \"minecraft:block_predicate_filter\",\n          \"predicate\": {\n            \"type\": \"minecraft:all_of\",\n            \"predicates\": [\n              {\n                \"type\": \"minecraft:matching_blocks\",\n                \"blocks\": \"minecraft:air\"\n              },\n              {\n                \"type\": \"minecraft:matching_block_tag\",\n                \"offset\": [\n                  0,\n                  -1,\n                  0\n                ],\n                \"tag\": \"minecraft:dirt\"\n              }\n            ]\n          }\n        }\n      ]\n    }\n  }\n}\n"
+    },
+    "data/respectcraft/worldgen/configured_feature/patch_violet_flowers.json": {
+      "bytesSha256": "409783e32a5e03303be2e580a97abc0fc5a583c5b60fae186e0bc39559d1f742",
+      "origin": "datapack",
+      "sha256": "409783e32a5e03303be2e580a97abc0fc5a583c5b60fae186e0bc39559d1f742",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"type\": \"minecraft:random_patch\",\n  \"config\": {\n    \"tries\": 48,\n    \"xz_spread\": 6,\n    \"y_spread\": 2,\n    \"feature\": {\n      \"feature\": {\n        \"type\": \"minecraft:simple_block\",\n        \"config\": {\n          \"to_place\": {\n            \"type\": \"minecraft:weighted_state_provider\",\n            \"entries\": [\n              {\n                \"weight\": 3,\n                \"data\": {\n                  \"Name\": \"minecraft:allium\"\n                }\n              },\n              {\n                \"weight\": 1,\n                \"data\": {\n                  \"Name\": \"minecraft:pink_tulip\"\n                }\n              }\n            ]\n          }\n        }\n      },\n      \"placement\": [\n        {\n          \"type\": \"minecraft:block_predicate_filter\",\n          \"predicate\": {\n            \"type\": \"minecraft:matching_blocks\",\n            \"blocks\": \"minecraft:air\"\n          }\n        }\n      ]\n    }\n  }\n}\n"
+    },
+    "data/respectcraft/worldgen/configured_feature/twisted_bent_tree.json": {
+      "bytesSha256": "d39f9975b80901d0cc94cb7c670f502bc3b14be5f7307d7e75064346fb8c630f",
+      "origin": "datapack",
+      "sha256": "d39f9975b80901d0cc94cb7c670f502bc3b14be5f7307d7e75064346fb8c630f",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"type\": \"minecraft:tree\",\n  \"config\": {\n    \"decorators\": [],\n    \"dirt_provider\": {\n      \"type\": \"minecraft:simple_state_provider\",\n      \"state\": {\n        \"Name\": \"minecraft:grass_block\",\n        \"Properties\": {\n          \"snowy\": \"false\"\n        }\n      }\n    },\n    \"force_dirt\": false,\n    \"ignore_vines\": true,\n    \"foliage_provider\": {\n      \"type\": \"minecraft:simple_state_provider\",\n      \"state\": {\n        \"Name\": \"minecraft:oak_leaves\",\n        \"Properties\": {\n          \"distance\": \"7\",\n          \"persistent\": \"false\",\n          \"waterlogged\": \"false\"\n        }\n      }\n    },\n    \"trunk_provider\": {\n      \"type\": \"minecraft:simple_state_provider\",\n      \"state\": {\n        \"Name\": \"respectcraft:twisted_log\",\n        \"Properties\": {\n          \"axis\": \"y\"\n        }\n      }\n    },\n    \"foliage_placer\": {\n      \"type\": \"minecraft:random_spread_foliage_placer\",\n      \"radius\": 3,\n      \"offset\": 0,\n      \"foliage_height\": 3,\n      \"leaf_placement_attempts\": 70\n    },\n    \"trunk_placer\": {\n      \"type\": \"minecraft:bending_trunk_placer\",\n      \"base_height\": 6,\n      \"height_rand_a\": 3,\n      \"height_rand_b\": 0,\n      \"min_height_for_leaves\": 4,\n      \"bend_length\": {\n        \"type\": \"minecraft:uniform\",\n        \"min_inclusive\": 1,\n        \"max_inclusive\": 3\n      }\n    },\n    \"minimum_size\": {\n      \"type\": \"minecraft:two_layers_feature_size\",\n      \"limit\": 1,\n      \"lower_size\": 0,\n      \"upper_size\": 1\n    }\n  }\n}\n"
+    },
+    "data/respectcraft/worldgen/configured_feature/twisted_giant_tree.json": {
+      "bytesSha256": "38d564b66f2eeddc498d7bbcd42588745e09be5eff53409c70d41080394d5fc7",
+      "origin": "datapack",
+      "sha256": "38d564b66f2eeddc498d7bbcd42588745e09be5eff53409c70d41080394d5fc7",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"type\": \"minecraft:tree\",\n  \"config\": {\n    \"decorators\": [],\n    \"dirt_provider\": {\n      \"type\": \"minecraft:simple_state_provider\",\n      \"state\": {\n        \"Name\": \"minecraft:grass_block\",\n        \"Properties\": {\n          \"snowy\": \"false\"\n        }\n      }\n    },\n    \"force_dirt\": false,\n    \"ignore_vines\": true,\n    \"foliage_provider\": {\n      \"type\": \"minecraft:simple_state_provider\",\n      \"state\": {\n        \"Name\": \"minecraft:oak_leaves\",\n        \"Properties\": {\n          \"distance\": \"7\",\n          \"persistent\": \"false\",\n          \"waterlogged\": \"false\"\n        }\n      }\n    },\n    \"trunk_provider\": {\n      \"type\": \"minecraft:simple_state_provider\",\n      \"state\": {\n        \"Name\": \"respectcraft:twisted_log\",\n        \"Properties\": {\n          \"axis\": \"y\"\n        }\n      }\n    },\n    \"foliage_placer\": {\n      \"type\": \"minecraft:dark_oak_foliage_placer\",\n      \"radius\": 0,\n      \"offset\": 0\n    },\n    \"trunk_placer\": {\n      \"type\": \"minecraft:dark_oak_trunk_placer\",\n      \"base_height\": 9,\n      \"height_rand_a\": 3,\n      \"height_rand_b\": 2\n    },\n    \"minimum_size\": {\n      \"type\": \"minecraft:three_layers_feature_size\",\n      \"limit\": 1,\n      \"lower_size\": 0,\n      \"middle_size\": 1,\n      \"upper_limit\": 1,\n      \"upper_size\": 2\n    }\n  }\n}\n"
+    },
+    "data/respectcraft/worldgen/configured_feature/twisted_tree.json": {
+      "bytesSha256": "d5281939d3dcf1e9e2fece407afb919c796aef906f4cc0900bc86ae4a1d72876",
+      "origin": "datapack",
+      "sha256": "d5281939d3dcf1e9e2fece407afb919c796aef906f4cc0900bc86ae4a1d72876",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"type\": \"minecraft:tree\",\n  \"config\": {\n    \"decorators\": [],\n    \"dirt_provider\": {\n      \"type\": \"minecraft:simple_state_provider\",\n      \"state\": {\n        \"Name\": \"minecraft:grass_block\",\n        \"Properties\": {\n          \"snowy\": \"false\"\n        }\n      }\n    },\n    \"force_dirt\": false,\n    \"ignore_vines\": true,\n    \"foliage_provider\": {\n      \"type\": \"minecraft:simple_state_provider\",\n      \"state\": {\n        \"Name\": \"minecraft:oak_leaves\",\n        \"Properties\": {\n          \"distance\": \"7\",\n          \"persistent\": \"false\",\n          \"waterlogged\": \"false\"\n        }\n      }\n    },\n    \"trunk_provider\": {\n      \"type\": \"minecraft:simple_state_provider\",\n      \"state\": {\n        \"Name\": \"respectcraft:twisted_log\",\n        \"Properties\": {\n          \"axis\": \"y\"\n        }\n      }\n    },\n    \"foliage_placer\": {\n      \"type\": \"minecraft:cherry_foliage_placer\",\n      \"radius\": 4,\n      \"offset\": 0,\n      \"height\": 5,\n      \"wide_bottom_layer_hole_chance\": 0.3,\n      \"corner_hole_chance\": 0.3,\n      \"hanging_leaves_chance\": 0.25,\n      \"hanging_leaves_extension_chance\": 0.5\n    },\n    \"trunk_placer\": {\n      \"type\": \"minecraft:cherry_trunk_placer\",\n      \"base_height\": 8,\n      \"height_rand_a\": 2,\n      \"height_rand_b\": 1,\n      \"branch_count\": {\n        \"type\": \"minecraft:weighted_list\",\n        \"distribution\": [\n          {\n            \"data\": 1,\n            \"weight\": 1\n          },\n          {\n            \"data\": 2,\n            \"weight\": 2\n          },\n          {\n            \"data\": 3,\n            \"weight\": 2\n          }\n        ]\n      },\n      \"branch_horizontal_length\": {\n        \"type\": \"minecraft:uniform\",\n        \"min_inclusive\": 2,\n        \"max_inclusive\": 5\n      },\n      \"branch_start_offset_from_top\": {\n        \"min_inclusive\": -4,\n        \"max_inclusive\": -3\n      },\n      \"branch_end_offset_from_top\": {\n        \"type\": \"minecraft:uniform\",\n        \"min_inclusive\": -1,\n        \"max_inclusive\": 0\n      }\n    },\n    \"minimum_size\": {\n      \"type\": \"minecraft:two_layers_feature_size\",\n      \"limit\": 1,\n      \"lower_size\": 0,\n      \"upper_size\": 2\n    }\n  }\n}\n"
+    },
+    "data/respectcraft/worldgen/configured_feature/twisted_trees.json": {
+      "bytesSha256": "ac0c6c466170ddb6cf3294f0200807d57588a18cc7f44832de8733f46566c8a5",
+      "origin": "datapack",
+      "sha256": "ac0c6c466170ddb6cf3294f0200807d57588a18cc7f44832de8733f46566c8a5",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"type\": \"minecraft:random_selector\",\n  \"config\": {\n    \"features\": [\n      {\n        \"chance\": 0.08,\n        \"feature\": {\n          \"feature\": \"respectcraft:twisted_giant_tree\",\n          \"placement\": [\n            {\n              \"type\": \"minecraft:block_predicate_filter\",\n              \"predicate\": {\n                \"type\": \"minecraft:would_survive\",\n                \"state\": {\n                  \"Name\": \"minecraft:oak_sapling\",\n                  \"Properties\": {\n                    \"stage\": \"0\"\n                  }\n                }\n              }\n            }\n          ]\n        }\n      },\n      {\n        \"chance\": 0.4,\n        \"feature\": {\n          \"feature\": \"respectcraft:twisted_bent_tree\",\n          \"placement\": [\n            {\n              \"type\": \"minecraft:block_predicate_filter\",\n              \"predicate\": {\n                \"type\": \"minecraft:would_survive\",\n                \"state\": {\n                  \"Name\": \"minecraft:oak_sapling\",\n                  \"Properties\": {\n                    \"stage\": \"0\"\n                  }\n                }\n              }\n            }\n          ]\n        }\n      }\n    ],\n    \"default\": {\n      \"feature\": \"respectcraft:twisted_tree\",\n      \"placement\": [\n        {\n          \"type\": \"minecraft:block_predicate_filter\",\n          \"predicate\": {\n            \"type\": \"minecraft:would_survive\",\n            \"state\": {\n              \"Name\": \"minecraft:oak_sapling\",\n              \"Properties\": {\n                \"stage\": \"0\"\n              }\n            }\n          }\n        }\n      ]\n    }\n  }\n}\n"
+    },
+    "data/respectcraft/worldgen/noise_settings/inverted_realm.json": {
+      "bytesSha256": "dd75af59cd4434387dd476db6a916c654f1d4c959e84411621511472b728a3e7",
+      "origin": "datapack",
+      "sha256": "e790d36fa3ee3a8f8aacd695983d006fa9df27a9ff522e8abb9cbb216a25a989",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"sea_level\": 60,\n  \"disable_mob_generation\": false,\n  \"aquifers_enabled\": false,\n  \"ore_veins_enabled\": false,\n  \"legacy_random_source\": false,\n  \"default_block\": {\n    \"Name\": \"minecraft:deepslate\",\n    \"Properties\": {\n      \"axis\": \"y\"\n    }\n  },\n  \"default_fluid\": {\n    \"Name\": \"minecraft:water\",\n    \"Properties\": {\n      \"level\": \"0\"\n    }\n  },\n  \"noise\": {\n    \"min_y\": 0,\n    \"height\": 256,\n    \"size_horizontal\": 1,\n    \"size_vertical\": 2\n  },\n  \"noise_router\": {\n    \"barrier\": 0.0,\n    \"fluid_level_floodedness\": 0.0,\n    \"fluid_level_spread\": 0.0,\n    \"lava\": 0.0,\n    \"temperature\": 0.0,\n    \"vegetation\": 0.0,\n    \"continents\": 0.0,\n    \"erosion\": 0.0,\n    \"depth\": 0.0,\n    \"ridges\": 0.0,\n    \"initial_density_without_jaggedness\": 0.0,\n    \"final_density\": {\n      \"type\": \"minecraft:squeeze\",\n      \"argument\": {\n        \"type\": \"minecraft:mul\",\n        \"argument1\": 0.64,\n        \"argument2\": {\n          \"type\": \"minecraft:interpolated\",\n          \"argument\": {\n            \"type\": \"minecraft:max\",\n            \"argument1\": {\n              \"type\": \"minecraft:add\",\n              \"argument1\": {\n                \"type\": \"minecraft:add\",\n                \"argument1\": {\n                  \"type\": \"minecraft:y_clamped_gradient\",\n                  \"from_y\": 36,\n                  \"to_y\": 132,\n                  \"from_value\": 1.0,\n                  \"to_value\": -1.0\n                },\n                \"argument2\": {\n                  \"type\": \"minecraft:y_clamped_gradient\",\n                  \"from_y\": 0,\n                  \"to_y\": 24,\n                  \"from_value\": 4.0,\n                  \"to_value\": 0.0\n                }\n              },\n              \"argument2\": {\n                \"type\": \"minecraft:mul\",\n                \"argument1\": 1.6,\n                \"argument2\": \"minecraft:overworld/base_3d_noise\"\n              }\n            },\n            \"argument2\": {\n              \"type\": \"minecraft:add\",\n              \"argument1\": -0.3,\n              \"argument2\": {\n                \"type\": \"minecraft:mul\",\n                \"argument1\": {\n                  \"type\": \"minecraft:mul\",\n                  \"argument1\": {\n                    \"type\": \"minecraft:y_clamped_gradient\",\n                    \"from_y\": 148,\n                    \"to_y\": 172,\n                    \"from_value\": 0.0,\n                    \"to_value\": 1.0\n                  },\n                  \"argument2\": {\n                    \"type\": \"minecraft:y_clamped_gradient\",\n                    \"from_y\": 200,\n                    \"to_y\": 236,\n                    \"from_value\": 1.0,\n                    \"to_value\": 0.0\n                  }\n                },\n                \"argument2\": {\n                  \"type\": \"minecraft:add\",\n                  \"argument1\": -0.08,\n                  \"argument2\": \"minecraft:end/base_3d_noise\"\n                }\n              }\n            }\n          }\n        }\n      }\n    },\n    \"vein_toggle\": 0.0,\n    \"vein_ridged\": 0.0,\n    \"vein_gap\": 0.0\n  },\n  \"spawn_target\": [],\n  \"surface_rule\": {\n    \"type\": \"minecraft:sequence\",\n    \"sequence\": [\n      {\n        \"type\": \"minecraft:condition\",\n        \"if_true\": {\n          \"type\": \"minecraft:vertical_gradient\",\n          \"random_name\": \"respectcraft:bedrock_floor\",\n          \"true_at_and_below\": {\n            \"above_bottom\": 0\n          },\n          \"false_at_and_above\": {\n            \"above_bottom\": 5\n          }\n        },\n        \"then_run\": {\n          \"type\": \"minecraft:block\",\n          \"result_state\": {\n            \"Name\": \"minecraft:bedrock\"\n          }\n        }\n      },\n      {\n        \"type\": \"minecraft:condition\",\n        \"if_true\": {\n          \"type\": \"minecraft:stone_depth\",\n          \"offset\": 0,\n          \"add_surface_depth\": false,\n          \"secondary_depth_range\": 0,\n          \"surface_type\": \"floor\"\n        },\n        \"then_run\": {\n          \"type\": \"minecraft:sequence\",\n          \"sequence\": [\n            {\n              \"type\": \"minecraft:condition\",\n              \"if_true\": {\n                \"type\": \"minecraft:water\",\n                \"offset\": -1,\n                \"surface_depth_multiplier\": 0,\n                \"add_stone_depth\": false\n              },\n              \"then_run\": {\n                \"type\": \"minecraft:sequence\",\n                \"sequence\": [\n                  {\n                    \"type\": \"minecraft:condition\",\n                    \"if_true\": {\n                      \"type\": \"minecraft:noise_threshold\",\n                      \"noise\": \"minecraft:surface\",\n                      \"min_threshold\": 0.35,\n                      \"max_threshold\": 1.7976931348623157e+308\n                    },\n                    \"then_run\": {\n                      \"type\": \"minecraft:block\",\n                      \"result_state\": {\n                        \"Name\": \"minecraft:mycelium\",\n                        \"Properties\": {\n                          \"snowy\": \"false\"\n                        }\n                      }\n                    }\n                  },\n                  {\n                    \"type\": \"minecraft:block\",\n                    \"result_state\": {\n                      \"Name\": \"minecraft:grass_block\",\n                      \"Properties\": {\n                        \"snowy\": \"false\"\n                      }\n                    }\n                  }\n                ]\n              }\n            },\n            {\n              \"type\": \"minecraft:block\",\n              \"result_state\": {\n                \"Name\": \"minecraft:magenta_terracotta\"\n              }\n            }\n          ]\n        }\n      },\n      {\n        \"type\": \"minecraft:condition\",\n        \"if_true\": {\n          \"type\": \"minecraft:stone_depth\",\n          \"offset\": 0,\n          \"add_surface_depth\": true,\n          \"secondary_depth_range\": 0,\n          \"surface_type\": \"floor\"\n        },\n        \"then_run\": {\n          \"type\": \"minecraft:block\",\n          \"result_state\": {\n            \"Name\": \"minecraft:purple_terracotta\"\n          }\n        }\n      },\n      {\n        \"type\": \"minecraft:condition\",\n        \"if_true\": {\n          \"type\": \"minecraft:stone_depth\",\n          \"offset\": 0,\n          \"add_surface_depth\": false,\n          \"secondary_depth_range\": 0,\n          \"surface_type\": \"ceiling\"\n        },\n        \"then_run\": {\n          \"type\": \"minecraft:block\",\n          \"result_state\": {\n            \"Name\": \"minecraft:purple_terracotta\"\n          }\n        }\n      }\n    ]\n  }\n}\n"
+    },
+    "data/respectcraft/worldgen/placed_feature/amethyst_rock.json": {
+      "bytesSha256": "06d6175352b67670442db712f0d39ac91b0943b31516bcf4c59693d7087f1439",
+      "origin": "datapack",
+      "sha256": "06d6175352b67670442db712f0d39ac91b0943b31516bcf4c59693d7087f1439",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"feature\": \"respectcraft:amethyst_rock\",\n  \"placement\": [\n    {\n      \"type\": \"minecraft:rarity_filter\",\n      \"chance\": 5\n    },\n    {\n      \"type\": \"minecraft:in_square\"\n    },\n    {\n      \"type\": \"minecraft:heightmap\",\n      \"heightmap\": \"MOTION_BLOCKING\"\n    },\n    {\n      \"type\": \"minecraft:biome\"\n    }\n  ]\n}\n"
+    },
+    "data/respectcraft/worldgen/placed_feature/patch_crystal_sprouts.json": {
+      "bytesSha256": "a96506b57b4d3d7a43035196e36d00b3bfdf14e4413c49aa513d6cdc999371bb",
+      "origin": "datapack",
+      "sha256": "a96506b57b4d3d7a43035196e36d00b3bfdf14e4413c49aa513d6cdc999371bb",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"feature\": \"respectcraft:patch_crystal_sprouts\",\n  \"placement\": [\n    {\n      \"type\": \"minecraft:rarity_filter\",\n      \"chance\": 3\n    },\n    {\n      \"type\": \"minecraft:in_square\"\n    },\n    {\n      \"type\": \"minecraft:heightmap\",\n      \"heightmap\": \"MOTION_BLOCKING\"\n    },\n    {\n      \"type\": \"minecraft:biome\"\n    }\n  ]\n}\n"
+    },
+    "data/respectcraft/worldgen/placed_feature/patch_violet_flowers.json": {
+      "bytesSha256": "d28ee8bd73accdc4b180a7e55a0f0656af417498deb4d1d1203c6ca2f604649b",
+      "origin": "datapack",
+      "sha256": "d28ee8bd73accdc4b180a7e55a0f0656af417498deb4d1d1203c6ca2f604649b",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"feature\": \"respectcraft:patch_violet_flowers\",\n  \"placement\": [\n    {\n      \"type\": \"minecraft:rarity_filter\",\n      \"chance\": 3\n    },\n    {\n      \"type\": \"minecraft:in_square\"\n    },\n    {\n      \"type\": \"minecraft:heightmap\",\n      \"heightmap\": \"MOTION_BLOCKING\"\n    },\n    {\n      \"type\": \"minecraft:biome\"\n    }\n  ]\n}\n"
+    },
+    "data/respectcraft/worldgen/placed_feature/twisted_trees.json": {
+      "bytesSha256": "9829b7b70a33388faa473c992400cc4b8242c44ad62bab4dad5e4cd34b895550",
+      "origin": "datapack",
+      "sha256": "35efa8bb46064c077a83e9afcfc9dfa8451bbe74eaaa26dd2b3b018000b38cfb",
+      "source": "examples/inverted-realm/original/datapack",
+      "text": "{\n  \"feature\": \"respectcraft:twisted_trees\",\n  \"placement\": [\n    {\n      \"type\": \"minecraft:noise_threshold_count\",\n      \"noise_level\": 0.0,\n      \"below_noise\": 1,\n      \"above_noise\": 6\n    },\n    {\n      \"type\": \"minecraft:in_square\"\n    },\n    {\n      \"type\": \"minecraft:surface_water_depth_filter\",\n      \"max_water_depth\": 0\n    },\n    {\n      \"type\": \"minecraft:heightmap\",\n      \"heightmap\": \"OCEAN_FLOOR\"\n    },\n    {\n      \"type\": \"minecraft:biome\"\n    },\n    {\n      \"type\": \"minecraft:block_predicate_filter\",\n      \"predicate\": {\n        \"type\": \"minecraft:would_survive\",\n        \"state\": {\n          \"Name\": \"minecraft:oak_sapling\",\n          \"Properties\": {\n            \"stage\": \"0\"\n          }\n        }\n      }\n    }\n  ]\n}\n"
+    }
+  },
+  "resources": {
+    "data/respectcraft/dimension/inverted_realm.json": {
+      "type": "respectcraft:inverted_realm",
+      "generator": {
+        "type": "minecraft:noise",
+        "settings": "respectcraft:inverted_realm",
+        "biome_source": {
+          "type": "minecraft:fixed",
+          "biome": "respectcraft:twisted_wilds"
+        }
+      }
+    },
+    "data/respectcraft/dimension_type/inverted_realm.json": {
+      "ambient_light": 0.08,
+      "bed_works": true,
+      "coordinate_scale": 1,
+      "effects": "respectcraft:inverted_realm",
+      "fixed_time": 12400,
+      "has_ceiling": false,
+      "has_raids": false,
+      "has_skylight": true,
+      "height": 256,
+      "infiniburn": "#minecraft:infiniburn_overworld",
+      "logical_height": 256,
+      "min_y": 0,
+      "monster_spawn_block_light_limit": 0,
+      "monster_spawn_light_level": 0,
+      "natural": false,
+      "piglin_safe": false,
+      "respawn_anchor_works": false,
+      "ultrawarm": false
+    },
+    "data/respectcraft/tags/block/twisted_logs.json": {
+      "replace": false,
+      "values": [
+        "respectcraft:twisted_log",
+        "respectcraft:twisted_wood",
+        "respectcraft:stripped_twisted_log",
+        "respectcraft:stripped_twisted_wood"
+      ]
+    },
+    "data/respectcraft/tags/entity_type/bosses.json": {
+      "replace": false,
+      "values": []
+    },
+    "data/respectcraft/worldgen/biome/twisted_wilds.json": {
+      "has_precipitation": false,
+      "temperature": 0.8,
+      "downfall": 0,
+      "effects": {
+        "sky_color": 11032055,
+        "fog_color": 11559640,
+        "water_color": 12602367,
+        "water_fog_color": 3870566,
+        "grass_color": 10178520,
+        "foliage_color": 14698650,
+        "particle": {
+          "options": {
+            "type": "minecraft:dust_color_transition",
+            "from_color": [
+              0.95,
+              0.4,
+              0.9
+            ],
+            "to_color": [
+              0.55,
+              0.3,
+              1
+            ],
+            "scale": 0.8
+          },
+          "probability": 0.004
+        },
+        "ambient_sound": "minecraft:ambient.warped_forest.loop",
+        "mood_sound": {
+          "sound": "minecraft:ambient.warped_forest.mood",
+          "tick_delay": 6000,
+          "block_search_extent": 8,
+          "offset": 2
+        },
+        "additions_sound": {
+          "sound": "minecraft:ambient.warped_forest.additions",
+          "tick_chance": 0.0111
+        },
+        "music": {
+          "sound": "minecraft:music.end",
+          "min_delay": 6000,
+          "max_delay": 24000,
+          "replace_current_music": true
+        }
+      },
+      "spawners": {
+        "monster": [],
+        "creature": [],
+        "ambient": [
+          {
+            "type": "respectcraft:agua_viva_filhote",
+            "weight": 12,
+            "minCount": 2,
+            "maxCount": 4
+          },
+          {
+            "type": "respectcraft:agua_viva",
+            "weight": 1,
+            "minCount": 1,
+            "maxCount": 1
+          }
+        ],
+        "axolotls": [],
+        "underground_water_creature": [],
+        "water_creature": [],
+        "water_ambient": [],
+        "misc": []
+      },
+      "spawn_costs": {},
+      "carvers": {
+        "air": [
+          "minecraft:cave",
+          "minecraft:canyon"
+        ]
+      },
+      "features": [
+        [],
+        [],
+        [
+          "minecraft:amethyst_geode"
+        ],
+        [],
+        [],
+        [],
+        [
+          "minecraft:ore_coal_lower",
+          "minecraft:ore_iron_middle",
+          "minecraft:ore_iron_small",
+          "minecraft:ore_copper",
+          "minecraft:ore_gold",
+          "minecraft:ore_redstone",
+          "minecraft:ore_lapis",
+          "minecraft:ore_diamond"
+        ],
+        [],
+        [
+          "minecraft:spring_water"
+        ],
+        [
+          "minecraft:glow_lichen",
+          "respectcraft:amethyst_rock",
+          "respectcraft:twisted_trees",
+          "minecraft:patch_grass_plain",
+          "minecraft:patch_tall_grass_2",
+          "respectcraft:patch_violet_flowers",
+          "respectcraft:patch_crystal_sprouts"
+        ],
+        []
+      ]
+    },
+    "data/respectcraft/worldgen/configured_feature/amethyst_rock.json": {
+      "type": "minecraft:forest_rock",
+      "config": {
+        "state": {
+          "Name": "minecraft:amethyst_block"
+        }
+      }
+    },
+    "data/respectcraft/worldgen/configured_feature/patch_crystal_sprouts.json": {
+      "type": "minecraft:random_patch",
+      "config": {
+        "tries": 12,
+        "xz_spread": 5,
+        "y_spread": 2,
+        "feature": {
+          "feature": {
+            "type": "minecraft:simple_block",
+            "config": {
+              "to_place": {
+                "type": "minecraft:weighted_state_provider",
+                "entries": [
+                  {
+                    "weight": 1,
+                    "data": {
+                      "Name": "minecraft:amethyst_cluster",
+                      "Properties": {
+                        "facing": "up",
+                        "waterlogged": "false"
+                      }
+                    }
+                  },
+                  {
+                    "weight": 2,
+                    "data": {
+                      "Name": "minecraft:large_amethyst_bud",
+                      "Properties": {
+                        "facing": "up",
+                        "waterlogged": "false"
+                      }
+                    }
+                  },
+                  {
+                    "weight": 2,
+                    "data": {
+                      "Name": "minecraft:medium_amethyst_bud",
+                      "Properties": {
+                        "facing": "up",
+                        "waterlogged": "false"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "placement": [
+            {
+              "type": "minecraft:block_predicate_filter",
+              "predicate": {
+                "type": "minecraft:all_of",
+                "predicates": [
+                  {
+                    "type": "minecraft:matching_blocks",
+                    "blocks": "minecraft:air"
+                  },
+                  {
+                    "type": "minecraft:matching_block_tag",
+                    "offset": [
+                      0,
+                      -1,
+                      0
+                    ],
+                    "tag": "minecraft:dirt"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "data/respectcraft/worldgen/configured_feature/patch_violet_flowers.json": {
+      "type": "minecraft:random_patch",
+      "config": {
+        "tries": 48,
+        "xz_spread": 6,
+        "y_spread": 2,
+        "feature": {
+          "feature": {
+            "type": "minecraft:simple_block",
+            "config": {
+              "to_place": {
+                "type": "minecraft:weighted_state_provider",
+                "entries": [
+                  {
+                    "weight": 3,
+                    "data": {
+                      "Name": "minecraft:allium"
+                    }
+                  },
+                  {
+                    "weight": 1,
+                    "data": {
+                      "Name": "minecraft:pink_tulip"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "placement": [
+            {
+              "type": "minecraft:block_predicate_filter",
+              "predicate": {
+                "type": "minecraft:matching_blocks",
+                "blocks": "minecraft:air"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "data/respectcraft/worldgen/configured_feature/twisted_bent_tree.json": {
+      "type": "minecraft:tree",
+      "config": {
+        "decorators": [],
+        "dirt_provider": {
+          "type": "minecraft:simple_state_provider",
+          "state": {
+            "Name": "minecraft:grass_block",
+            "Properties": {
+              "snowy": "false"
+            }
+          }
+        },
+        "force_dirt": false,
+        "ignore_vines": true,
+        "foliage_provider": {
+          "type": "minecraft:simple_state_provider",
+          "state": {
+            "Name": "minecraft:oak_leaves",
+            "Properties": {
+              "distance": "7",
+              "persistent": "false",
+              "waterlogged": "false"
+            }
+          }
+        },
+        "trunk_provider": {
+          "type": "minecraft:simple_state_provider",
+          "state": {
+            "Name": "respectcraft:twisted_log",
+            "Properties": {
+              "axis": "y"
+            }
+          }
+        },
+        "foliage_placer": {
+          "type": "minecraft:random_spread_foliage_placer",
+          "radius": 3,
+          "offset": 0,
+          "foliage_height": 3,
+          "leaf_placement_attempts": 70
+        },
+        "trunk_placer": {
+          "type": "minecraft:bending_trunk_placer",
+          "base_height": 6,
+          "height_rand_a": 3,
+          "height_rand_b": 0,
+          "min_height_for_leaves": 4,
+          "bend_length": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 1,
+            "max_inclusive": 3
+          }
+        },
+        "minimum_size": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 1,
+          "lower_size": 0,
+          "upper_size": 1
+        }
+      }
+    },
+    "data/respectcraft/worldgen/configured_feature/twisted_giant_tree.json": {
+      "type": "minecraft:tree",
+      "config": {
+        "decorators": [],
+        "dirt_provider": {
+          "type": "minecraft:simple_state_provider",
+          "state": {
+            "Name": "minecraft:grass_block",
+            "Properties": {
+              "snowy": "false"
+            }
+          }
+        },
+        "force_dirt": false,
+        "ignore_vines": true,
+        "foliage_provider": {
+          "type": "minecraft:simple_state_provider",
+          "state": {
+            "Name": "minecraft:oak_leaves",
+            "Properties": {
+              "distance": "7",
+              "persistent": "false",
+              "waterlogged": "false"
+            }
+          }
+        },
+        "trunk_provider": {
+          "type": "minecraft:simple_state_provider",
+          "state": {
+            "Name": "respectcraft:twisted_log",
+            "Properties": {
+              "axis": "y"
+            }
+          }
+        },
+        "foliage_placer": {
+          "type": "minecraft:dark_oak_foliage_placer",
+          "radius": 0,
+          "offset": 0
+        },
+        "trunk_placer": {
+          "type": "minecraft:dark_oak_trunk_placer",
+          "base_height": 9,
+          "height_rand_a": 3,
+          "height_rand_b": 2
+        },
+        "minimum_size": {
+          "type": "minecraft:three_layers_feature_size",
+          "limit": 1,
+          "lower_size": 0,
+          "middle_size": 1,
+          "upper_limit": 1,
+          "upper_size": 2
+        }
+      }
+    },
+    "data/respectcraft/worldgen/configured_feature/twisted_tree.json": {
+      "type": "minecraft:tree",
+      "config": {
+        "decorators": [],
+        "dirt_provider": {
+          "type": "minecraft:simple_state_provider",
+          "state": {
+            "Name": "minecraft:grass_block",
+            "Properties": {
+              "snowy": "false"
+            }
+          }
+        },
+        "force_dirt": false,
+        "ignore_vines": true,
+        "foliage_provider": {
+          "type": "minecraft:simple_state_provider",
+          "state": {
+            "Name": "minecraft:oak_leaves",
+            "Properties": {
+              "distance": "7",
+              "persistent": "false",
+              "waterlogged": "false"
+            }
+          }
+        },
+        "trunk_provider": {
+          "type": "minecraft:simple_state_provider",
+          "state": {
+            "Name": "respectcraft:twisted_log",
+            "Properties": {
+              "axis": "y"
+            }
+          }
+        },
+        "foliage_placer": {
+          "type": "minecraft:cherry_foliage_placer",
+          "radius": 4,
+          "offset": 0,
+          "height": 5,
+          "wide_bottom_layer_hole_chance": 0.3,
+          "corner_hole_chance": 0.3,
+          "hanging_leaves_chance": 0.25,
+          "hanging_leaves_extension_chance": 0.5
+        },
+        "trunk_placer": {
+          "type": "minecraft:cherry_trunk_placer",
+          "base_height": 8,
+          "height_rand_a": 2,
+          "height_rand_b": 1,
+          "branch_count": {
+            "type": "minecraft:weighted_list",
+            "distribution": [
+              {
+                "data": 1,
+                "weight": 1
+              },
+              {
+                "data": 2,
+                "weight": 2
+              },
+              {
+                "data": 3,
+                "weight": 2
+              }
+            ]
+          },
+          "branch_horizontal_length": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 5
+          },
+          "branch_start_offset_from_top": {
+            "min_inclusive": -4,
+            "max_inclusive": -3
+          },
+          "branch_end_offset_from_top": {
+            "type": "minecraft:uniform",
+            "min_inclusive": -1,
+            "max_inclusive": 0
+          }
+        },
+        "minimum_size": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 1,
+          "lower_size": 0,
+          "upper_size": 2
+        }
+      }
+    },
+    "data/respectcraft/worldgen/configured_feature/twisted_trees.json": {
+      "type": "minecraft:random_selector",
+      "config": {
+        "features": [
+          {
+            "chance": 0.08,
+            "feature": {
+              "feature": "respectcraft:twisted_giant_tree",
+              "placement": [
+                {
+                  "type": "minecraft:block_predicate_filter",
+                  "predicate": {
+                    "type": "minecraft:would_survive",
+                    "state": {
+                      "Name": "minecraft:oak_sapling",
+                      "Properties": {
+                        "stage": "0"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "chance": 0.4,
+            "feature": {
+              "feature": "respectcraft:twisted_bent_tree",
+              "placement": [
+                {
+                  "type": "minecraft:block_predicate_filter",
+                  "predicate": {
+                    "type": "minecraft:would_survive",
+                    "state": {
+                      "Name": "minecraft:oak_sapling",
+                      "Properties": {
+                        "stage": "0"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "default": {
+          "feature": "respectcraft:twisted_tree",
+          "placement": [
+            {
+              "type": "minecraft:block_predicate_filter",
+              "predicate": {
+                "type": "minecraft:would_survive",
+                "state": {
+                  "Name": "minecraft:oak_sapling",
+                  "Properties": {
+                    "stage": "0"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "data/respectcraft/worldgen/noise_settings/inverted_realm.json": {
+      "sea_level": 60,
+      "disable_mob_generation": false,
+      "aquifers_enabled": false,
+      "ore_veins_enabled": false,
+      "legacy_random_source": false,
+      "default_block": {
+        "Name": "minecraft:deepslate",
+        "Properties": {
+          "axis": "y"
+        }
+      },
+      "default_fluid": {
+        "Name": "minecraft:water",
+        "Properties": {
+          "level": "0"
+        }
+      },
+      "noise": {
+        "min_y": 0,
+        "height": 256,
+        "size_horizontal": 1,
+        "size_vertical": 2
+      },
+      "noise_router": {
+        "barrier": 0,
+        "fluid_level_floodedness": 0,
+        "fluid_level_spread": 0,
+        "lava": 0,
+        "temperature": 0,
+        "vegetation": 0,
+        "continents": 0,
+        "erosion": 0,
+        "depth": 0,
+        "ridges": 0,
+        "initial_density_without_jaggedness": 0,
+        "final_density": {
+          "type": "minecraft:squeeze",
+          "argument": {
+            "type": "minecraft:mul",
+            "argument1": 0.64,
+            "argument2": {
+              "type": "minecraft:interpolated",
+              "argument": {
+                "type": "minecraft:max",
+                "argument1": {
+                  "type": "minecraft:add",
+                  "argument1": {
+                    "type": "minecraft:add",
+                    "argument1": {
+                      "type": "minecraft:y_clamped_gradient",
+                      "from_y": 36,
+                      "to_y": 132,
+                      "from_value": 1,
+                      "to_value": -1
+                    },
+                    "argument2": {
+                      "type": "minecraft:y_clamped_gradient",
+                      "from_y": 0,
+                      "to_y": 24,
+                      "from_value": 4,
+                      "to_value": 0
+                    }
+                  },
+                  "argument2": {
+                    "type": "minecraft:mul",
+                    "argument1": 1.6,
+                    "argument2": "minecraft:overworld/base_3d_noise"
+                  }
+                },
+                "argument2": {
+                  "type": "minecraft:add",
+                  "argument1": -0.3,
+                  "argument2": {
+                    "type": "minecraft:mul",
+                    "argument1": {
+                      "type": "minecraft:mul",
+                      "argument1": {
+                        "type": "minecraft:y_clamped_gradient",
+                        "from_y": 148,
+                        "to_y": 172,
+                        "from_value": 0,
+                        "to_value": 1
+                      },
+                      "argument2": {
+                        "type": "minecraft:y_clamped_gradient",
+                        "from_y": 200,
+                        "to_y": 236,
+                        "from_value": 1,
+                        "to_value": 0
+                      }
+                    },
+                    "argument2": {
+                      "type": "minecraft:add",
+                      "argument1": -0.02,
+                      "argument2": "minecraft:end/base_3d_noise"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "vein_toggle": 0,
+        "vein_ridged": 0,
+        "vein_gap": 0
+      },
+      "spawn_target": [],
+      "surface_rule": {
+        "type": "minecraft:sequence",
+        "sequence": [
+          {
+            "type": "minecraft:condition",
+            "if_true": {
+              "type": "minecraft:vertical_gradient",
+              "random_name": "respectcraft:bedrock_floor",
+              "true_at_and_below": {
+                "above_bottom": 0
+              },
+              "false_at_and_above": {
+                "above_bottom": 5
+              }
+            },
+            "then_run": {
+              "type": "minecraft:block",
+              "result_state": {
+                "Name": "minecraft:bedrock"
+              }
+            }
+          },
+          {
+            "type": "minecraft:condition",
+            "if_true": {
+              "type": "minecraft:stone_depth",
+              "offset": 0,
+              "add_surface_depth": false,
+              "secondary_depth_range": 0,
+              "surface_type": "floor"
+            },
+            "then_run": {
+              "type": "minecraft:sequence",
+              "sequence": [
+                {
+                  "type": "minecraft:condition",
+                  "if_true": {
+                    "type": "minecraft:water",
+                    "offset": -1,
+                    "surface_depth_multiplier": 0,
+                    "add_stone_depth": false
+                  },
+                  "then_run": {
+                    "type": "minecraft:sequence",
+                    "sequence": [
+                      {
+                        "type": "minecraft:condition",
+                        "if_true": {
+                          "type": "minecraft:noise_threshold",
+                          "noise": "minecraft:surface",
+                          "min_threshold": 0.35,
+                          "max_threshold": 1.7976931348623157e+308
+                        },
+                        "then_run": {
+                          "type": "minecraft:block",
+                          "result_state": {
+                            "Name": "minecraft:mycelium",
+                            "Properties": {
+                              "snowy": "false"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "minecraft:block",
+                        "result_state": {
+                          "Name": "minecraft:grass_block",
+                          "Properties": {
+                            "snowy": "false"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "minecraft:block",
+                  "result_state": {
+                    "Name": "minecraft:magenta_terracotta"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "minecraft:condition",
+            "if_true": {
+              "type": "minecraft:stone_depth",
+              "offset": 0,
+              "add_surface_depth": true,
+              "secondary_depth_range": 0,
+              "surface_type": "floor"
+            },
+            "then_run": {
+              "type": "minecraft:block",
+              "result_state": {
+                "Name": "minecraft:purple_terracotta"
+              }
+            }
+          },
+          {
+            "type": "minecraft:condition",
+            "if_true": {
+              "type": "minecraft:stone_depth",
+              "offset": 0,
+              "add_surface_depth": false,
+              "secondary_depth_range": 0,
+              "surface_type": "ceiling"
+            },
+            "then_run": {
+              "type": "minecraft:block",
+              "result_state": {
+                "Name": "minecraft:purple_terracotta"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "data/respectcraft/worldgen/placed_feature/amethyst_rock.json": {
+      "feature": "respectcraft:amethyst_rock",
+      "placement": [
+        {
+          "type": "minecraft:rarity_filter",
+          "chance": 5
+        },
+        {
+          "type": "minecraft:in_square"
+        },
+        {
+          "type": "minecraft:heightmap",
+          "heightmap": "MOTION_BLOCKING"
+        },
+        {
+          "type": "minecraft:biome"
+        }
+      ]
+    },
+    "data/respectcraft/worldgen/placed_feature/patch_crystal_sprouts.json": {
+      "feature": "respectcraft:patch_crystal_sprouts",
+      "placement": [
+        {
+          "type": "minecraft:rarity_filter",
+          "chance": 3
+        },
+        {
+          "type": "minecraft:in_square"
+        },
+        {
+          "type": "minecraft:heightmap",
+          "heightmap": "MOTION_BLOCKING"
+        },
+        {
+          "type": "minecraft:biome"
+        }
+      ]
+    },
+    "data/respectcraft/worldgen/placed_feature/patch_violet_flowers.json": {
+      "feature": "respectcraft:patch_violet_flowers",
+      "placement": [
+        {
+          "type": "minecraft:rarity_filter",
+          "chance": 3
+        },
+        {
+          "type": "minecraft:in_square"
+        },
+        {
+          "type": "minecraft:heightmap",
+          "heightmap": "MOTION_BLOCKING"
+        },
+        {
+          "type": "minecraft:biome"
+        }
+      ]
+    },
+    "data/respectcraft/worldgen/placed_feature/twisted_trees.json": {
+      "feature": "respectcraft:twisted_trees",
+      "placement": [
+        {
+          "type": "minecraft:noise_threshold_count",
+          "noise_level": 0,
+          "below_noise": 1,
+          "above_noise": 7
+        },
+        {
+          "type": "minecraft:in_square"
+        },
+        {
+          "type": "minecraft:surface_water_depth_filter",
+          "max_water_depth": 0
+        },
+        {
+          "type": "minecraft:heightmap",
+          "heightmap": "OCEAN_FLOOR"
+        },
+        {
+          "type": "minecraft:biome"
+        },
+        {
+          "type": "minecraft:block_predicate_filter",
+          "predicate": {
+            "type": "minecraft:would_survive",
+            "state": {
+              "Name": "minecraft:oak_sapling",
+              "Properties": {
+                "stage": "0"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

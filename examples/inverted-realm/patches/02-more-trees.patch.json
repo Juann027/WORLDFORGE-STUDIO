@@ -1,0 +1,8 @@
+{
+  "format": "worldforge-patch",
+  "version": 1,
+  "description": "Aumentar a densidade das árvores retorcidas em 20% (só a placed_feature; terreno não é reconstruído).",
+  "ops": [
+    { "op": "frequency", "feature": "respectcraft:twisted_trees", "factor": 1.2 }
+  ]
+}

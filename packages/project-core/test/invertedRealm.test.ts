@@ -108,3 +108,29 @@ describe('Inverted Realm — aceitação', () => {
     expect(validateProject(r.project).filter((i) => i.level === 'error')).toEqual([]);
   });
 });
+
+describe('Inverted Realm — aplicação segura no consumidor', () => {
+  it('pacote "modified" aplica só os aprovados num mod simulado, detecta conflito e faz rollback', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, readFileSync: rf } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { dirname } = await import('node:path');
+    const { apply, planApply, readPackage, rollback } = await import('../src/node/apply');
+    const consumer = mkdtempSync(join(tmpdir(), 'wf-consumer-'));
+    for (const [k, v] of Object.entries(originals)) if (k.startsWith('data/')) { const f = join(consumer, 'src/main/resources', k); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, v); }
+    const p = applyWorldgenPatch(load(), { format: 'worldforge-patch', version: 1, ops: [{ op: 'frequency', feature: 'respectcraft:twisted_trees', factor: 1.2 }] }).project;
+    const pkgDir = mkdtempSync(join(tmpdir(), 'wf-pkg-'));
+    for (const [k, v] of Object.entries(selectiveExport(p, 'modified').files)) { const f = join(pkgDir, k); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, v); }
+    const pkg = readPackage(pkgDir);
+    const plan = planApply(pkg, consumer);
+    expect(plan.conflicts, JSON.stringify(plan.conflicts)).toEqual([]);
+    expect(plan.ops.filter((o) => o.action !== 'skip').map((o) => [o.target, o.action])).toEqual([[`src/main/resources/${TREES}`, 'update']]);
+    apply(pkg, consumer, { expectPlanSha256: plan.planSha256 });
+    expect(JSON.parse(rf(join(consumer, 'src/main/resources', TREES), 'utf8')).placement[0].above_noise).toBe(7);
+    expect(rf(join(consumer, 'src/main/resources', NS), 'utf8')).toBe(originals[NS]);
+    rollback(consumer);
+    expect(rf(join(consumer, 'src/main/resources', TREES), 'utf8')).toBe(originals[TREES]);
+    // consumidor editado por fora → conflito, nada escrito
+    writeFileSync(join(consumer, 'src/main/resources', TREES), '{}');
+    expect(planApply(pkg, consumer).conflicts.length).toBe(1);
+  });
+});

@@ -1,0 +1,8 @@
+{
+  "format": "worldforge-patch",
+  "version": 1,
+  "description": "Faixa flutuante (Y 148–236) mais densa: limiar do end/base_3d_noise -0.08 → -0.02. Solo, superfície, biomas e vegetação intocados.",
+  "ops": [
+    { "op": "set", "resource": "@noise_settings/respectcraft:inverted_realm", "path": "/noise_router/final_density/argument/argument2/argument/argument2/argument2/argument2/argument1", "value": -0.02 }
+  ]
+}

@@ -1,12 +1,13 @@
 // CLI determinística: wf <new|validate|export|delta|plan-apply|apply|rollback> — mesmas funções do editor, sem IA.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listCatalogs, listMods, searchCatalog, getContent, modSummary, refreshCatalog, validateRefs, catalogStatus, configuredBridge, instances, type Reference } from '../../../apps/editor/server/catalog';
 import { catalogIssues } from '../../../apps/editor/server/worldgenWorkflow';
 import { resolveWorkspace } from '../../../apps/editor/server/workspaceCore';
 import type { ContentKind } from './schema';
 import { apply, planApply, planText, checkedPath, readPackage, recover, rollback, type Layout } from './node/apply';
+import { applyWorldgenPatch, changeSet, guessWorldgenPath, importEntries, projectFromWorldgen, selectiveExport, verifyRoundTrip, worldgenContext, EXPORT_MODES, type ExportMode, type ImportEntry } from './index';
 import { sha256, aiContextExport, binaryResources, createProject, deltaExport, fullProjectExport, minecraftExport, parseProject, serializeProject, validateProject, type FileMap } from './index';
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -94,9 +95,62 @@ switch (cmd) {
     console.log(out);
     break;
   }
+  // 1.3 Lossless worldgen: importar datapack/pasta de recursos/ZIP/JSON avulso preservando tudo.
+  case 'import-worldgen': {
+    const out = opt('out', 'worldforge.project.json')!, ns = opt('ns');
+    const entries: ImportEntry[] = [];
+    const sources = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
+    let hint: 'folder' | 'zip' = 'folder';
+    for (const src of sources) {
+      if (statSync(src).isDirectory()) { const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)])); for (const f of walk(src)) entries.push({ path: relative(src, f).replace(/\\/g, '/'), bytes: readFileSync(f) }); }
+      else if (/\.(zip|jar)$/i.test(src)) { hint = 'zip'; const { default: JSZip } = await import('jszip'); const z = await JSZip.loadAsync(readFileSync(src)); for (const f of Object.values(z.files)) if (!f.dir) entries.push({ path: f.name, bytes: await f.async('uint8array') }); }
+      else { const text = readFileSync(src, 'utf8'); const guess = opt('path') ?? guessWorldgenPath(JSON.parse(text), basename(src), ns ?? 'imported'); if (!guess) throw new Error(`${src}: tipo de worldgen não reconhecido; informe --path data/<ns>/…json`); entries.push({ path: guess, bytes: readFileSync(src) }); }
+    }
+    const into = opt('project');
+    const r = into ? importEntries(load(into), entries, sources.join(', '), hint) : projectFromWorldgen(entries, { id: opt('id', (ns ?? 'imported').replace(/[^a-z0-9_-]/g, '_'))!, name: opt('name', 'Worldgen importado')!, namespace: ns ?? 'imported', source: sources.join(', '), hint });
+    if (opt('seed')) for (const d of r.project.dimensions) if (d.preset.type === 'worldforge:imported') (d.preset as { seed: string }).seed = opt('seed')!;
+    mkdirSync(dirname(resolve(out)), { recursive: true }); writeFileSync(out, serializeProject(r.project));
+    const originals = Object.fromEntries(entries.filter((e) => e.path.endsWith('.json')).map((e) => [e.path.replace(/^.*?(data\/)/, 'data/'), new TextDecoder().decode(e.bytes)]));
+    const rt = verifyRoundTrip(r.project, originals);
+    console.log(JSON.stringify({ project: out, resources: r.resources, worldgen: r.worldgen, dimensions: r.dimensions, warnings: r.warnings, roundTrip: { files: rt.length, lossless: rt.filter((x) => x.ok).length, byteIdentical: rt.filter((x) => x.identicalBytes).length, problems: rt.filter((x) => !x.ok) } }, null, 1));
+    break;
+  }
+  case 'changes': {
+    const p = load(args[0]);
+    const cs = changeSet(p).filter((c) => flag('all') || c.status !== 'native');
+    for (const c of cs) console.log(`${c.status.padEnd(9)} ${c.path}`);
+    if (!cs.length) console.log('sem modificações em relação ao original importado');
+    break;
+  }
+  case 'patch': {
+    const p = load(args[0]);
+    const r = applyWorldgenPatch(p, JSON.parse(readFileSync(args[1], 'utf8')));
+    for (const c of r.changes) console.log(`${c.op} ${c.resource} ${c.path.join('.')}: ${JSON.stringify(c.before ?? null).slice(0, 80)} → ${JSON.stringify(c.after ?? null).slice(0, 80)}`);
+    for (const w of r.warnings) console.log(`AVISO ${w}`);
+    const issues = validateProject(r.project).filter((i) => i.level === 'error');
+    for (const i of issues) console.log(`ERRO ${i.path}: ${i.message}`);
+    if (!flag('dry-run') && !issues.length) { const out = opt('out', args[0])!; r.project.meta.revision++; writeFileSync(out, serializeProject(r.project)); console.log(`${r.touched.length} recurso(s) alterado(s) → ${out}`); }
+    process.exitCode = issues.length ? 1 : 0;
+    break;
+  }
+  case 'context': {
+    const p = load(args[0]);
+    const targets = (opt('target') ?? '').split(',').filter(Boolean);
+    if (!targets.length) throw new Error('--target dimension:<id>|biome:<id>|@kind/ns:id|data/…json (separados por vírgula)');
+    const ctx = worldgenContext(p, targets, { depth: Number(opt('depth', '2')) });
+    const text = JSON.stringify(ctx, null, flag('pretty') ? 1 : 0);
+    if (opt('out')) { writeFileSync(opt('out')!, text); console.log(`${ctx.resources.length} recursos, ${text.length} bytes → ${opt('out')}`); } else console.log(text);
+    break;
+  }
   case 'export': {
     const p = load(args[0]);
     const kind = opt('kind', 'minecraft');
+    if ((EXPORT_MODES as readonly string[]).includes(kind!) && kind !== 'datapack') {
+      const r = selectiveExport(p, kind as ExportMode, bins(args[0]));
+      write(opt('out', `workspace/exports/${p.meta.id}/${kind}`)!, r.files);
+      for (const c of r.changes.filter((x) => x.status !== 'native')) console.log(`${c.status.padEnd(9)} ${c.path}`);
+      break;
+    }
     const b = bins(args[0]);
     if (kind !== 'full') { const missing = binaryResources(p, b).missing; if (missing.length) throw new Error('NBT ausente ou inválido: ' + missing.join(', ')); }
     const files = kind === 'ai' ? aiContextExport(p, b) : kind === 'full' ? fullProjectExport(p, b) : minecraftExport(p, b);
@@ -135,7 +189,9 @@ switch (cmd) {
     console.log([
       '     wf creation-kit --out DIR | blueprint-validate FILE | blueprint-import FILE --out DIR [--project FILE | --ns ID] [--catalog ID]',
       '     wf catalog list|mods|search|get|summary|validate|refresh|status [--catalog id]',
-      'uso: wf new <arquivo> [--ns n --name s --goal s] | validate <proj> | export <proj> --kind minecraft|ai|full [--out d] | delta <base> <atual> [--out d]',
+      'uso: wf new <arquivo> [--ns n --name s --goal s] | validate <proj> | export <proj> --kind minecraft|ai|full|modified|mod|patch [--out d] | delta <base> <atual> [--out d]',
+      '     wf import-worldgen <pasta|zip|json…> --ns <ns> [--out proj.json] [--project existente.json] [--seed n] [--path data/…json]  (sem perdas; relata ida-e-volta)',
+      '     wf changes <proj> [--all] · wf patch <proj> <patch.json> [--dry-run] [--out f] · wf context <proj> --target dimension:<id>,biome:<id>,@kind/ns:id [--out f]',
       '     wf plan-apply <pacote> <consumidor> [--layout mod|datapack] [--allow-remove] [--allow-missing-deps] [--json]   (exit 2 = conflito, 3 = remoção a autorizar)',
       '     wf apply <pacote> <consumidor> [--expect-plan <sha256>] [mesmas opções]   ·   wf rollback <consumidor> [--id <applyId>]',
     ].join('\n'));

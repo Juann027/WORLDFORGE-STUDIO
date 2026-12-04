@@ -1,0 +1,92 @@
+{
+  "kind": "worldforge-minecraft-export",
+  "formatVersion": 1,
+  "generator": "worldforge-studio 1.3.0",
+  "target": {
+    "minecraft": "1.21.1",
+    "loader": "neoforge",
+    "loaderRange": "[21.1,21.2)",
+    "java": 21,
+    "packFormat": 48
+  },
+  "project": {
+    "id": "inverted_realm",
+    "namespace": "respectcraft",
+    "revision": 0,
+    "sha256": "3ecb4704a655b705e993f428b580187787b62126d603a9e0ae7cfe83fc52a509"
+  },
+  "files": [
+    {
+      "path": "datapack/pack.mcmeta",
+      "sha256": "9fe374e2c03c6c3a18c6c8d6e290a539342a6d3e20acf6a1168fd2f5c9914b31"
+    },
+    {
+      "path": "datapack/data/respectcraft/dimension/inverted_realm.json",
+      "sha256": "4e2b1f2d7f26d0c6c14602dfd40337d1440859449c5da1b9f32c82927c2ab75a"
+    },
+    {
+      "path": "datapack/data/respectcraft/dimension_type/inverted_realm.json",
+      "sha256": "696d2a9e55a3bd08e97d3ec140d803abe168b2f77221e68344cda1c58f11344c"
+    },
+    {
+      "path": "datapack/data/respectcraft/tags/block/twisted_logs.json",
+      "sha256": "3bad20a8a37f410d24295989b1fffdf4974d68167f1fb7119ea98f5d65f6afaf"
+    },
+    {
+      "path": "datapack/data/respectcraft/tags/entity_type/bosses.json",
+      "sha256": "0c615d27d6e7932dab70603593b0d4b2098f06e605c17c7e8549a677ec84ef94"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/biome/twisted_wilds.json",
+      "sha256": "606846e24f53315b3e309765f72c6f3886bb7856c875aaed5e33664e8506c72f"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/configured_feature/amethyst_rock.json",
+      "sha256": "fabda6f25ed159731e505739b103fce696992aa2b86a814ba72964448f7fb53d"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/configured_feature/patch_crystal_sprouts.json",
+      "sha256": "88cb59b14ac5a3244b90c1368cd198d8707ec129cdaa130130ce6ab1502b57c3"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/configured_feature/patch_violet_flowers.json",
+      "sha256": "409783e32a5e03303be2e580a97abc0fc5a583c5b60fae186e0bc39559d1f742"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/configured_feature/twisted_bent_tree.json",
+      "sha256": "d39f9975b80901d0cc94cb7c670f502bc3b14be5f7307d7e75064346fb8c630f"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/configured_feature/twisted_giant_tree.json",
+      "sha256": "38d564b66f2eeddc498d7bbcd42588745e09be5eff53409c70d41080394d5fc7"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/configured_feature/twisted_tree.json",
+      "sha256": "d5281939d3dcf1e9e2fece407afb919c796aef906f4cc0900bc86ae4a1d72876"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/configured_feature/twisted_trees.json",
+      "sha256": "ac0c6c466170ddb6cf3294f0200807d57588a18cc7f44832de8733f46566c8a5"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/noise_settings/inverted_realm.json",
+      "sha256": "dd75af59cd4434387dd476db6a916c654f1d4c959e84411621511472b728a3e7"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/placed_feature/amethyst_rock.json",
+      "sha256": "06d6175352b67670442db712f0d39ac91b0943b31516bcf4c59693d7087f1439"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/placed_feature/patch_crystal_sprouts.json",
+      "sha256": "a96506b57b4d3d7a43035196e36d00b3bfdf14e4413c49aa513d6cdc999371bb"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/placed_feature/patch_violet_flowers.json",
+      "sha256": "d28ee8bd73accdc4b180a7e55a0f0656af417498deb4d1d1203c6ca2f604649b"
+    },
+    {
+      "path": "datapack/data/respectcraft/worldgen/placed_feature/twisted_trees.json",
+      "sha256": "9829b7b70a33388faa473c992400cc4b8242c44ad62bab4dad5e4cd34b895550"
+    }
+  ]
+}

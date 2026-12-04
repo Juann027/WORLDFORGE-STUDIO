@@ -123,7 +123,10 @@ export function planApply(pkg: Pkg, consumerDir: string, o: PlanOptions = {}): P
     if (existsSync(target) && !lstatSync(target).isFile()) { conflicts.push({ path: p.path, reason: 'destino existe e não é arquivo' }); continue; }
     const cur = fileSha(target);
     const known = Object.hasOwn(ledger.files, rel) ? ledger.files[rel] : undefined;
-    if (cur !== null && !known && o.adopt?.[p.path] !== cur) {
+    // 1.3: pacote "modified" (base = original importado deste consumidor): MODIFY cujo destino tem exatamente o sha dos
+    // bytes originais é conhecido; a aprovação explícita continua sendo o plano revisado (--expect-plan).
+    const nativeBase = (pkg.manifest as { base?: { source?: string } } | undefined)?.base?.source === 'native-baseline' && p.op !== 'add' && cur !== null && cur === p.baseSha256;
+    if (cur !== null && !known && !nativeBase && o.adopt?.[p.path] !== cur) {
       conflicts.push({ path: p.path, reason: 'arquivo desconhecido: confirme a adocao pelo sha256 atual', adoptSha256: cur }); continue;
     }
     if (p.op === 'remove') {

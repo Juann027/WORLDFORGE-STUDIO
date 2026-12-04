@@ -1,0 +1,73 @@
+{
+  "kind": "worldforge-delta",
+  "formatVersion": 1,
+  "generator": "worldforge-studio 1.3.0",
+  "target": {
+    "minecraft": "1.21.1",
+    "loader": "neoforge",
+    "loaderRange": "[21.1,21.2)",
+    "java": 21,
+    "packFormat": 48
+  },
+  "base": {
+    "revision": 0,
+    "sha256": "d22f716de3829858d02626b11df4b2232a68008d6079660a280767a96f65320f",
+    "source": "native-baseline"
+  },
+  "current": {
+    "revision": 2,
+    "sha256": "005e3a02e93e4b1dbd57fd29e795fdf6d689ec713366de9b53d41ba904991e00"
+  },
+  "namespace": "respectcraft",
+  "destinations": {
+    "mod": "src/main/resources/",
+    "datapack": "<mundo>/datapacks/respectcraft/"
+  },
+  "changes": [
+    {
+      "op": "modified",
+      "path": "data/respectcraft/worldgen/noise_settings/inverted_realm.json"
+    },
+    {
+      "op": "modified",
+      "path": "data/respectcraft/worldgen/placed_feature/twisted_trees.json"
+    }
+  ],
+  "operations": [
+    {
+      "op": "modify",
+      "path": "data/respectcraft/worldgen/noise_settings/inverted_realm.json",
+      "baseSha256": "dd75af59cd4434387dd476db6a916c654f1d4c959e84411621511472b728a3e7",
+      "sha256": "5f62d5d10e5148f9dee7df126c0e38af788c4a1258cfd15ad82b7f605a622245"
+    },
+    {
+      "op": "modify",
+      "path": "data/respectcraft/worldgen/placed_feature/twisted_trees.json",
+      "baseSha256": "9829b7b70a33388faa473c992400cc4b8242c44ad62bab4dad5e4cd34b895550",
+      "sha256": "cff7d2d98beb9180da2d296a7779019395f0ace9c3f2bf4b3e27526fff1973eb"
+    }
+  ],
+  "unchangedFiles": 15,
+  "dependencies": [
+    {
+      "id": "minecraft",
+      "kind": "minecraft",
+      "required": true,
+      "versionRange": "[1.21.1]"
+    },
+    {
+      "id": "neoforge",
+      "kind": "loader",
+      "required": true,
+      "versionRange": "[21.1,21.2)"
+    }
+  ],
+  "constraints": [
+    "Só recursos aprovados: arquivos nativos inalterados não são tocados.",
+    "MODIFY/REMOVE exigem que o arquivo do consumidor tenha baseSha256 (o original importado); divergência = conflito, nada é escrito."
+  ],
+  "validation": [
+    "wf plan-apply <pacote> <consumidor> → revisar → wf apply … --expect-plan <sha> (backup + ledger; desfazer: wf rollback)."
+  ],
+  "unsupported": []
+}
