@@ -1,0 +1,13 @@
+{
+  "format": "worldforge-composition",
+  "version": 1,
+  "id": "ir_plus",
+  "dimension": "respectcraft:inverted_realm",
+  "modules": [
+    { "id": "upper", "module": "worldforge:floating_islands", "altitude": [200, 240], "density": 0.3 },
+    { "id": "caves", "module": "worldforge:organic_caverns", "altitude": [8, 60] },
+    { "id": "crystal", "module": "worldforge:crystal_ecosystem" },
+    { "id": "flora", "module": "worldforge:ground_vegetation", "biomes": ["respectcraft:twisted_wilds"], "flower": "minecraft:blue_orchid" },
+    { "id": "ruin", "module": "worldforge:rare_ruins", "biomes": ["respectcraft:twisted_wilds"], "spacing": 64 }
+  ]
+}

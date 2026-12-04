@@ -2,6 +2,7 @@
 //   original/  datapack exportado do projeto importado (sem mudanças)
 //   shifted/   o mesmo após examples/inverted-realm/patches/03-lower-islands.patch.json (component.shift dy=-15)
 //   allpatches/ os 6 patches de examples/inverted-realm/patches em ordem (codecs reais de bioma, dimensão, structure…)
+//   composed/  1.5: examples/inverted-realm/compositions/ir-modules.composition.json (módulos sobre a dimensão importada)
 // Só para o teste: IDs de bloco do RespectCraft (mod ausente no classpath) viram equivalentes vanilla e spawners do mod
 // são esvaziados. Os arquivos de examples/ e o RespectCraft não são tocados.
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -28,4 +29,6 @@ write(applyWorldgenPatch(project, JSON.parse(readFileSync(join(root, 'examples/i
 let all = project;
 for (const f of readdirSync(join(root, 'examples/inverted-realm/patches')).sort()) all = applyWorldgenPatch(all, JSON.parse(readFileSync(join(root, 'examples/inverted-realm/patches', f), 'utf8'))).project;
 write(all, join(out, 'allpatches'));
+const comp = JSON.parse(readFileSync(join(root, 'examples/inverted-realm/compositions/ir-modules.composition.json'), 'utf8'));
+write(applyWorldgenPatch(project, { format: 'worldforge-patch', version: 1, ops: [{ op: 'composition.set', value: comp }] }).project, join(out, 'composed'));
 console.log(`fixture → ${out}`);

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -95,6 +96,44 @@ class InvertedRealmNativeTest {
             LevelStem stem = dims.registryOrThrow(Registries.LEVEL_STEM).get(ResourceLocation.parse("respectcraft:inverted_realm"));
             assertEquals(2, stem.generator().getBiomeSource().possibleBiomes().size(), "checkerboard com 2 biomas");
             System.out.println("[WorldForge] 6 patches do Inverted Realm carregados pelos codecs reais (bioma, dimensão, structure, structure_set)");
+        }
+    }
+
+    /**
+     * 1.5 — Caso B: módulos (ilhas extras Y200–240, cavernas Y8–60, bioma cristal, flora, ruína rara) sobre a dimensão importada
+     * passam pelos codecs reais; mais blocos de ilha, mais ar na faixa das cavernas, solo acima dela intacto, 2 biomas.
+     */
+    @Test
+    void composedModulesOnImportedDimension() throws Exception {
+        Path base = Path.of(System.getProperty("wf.ir", "build/wf-ir"));
+        assumeTrue(Files.isDirectory(base.resolve("composed/data")), "fixture ausente: node --import tsx scripts/ir-native-fixture.ts");
+        Scan a = scan(base.resolve("original")), b = scan(base.resolve("composed"));
+        int minY = 128 - a.ground[0].length, airA = 0, airB = 0, diffAbove = 0;
+        for (int c = 0; c < a.ground.length; c++) for (int y = minY; y < 128; y++) {
+            boolean sa = a.ground[c][y - minY], sb = b.ground[c][y - minY];
+            if (y >= 8 && y <= 60) { if (!sa) airA++; if (!sb) airB++; }
+            else if (y > 68 && sa != sb) diffAbove++;
+        }
+        System.out.printf("[WorldForge] Inverted Realm + módulos: ilhas %d → %d blocos (Y %d..%d); ar Y8–60 %d → %d; solo acima das cavernas alterado em %d células%n", a.islandBlocks, b.islandBlocks, b.islandMin, b.islandMax, airA, airB, diffAbove);
+        assertTrue(b.islandBlocks > a.islandBlocks, "ilhas extras não apareceram");
+        assertTrue(b.islandMax <= 248, "ilhas acima da faixa pedida: " + b.islandMax);
+        assertTrue(airB > airA, "cavernas não abriram ar na faixa Y8–60");
+        assertEquals(0, diffAbove, "solo acima da faixa das cavernas mudou");
+        Path pack = base.resolve("composed");
+        PathPackResources wf = new PathPackResources(new PackLocationInfo("wf_ir_comp", Component.literal("wf_ir_comp"), PackSource.WORLD, Optional.empty()), pack);
+        try (MultiPackResourceManager rm = new MultiPackResourceManager(PackType.SERVER_DATA, List.of(ServerPacksSource.createVanillaPackSource(), wf))) {
+            LayeredRegistryAccess<RegistryLayer> layers = RegistryLayer.createRegistryAccess();
+            RegistryAccess.Frozen worldgen = RegistryDataLoader.load(rm, layers.getAccessForLoading(RegistryLayer.WORLDGEN), RegistryDataLoader.WORLDGEN_REGISTRIES);
+            layers = layers.replaceFrom(RegistryLayer.WORLDGEN, worldgen);
+            RegistryAccess.Frozen dims = RegistryDataLoader.load(rm, layers.getAccessForLoading(RegistryLayer.DIMENSIONS), RegistryDataLoader.DIMENSION_REGISTRIES);
+            assertNotNull(worldgen.registryOrThrow(Registries.BIOME).get(ResourceLocation.parse("respectcraft:crystal_biome")), "bioma do módulo");
+            assertNotNull(worldgen.registryOrThrow(Registries.STRUCTURE_SET).get(ResourceLocation.parse("respectcraft:ruin_set")), "structure_set da ruína");
+            var wilds = worldgen.registryOrThrow(Registries.BIOME).get(ResourceLocation.parse("respectcraft:twisted_wilds"));
+            Set<String> feats = new java.util.TreeSet<>();
+            for (var step : wilds.getGenerationSettings().features()) step.forEach((h) -> feats.add(h.unwrapKey().orElseThrow().location().toString()));
+            assertTrue(feats.contains("respectcraft:twisted_trees") && feats.stream().anyMatch((x) -> x.equals("respectcraft:veg_flora_ground")), "features do bioma: " + feats);
+            LevelStem stem = dims.registryOrThrow(Registries.LEVEL_STEM).get(ResourceLocation.parse("respectcraft:inverted_realm"));
+            assertEquals(2, stem.generator().getBiomeSource().possibleBiomes().size(), "checkerboard com 2 biomas");
         }
     }
 }

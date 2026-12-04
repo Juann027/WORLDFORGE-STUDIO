@@ -250,8 +250,9 @@ class WorldgenPresetsTest {
 
     interface PackBody { void run(RegistryAccess.Frozen worldgen, Registry<LevelStem> stems) throws Exception; }
 
-    static void withPack(PackBody body) throws Exception {
-        Path pack = Path.of(System.getProperty("wf.packs"));
+    static void withPack(PackBody body) throws Exception { withPack(Path.of(System.getProperty("wf.packs")), body); }
+
+    static void withPack(Path pack, PackBody body) throws Exception {
         Assumptions.assumeTrue(Files.isDirectory(pack.resolve("data")), "pack de presets ausente: npx tsx scripts/preset-packs.ts");
         PathPackResources wf = new PathPackResources(new PackLocationInfo("worldforge", Component.literal("worldforge"), PackSource.WORLD, Optional.empty()), pack);
         try (MultiPackResourceManager rm = new MultiPackResourceManager(PackType.SERVER_DATA, List.of(ServerPacksSource.createVanillaPackSource(), wf))) {

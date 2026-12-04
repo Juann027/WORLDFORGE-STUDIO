@@ -361,7 +361,7 @@ export function compileComposition(project: Project, state: CompositionState, o:
         checkVertical(comp.yMin as number, comp.yMax as number, at);
         if (params) {
           const list = params.components as Json[];
-          if (list.some((c) => c.id === id)) throw new Error(`componente ${id} já existe e não é desta composição`);
+          if (list.some((c) => c.id === id)) throw new Error(`componente ${id} já existe e não é desta composição (IDs de instância são globais no projeto: renomeie a instância ou use {id,recipe} como prefixo)`);
           list.push(comp); owned.components.push(id);
         } else {
           const path = nsRes?.noiseSettings;
@@ -427,7 +427,7 @@ export function compileComposition(project: Project, state: CompositionState, o:
       }
       case 'biome': {
         const rid = `${ns}:${id}`, path = biomePath(rid);
-        if (existingBiomes.has(rid) && !(path in owned.resources)) throw new Error(`bioma ${rid} já existe e não é desta composição`);
+        if (existingBiomes.has(rid) && !(path in owned.resources)) throw new Error(`bioma ${rid} já existe e não é desta composição (IDs de instância são globais no projeto: renomeie a instância ou use {id,recipe} como prefixo)`);
         const from = typeof v.from === 'string' ? p.resources[biomePath(v.from)] : undefined;
         const { from: _f, ...values } = v;
         writeRes(path, mergeValues((from as Json) ?? biomeTemplate(), values));
@@ -451,7 +451,7 @@ export function compileComposition(project: Project, state: CompositionState, o:
         if (e.to === 'vegetation' && item.altitude && isObj(item.altitude)) checkVertical((item.altitude as Json).minY as number, (item.altitude as Json).maxY as number, at);
         const m = (p.modules[mod] ?? {}) as Json;
         const items = [...(((m[list] as Json[]) ?? []))];
-        if (items.some((x) => x.id === id)) throw new Error(`${e.to} ${id} já existe e não é desta composição`);
+        if (items.some((x) => x.id === id)) throw new Error(`${e.to} ${id} já existe e não é desta composição (IDs de instância são globais no projeto: renomeie a instância ou use {id,recipe} como prefixo)`);
         items.push(item);
         p.modules[mod] = { ...m, [list]: items };
         owned.items[e.to].push(id);
@@ -459,7 +459,7 @@ export function compileComposition(project: Project, state: CompositionState, o:
       }
       case 'resource': {
         const path = `data/${ns}/${e.kind}/${id}.json`;
-        if (path in p.resources && !(path in owned.resources)) throw new Error(`${path} já existe e não é desta composição`);
+        if (path in p.resources && !(path in owned.resources)) throw new Error(`${path} já existe e não é desta composição (IDs de instância são globais no projeto: renomeie a instância ou use {id,recipe} como prefixo)`);
         if (e.kind === 'worldgen/structure_set' && isObj(v.placement) && v.placement.salt === undefined) v.placement = { ...v.placement, salt: defaultSalt(ns, id) };
         writeRes(path, v);
         return record('resource', `${e.kind}/${id}`);
@@ -468,7 +468,7 @@ export function compileComposition(project: Project, state: CompositionState, o:
   }
   function pushOwned(key: string, item: Json, ownedList: string[]) {
     const list = params![key] as Json[];
-    if (list.some((c) => c.id === item.id)) throw new Error(`${key} ${String(item.id)} já existe e não é desta composição`);
+    if (list.some((c) => c.id === item.id)) throw new Error(`${key} ${String(item.id)} já existe e não é desta composição (IDs de instância são globais no projeto: renomeie a instância ou use {id,recipe} como prefixo)`);
     list.push(item); ownedList.push(String(item.id));
   }
   function setParam(k: string, val: unknown, inst: string, at: string) {
