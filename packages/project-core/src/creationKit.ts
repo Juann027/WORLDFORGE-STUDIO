@@ -3,6 +3,8 @@ import { limits, definitionIds } from './blueprint';
 import { portableKinds, defaults, overrideSchemas, type Kind } from './blueprintSchema';
 import type { FileMap } from './exports';
 import { PATCH_SCHEMA } from './worldgenPatch';
+import { COMPOSITION_GUIDE, compositionKit } from './composition/kit';
+import { registryFor } from './composition/compiler';
 import { COMPONENT_DEFAULTS, SURFACE_TEMPLATE_LABELS, DENSITY_NODE_SPECS } from '@worldforge/worldgen';
 
 export const agentGuide = `# WorldForge Portable AI Exchange v1
@@ -27,6 +29,8 @@ export interface KitOptions {
   modules?: Kind[];
   dimensions?: string[];
   context?: boolean;
+  /** 1.5: seção de composição modular (tarefa: full|terrain|caves|biomes|vegetation|structures|population; false = omitir). */
+  composition?: { task?: string; categories?: string[]; modules?: string[] } | false;
 }
 export function creationKit(p: Project, catalog: unknown, options: KitOptions = {}): FileMap {
   const kinds = options.modules?.length ? options.modules : portableKinds;
@@ -68,11 +72,12 @@ export function creationKit(p: Project, catalog: unknown, options: KitOptions = 
             densityTypes: DENSITY_NODE_SPECS.map((d) => ({ type: d.type, args: d.args.map((a) => a.key + ":" + a.kind) })),
           },
           context,
+          ...(options.composition === false ? {} : { composition: compositionKit(registryFor(p), options.composition ?? {}) }),
           catalog: catalog ?? { warning: 'No catalog selected' },
         },
         null,
         2,
       ) + '\n',
-    'AGENT.md': agentGuide,
+    'AGENT.md': options.composition === false ? agentGuide : agentGuide + '\n' + COMPOSITION_GUIDE,
   };
 }

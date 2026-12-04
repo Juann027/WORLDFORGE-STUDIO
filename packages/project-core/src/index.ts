@@ -17,3 +17,4 @@ export * from './calamidadeAddon';
 export * from './nativeWorldgen';
 export * from './worldgenPatch';
 export * from './worldgenContext';
+export * from './composition';

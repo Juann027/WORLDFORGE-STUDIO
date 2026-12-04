@@ -10,11 +10,14 @@ import { importedDimensionResources } from './worldgenImport';
 import { densityComponents } from '@worldforge/worldgen';
 import { defaultSalt } from '@worldforge/worldgen';
 import type { Project, TerrainPreset } from './schema';
+import { COMPOSITION_OPS, COMPOSITION_OPS_SCHEMA, applyCompositionOp, type CompositionOp } from './composition/ops';
 
 export const PATCH_FORMAT = 'worldforge-patch';
 export const PATCH_OPS = ['set', 'remove', 'insert', 'scale', 'create', 'delete', 'frequency', 'feature.add', 'feature.remove', 'feature.move', 'carver.add', 'carver.remove', 'carver.create', 'component.add', 'component.remove', 'component.set', 'surface.insert', 'surface.remove', 'surface.move', 'params',
   // 1.4: operações semânticas (intenção → mudança mínima)
-  'component.shift', 'spawn.scale', 'spawn.set', 'biome.create', 'structure.add'] as const;
+  'component.shift', 'spawn.scale', 'spawn.set', 'biome.create', 'structure.add',
+  // 1.5: composição modular (módulos + parâmetros; o compilador gera o worldgen nativo)
+  ...COMPOSITION_OPS] as const;
 export type PatchOpName = (typeof PATCH_OPS)[number];
 
 export interface PatchOp {
@@ -58,6 +61,9 @@ export interface PatchOp {
   salt?: number;
   features?: Record<string, string[]>;
   note?: string;
+  /** 1.5: operações de composição (ver COMPOSITION_OPS_SCHEMA). */
+  composition?: string; module?: string; recipe?: string; enabled?: boolean; keepParams?: boolean; force?: boolean; removeDimension?: boolean;
+  overrides?: CompositionOp['overrides']; replace?: CompositionOp['replace']; disable?: string[]; modules?: CompositionOp['modules']; recipes?: CompositionOp['recipes'];
 }
 export interface WorldgenPatch { format: typeof PATCH_FORMAT; version: 1; description?: string; namespace?: string; target?: unknown; base?: Record<string, string>; ops: PatchOp[] }
 export interface PatchChange { op: string; resource: string; path: JsonPath; before?: unknown; after?: unknown }
@@ -404,7 +410,19 @@ export function applyWorldgenPatch(project: Project, patch: WorldgenPatch | unkn
           write(o, setPath, [], undefined, set, set);
           break;
         }
-        default: throw new Error(`operação desconhecida (${PATCH_OPS.join(', ')})`);
+        default: {
+          if ((COMPOSITION_OPS as readonly string[]).includes(o.op)) {
+            const r = applyCompositionOp(p, o as unknown as CompositionOp);
+            const before = new Set(Object.entries(p.resources).map(([k, v]) => k + '\u0000' + JSON.stringify(v)));
+            for (const [k, v] of Object.entries(r.project.resources)) if (!before.has(k + '\u0000' + JSON.stringify(v))) touched.add(k);
+            for (const k of Object.keys(p.resources)) if (!(k in r.project.resources)) touched.add(k);
+            changes.push({ op: o.op, resource: `composition:${r.composition ?? '-'}`, path: [], after: r.result ? { instances: r.result.instances.length, emitted: r.result.emitted.length } : undefined });
+            for (const d of r.diagnostics) if (d.level === 'warning') warnings.push(`${at}: ${d.path}: ${d.message}`);
+            p = r.project;
+            break;
+          }
+          throw new Error(`operação desconhecida (${PATCH_OPS.join(', ')})`);
+        }
       }
     } catch (e) { throw new Error(`${at}: ${(e as Error).message}`); }
   });
@@ -445,6 +463,7 @@ export const PATCH_SCHEMA = {
     'spawn.scale': '{biome,entity,factor} — peso arredondado, mínimo 1', 'spawn.set': '{biome,entity,value(peso)}',
     'biome.create': '{id:"ns:nome",from?(bioma modelo do projeto)|value(JSON),features?:{"vegetal_decoration":["ns:placed"]}}',
     'structure.add': '{id:"ns:nome",structure:"ns:existente"(mantém os biomas dela)|pool:"ns:template_pool"(+biomes,size?1..20,step?,value?=Y relativo à superfície),spacing?,separation?,salt?} — cria structure_set (random_spread)',
+    ...COMPOSITION_OPS_SCHEMA,
   },
   componentKinds: TERRAIN_COMPONENT_KINDS, combineOps: COMBINE_OPS, surfaceTemplates: SURFACE_TEMPLATES, decorationSteps: DECORATION_STEPS, carverTypes: CARVER_TYPES,
 } as const;
