@@ -1,28 +1,30 @@
-# WorldForge Studio 1.4.1
+# WorldForge Studio 1.5.0
 
-Editor visual local de dimensões e worldgen para **Minecraft Java 1.21.1 / NeoForge 21.1.x / Java 21**, com o próprio Minecraft como backend de validação (mod **WorldForge Bridge 1.4.1**), exportação direta para datapack/mod e uma API compacta para agentes de IA (MCP, HTTP e CLI sobre a mesma lógica).
+Editor visual local de dimensões e worldgen para **Minecraft Java 1.21.1 / NeoForge 21.1.x / Java 21**, com o próprio Minecraft como backend de validação (mod **WorldForge Bridge 1.5.0**), exportação direta para datapack/mod e uma API compacta para agentes de IA (MCP, HTTP e CLI sobre a mesma lógica).
 
-## O que a 1.4.1 entrega
+## O que a 1.5.0 entrega
 
 | Área | Estado |
 |---|---|
+| **Biblioteca modular de worldgen (1.5)**: 56 módulos + 3 receitas, composição semântica determinística e incremental, receitas portáveis, aba **Modules**, ferramentas semânticas de IA, Creation Kit 2.0 | Disponível — [docs/MODULES.md](docs/MODULES.md), [examples/composition](examples/composition/README.md) |
 | Editor de worldgen (terreno, composição modular, ilhas/faixas, density functions, surface rules, carvers, biomas e efeitos, minérios, vegetação, estruturas, Assembly, underground, dimension_type, spawns) | Disponível |
 | Edição sem perdas de worldgen nativo (baseline byte a byte, original × atual, export seletivo) | Disponível |
-| **Adaptive Native Preview** via Bridge 1.4.1 (perfis `FAST`, `BALANCED`, `FULL`, geração limitada, controle de fluidos, teleporte seguro, cancelamento com limpeza de tickets, mundos descartáveis `wf-*`) | Disponível |
+| **Adaptive Native Preview** via Bridge 1.5.0 (perfis `FAST`, `BALANCED`, `FULL`, geração limitada, controle de fluidos, teleporte seguro, cancelamento com limpeza de tickets, mundos descartáveis `wf-*`) | Disponível |
 | **Dois modos de preview Minecraft**: *Managed Development Preview* (ModDevGradle em cache, sem login Microsoft) e *External Minecraft Instance* (detecção de versões/mods, instalação do Bridge, sem Prism obrigatório) | Disponível |
 | **Gerenciamento manual de projetos**: sem autosave permanente por padrão, sessões temporárias independentes para Blueprints, `Salvar como` com `storageId` independente | Disponível |
 | **API unificada para IA + Painel `IA & API`** — MCP, HTTP `/api/ai`, CLI `wf op`; propostas revisadas pelo usuário; operações semânticas; contexto compacto | Disponível — [docs/AI_API.md](docs/AI_API.md) |
-| **Desktop Windows** (Tauri 2, Node embarcado, instalador NSIS MSVC via GitHub Actions, Bridge 1.4.1 + `preview-runtime/`) | Disponível — [docs/DESKTOP.md](docs/DESKTOP.md) |
+| **Desktop Windows** (Tauri 2, Node embarcado, instalador NSIS MSVC via GitHub Actions, Bridge 1.5.0 + `preview-runtime/`) | Disponível — [docs/DESKTOP.md](docs/DESKTOP.md) |
 | Deterministic Apply (journal, backup, rollback), Delta, AI Context, Mod Content Intelligence, Portable AI Exchange, Calamidade Awakening 0.17.1 | Disponível |
 
 Caso de aceitação: [examples/inverted-realm](examples/inverted-realm/README.md). Fluxos de IA: [examples/ai-workflows](examples/ai-workflows/README.md). Recuperação 1.2.1–1.3.3: [docs/RECOVERY-1.4.1.md](docs/RECOVERY-1.4.1.md). Medidas de contexto: [docs/TOKEN_EFFICIENCY.md](docs/TOKEN_EFFICIENCY.md).
 Pendências: [ROADMAP.md](ROADMAP.md), [docs/LIMITATIONS.md](docs/LIMITATIONS.md). Histórico: [CHANGELOG.md](CHANGELOG.md).
 
 ## Desktop (uso normal, sem terminal)
-1. Execute `WorldForge Studio_1.4.1_x64-setup.exe` (instala para o usuário, sem administrador; gerado via `.github/workflows/desktop.yml` em `windows-latest` MSVC).
+1. Execute `WorldForge Studio_1.5.0_x64-setup.exe` (instala para o usuário, sem administrador; gerado via `.github/workflows/desktop.yml` em `windows-latest` MSVC).
 2. Abra **WorldForge Studio**. Projetos ficam em `%USERPROFILE%\WorldForge\workspace` (preservados em atualizações e desinstalação).
 3. **Preview in Minecraft**: use o *Managed Development Preview* diretamente (prepara o runtime NeoForge oficial em cache na 1ª vez, sem login Microsoft) ou aponte uma instância NeoForge 21.1 externa em *Projeto › Workspace e instância* e clique **Instalar Bridge nesta instância**.
-4. **Agentes de IA**: clique em **IA & API** na barra superior para copiar a URL HTTP local (`/api/ai`), o JSON pronto do MCP, ajustar permissões e acompanhar propostas.
+4. **Módulos**: aba **Modules** › escolha módulos ou uma receita, ajuste parâmetros, veja o preview aproximado e salve como módulo/receita.
+5. **Agentes de IA**: clique em **IA & API** na barra superior para copiar a URL HTTP local (`/api/ai`), o JSON pronto do MCP, ajustar permissões e acompanhar propostas.
 
 ## Desenvolvimento
 ## Requisitos (Windows)

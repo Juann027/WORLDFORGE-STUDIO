@@ -73,7 +73,7 @@ jobs:
           Get-Content (Join-Path $dist "SHA256SUMS.txt")
       - uses: actions/upload-artifact@v4
         with:
-          name: WorldForge-Studio-1.4.1-windows-x64
+          name: WorldForge-Studio-1.5.0-windows-x64
           path: release-dist/*
       - name: Publish GitHub Pre-Release for tag
         if: startsWith(github.ref, 'refs/tags/v')
@@ -84,6 +84,6 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-dist/* --clobber
           else
-            gh release create "$TAG" release-dist/* --prerelease --title "WorldForge Studio $TAG" --notes-file CHANGELOG-1.4.1.md
+            gh release create "$TAG" release-dist/* --prerelease --title "WorldForge Studio $TAG" --notes-file CHANGELOG-1.5.0.md
           fi
         shell: bash

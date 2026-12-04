@@ -13,7 +13,7 @@ import { serializeProject } from './project';
 import { sha256 } from './sha256';
 import { PROJECT_FILE, TARGET, type ContentRef, type Dependency, type Project } from './schema';
 
-export const GENERATOR = 'worldforge-studio 1.4.0';
+export const GENERATOR = 'worldforge-studio 1.5.0';
 export type FileMap = Record<string, string | Uint8Array>;
 /** Binários do projeto por caminho lógico (assets guardados). NBTs autorizados entram nos exports como arquivos. */
 export type Binaries = Readonly<Record<string, Uint8Array>>;

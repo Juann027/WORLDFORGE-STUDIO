@@ -65,7 +65,7 @@ export function workspaceHandler(repoRoot: string, getLoaders: () => Loaders | n
     try {
       const parts = url.pathname.slice(5).split('/').map(decodeURIComponent);
       const m = req.method ?? 'GET';
-      if (parts[0] === 'health') return send(200, { ok: true, version: '1.4.1', desktop: process.env.WF_DESKTOP === '1', workspace: root });
+      if (parts[0] === 'health') return send(200, { ok: true, version: '1.5.0', desktop: process.env.WF_DESKTOP === '1', workspace: root });
       if (parts[0] === 'minecraft-runtime' && (m === 'GET' || m === 'POST')) {
         const rt = await need('runtime');
         if (m === 'GET') return send(200, await rt.getManagedRuntimeStatus(repoRoot));
@@ -135,7 +135,7 @@ export function workspaceHandler(repoRoot: string, getLoaders: () => Loaders | n
           const mcpConfig = { mcpServers: { worldforge: { command: nodeCmd, args: mcpArgs, env: mcpEnv } } };
           return send(200, {
             ok: true,
-            version: '1.4.1',
+            version: '1.5.0',
             endpoint: `http://${host}/api/ai`,
             localhostOnly: true,
             authRequired: !!apiToken,

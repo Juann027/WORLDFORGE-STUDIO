@@ -52,7 +52,7 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
 
   return (
     <header className="menubar">
-      <span className="brand">⛰ WorldForge <small>1.4.1</small></span>
+      <span className="brand">⛰ WorldForge <small>1.5.0</small></span>
       {top('project', 'Projeto', <>
         {item('Novo…', () => setDialog('new'))}
         {item('Abrir do workspace…', () => setDialog('open'), { disabled: !ed.workspaceOk })}

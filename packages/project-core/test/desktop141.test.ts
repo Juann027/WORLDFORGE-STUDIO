@@ -33,7 +33,7 @@ describe('WorldForge 1.4.1 — Desktop Recovery, Runtime & AI Connectivity', () 
       // 1. /api/health accessible locally
       const health = await (await fetch(`${base}/api/health`)).json() as { ok: boolean; version: string };
       expect(health.ok).toBe(true);
-      expect(health.version).toBe('1.4.1');
+      expect(health.version).toBe('1.5.0');
 
       // 2. UI/workspace routes require desktop session cookie
       expect((await fetch(`${base}/api/projects`)).status).toBe(401);

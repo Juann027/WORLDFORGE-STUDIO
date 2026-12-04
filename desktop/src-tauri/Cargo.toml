@@ -1,6 +1,6 @@
 [package]
 name = "worldforge-studio"
-version = "1.4.1"
+version = "1.5.0"
 description = "WorldForge Studio — editor visual de worldgen para Minecraft 1.21.1 NeoForge"
 edition = "2021"
 license = "MIT"

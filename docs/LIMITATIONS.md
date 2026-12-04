@@ -77,3 +77,17 @@
 - **Limitações exatas deste ambiente (não executadas localmente)**:
   - Instalação e abertura da janela WebView2 no Windows: compilação padrão MSVC NSIS configurada em `.github/workflows/desktop.yml` (`windows-latest`).
   - Execução gráfica do cliente Minecraft com o JAR real do **RespectCraft** instalado: o Inverted Realm foi validado nos codecs/gerador nativos reais 1.21.1 (`InvertedRealmNativeTest`) e no fluxo completo de propostas/aprovação/rejeição/export seletivo preservando todos os IDs `respectcraft:*` sem substituição por blocos vanilla, mas a abertura gráfica com o JAR real do RespectCraft requer execução em instância NeoForge com o mod presente.
+
+## Composição modular (1.5.0)
+- **Dimensões importadas**: módulos aplicam só edições nativas cirúrgicas — componente somado ao `final_density`, surface rules (após bedrock), entrada no `biome_source` (`fixed` vira `checkerboard`; `multi_noise`/`checkerboard` recebem a entrada), features/spawns/estruturas em biomas. Alvos `relief|cave|layer|params|aquifer` (e módulos que só os usam, como `plateaus`) são recusados: use `worldforge-patch`. Cavernas em dimensão importada entram como componente de densidade (sem aquífero próprio).
+- **Biomas novos** em `multi_noise` importado entram com faixa climática aproximada; o restante da distribuição nativa não é reequilibrado.
+- **Estruturas** dos módulos referenciam pools/templates existentes (vanilla ou do projeto); o WorldForge não copia nem redistribui templates de terceiros. Templates do projeto via `nbt_template_distribution`/`jigsaw_distribution`.
+- **IDs de instância** são globais no projeto e determinam ResourceLocations; renomear uma instância muda os IDs gerados. Duas composições não podem gerar o mesmo recurso (erro claro; use `{id, recipe}` como prefixo).
+- **Preview da composição** (aba Modules / `preview_composition`) é APROXIMADO (faixas declaradas + `previewTerrain`); a referência é o Preview in Minecraft. A paridade de altura das ilhas com o relevo é só um aviso estimado.
+- **Módulos novos do zero** são JSON (sem editor visual de emissões); o editor cria módulos configurados (`extends`) e receitas.
+- **Tokens**: medidos em caracteres; tokens ≈ caracteres/4 (estimativa, não tokenizador real). O "baixo nível" é o JSON nativo gerado — piso otimista que exclui o raciocínio sobre o noise router.
+
+### Validação da 1.5.0 neste ambiente (Linux, sem cliente gráfico)
+- Vitest 139/139, `npm run typecheck`, smoke da API (MCP/`wf op`) e da aba Modules via Playwright (sem erros de console).
+- Bridge JUnit nos codecs/gerador reais 1.21.1 + NeoForge 21.1.267: `CompositionNativeTest` (Caso A, 3 receitas, 56 módulos) e `InvertedRealmNativeTest` (inclui módulos sobre a dimensão importada, com o mesmo stub de blocos do RespectCraft da 1.4).
+- **Não executado aqui**: instalador NSIS/WebView2 no Windows (gerado pelo workflow MSVC `desktop.yml`), Preview in Minecraft gráfico das composições, cliente com o JAR real do RespectCraft. O repositório consumidor de referência (MineModding_01) não estava acessível nesta sessão e não foi usado.

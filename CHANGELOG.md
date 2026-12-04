@@ -1,3 +1,13 @@
+# WorldForge Studio 1.5.0
+
+Detalhes em [CHANGELOG-1.5.0.md](CHANGELOG-1.5.0.md); guia de módulos em [docs/MODULES.md](docs/MODULES.md).
+
+- **Biblioteca modular de worldgen**: contrato `worldforge-module` versionado e declarativo, 56 módulos built-in em 7 categorias, 3 receitas; módulos do usuário/workspace/importados sem código.
+- **Composição semântica** com compilador determinístico e incremental sobre o gerador existente (dependências, slots, faixas verticais, namespaces); dimensões importadas recebem edições nativas cirúrgicas e voltam byte a byte ao remover.
+- **Receitas** parametrizadas, aninhadas e portáveis entre namespaces; aba **Modules** no editor com preview APROXIMADO.
+- **IA**: 14 ferramentas semânticas na mesma API (MCP = `/api/ai` = `wf op`), ops de composição no `worldforge-patch`, Creation Kit 2.0 por tarefa; contexto 4–27 % do fluxo de baixo nível (estimado).
+- Bridge 1.5.0 (mesmo protocolo) com validação nativa das composições nos codecs reais do 1.21.1.
+
 # WorldForge Studio 1.4.1
 
 Detalhes em [CHANGELOG-1.4.1.md](CHANGELOG-1.4.1.md); relatório de recuperação em [docs/RECOVERY-1.4.1.md](docs/RECOVERY-1.4.1.md).

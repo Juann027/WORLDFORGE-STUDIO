@@ -4,7 +4,7 @@ Editor visual local de dimensões/worldgen para **Minecraft 1.21.1 · NeoForge 2
 
 ## Regras permanentes (economia de tokens)
 - Leia `docs/REPO_MAP.md` primeiro; leitura direcionada, sem auditorias gerais nem reexplorar arquivos conhecidos.
-- Não duplique engines: geração = `packages/worldgen`, formato/exports = `packages/project-core`, Calamidade = `packages/calamidade` (só adaptadores).
+- Não duplique engines: geração = `packages/worldgen`, formato/exports = `packages/project-core`, Calamidade = `packages/calamidade` (só adaptadores). Módulos/composição (1.5) = `project-core/src/composition` — só emite para as estruturas existentes; módulos novos são JSON em `composition/library` (ver `docs/MODULES.md`).
 - Geração, amostragem, validação e exportação são código determinístico — nunca delegar a IA.
 - FAST por padrão: ajuste simples → `npm run typecheck` + teste do pacote tocado. Validação ampliada (Bridge `gradlew test`) só para mudanças em worldgen exportado ou no Bridge.
 - Não rodar testes não relacionados, não monitorar CI, não iniciar o cliente Minecraft repetidamente, relatórios curtos, sem documentação extensa.

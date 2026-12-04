@@ -1,4 +1,4 @@
-# API de worldgen para IA — MCP, HTTP e CLI (1.4)
+# API de worldgen para IA — MCP, HTTP e CLI (1.4 · composição 1.5)
 
 Uma implementação, três acessos. As ferramentas ficam em `apps/editor/server/mcp.ts` (`createMcp(...).tools`) e são executadas
 por `call(nome, args)` — usado pelo MCP (stdio), pela API HTTP local e pela CLI. Validação de argumentos, regras de escrita,
@@ -16,6 +16,14 @@ por `call(nome, args)` — usado pelo MCP (stdio), pela API HTTP local e pela CL
 - `?` decisão do usuário (`review_proposal`) e `~` ação no Minecraft aberto (`request_native_preview`): permitidas para o **editor** (requisição HTTP com `Origin` = o próprio servidor) ou com escrita habilitada. Agentes sem opt-in **propõem**; não aprovam.
 - A API HTTP escuta só em 127.0.0.1; `Origin` diferente é recusado. Processos locais são confiáveis por definição (podem editar os arquivos diretamente).
 
+## Composição modular (1.5) — preferida para worldgen novo
+1. `list_worldgen_modules` (1 linha por módulo; filtros `category`, `capability`, `q`; paginação) ou `list_recipes`.
+2. `get_worldgen_module {id, paramsOnly:true}` só dos módulos escolhidos.
+3. `validate_composition` / `propose_composition` com um `worldforge-composition` (só parâmetros ≠ padrão) → revisão em **Propostas IA**; com escrita habilitada, `compose_worldgen!` (`expectedSha256`, `dryRun`).
+4. Edições: `get_composition` (contexto compacto) → ops `module.set|add|remove|replace|enable|move` (recompila só a composição; recursos não relacionados ficam byte a byte).
+5. `preview_composition` (APROXIMADO), `inspect_composition_output` (recursos gerados, sha), `save_recipe!`, `export_recipe`, `import_library!`, `composition_ops`.
+Erros: `caminho: mensagem` (ex.: `modules/islands/density: fora de 0..1`). Guia: [MODULES.md](MODULES.md).
+
 ## Fluxo humano–IA recomendado
 1. `list_operations` (uma vez; ~400 tokens). `detail=<op>` dá a assinatura de uma operação.
 2. `get_project_summary` → `get_worldgen_context` com **só** os alvos (`biome:ns:id#/spawners`, `@placed_feature/ns:id`, `dimension:ns:id`) ou `get_terrain_components` (compacto; `detail=<index>` para parâmetros).
@@ -27,6 +35,8 @@ por `call(nome, args)` — usado pelo MCP (stdio), pela API HTTP local e pela CL
 Offline (sem API): o Creation Kit (`kit.json` traz `patch`) → a IA devolve o `.patch.json` → colar em **Propostas IA** ou `wf patch proj.json p.json --dry-run`.
 
 ## Operações do `worldforge-patch` v1
+Composição (1.5): `composition.set|remove`, `module.add|set|remove|replace|enable|move`, `library.save`.
+
 Genéricas: `set`, `remove`, `insert`, `scale`, `create`, `delete`, `feature.add|remove|move`, `carver.add|remove|create`, `component.add|remove|set`, `surface.insert|remove|move`, `params`.
 
 Semânticas (1.4 marca com ★; cada uma toca só os campos da intenção):
@@ -42,7 +52,7 @@ Semânticas (1.4 marca com ★; cada uma toca só os campos da intenção):
 `base: {"<recurso>": "<sha256 do contexto>"}` protege contra edição concorrente. Até 512 operações; nada é aplicado se uma falhar.
 
 ## Ferramentas (1.4 em negrito)
-`list_projects`, `get_project_summary`, `get_module`, `validate_project`, `patch_project!`, `import_structure!`, `list_native_resources`, `get_worldgen_context` (**`#/ponteiro`, `schema`**), `get_terrain_components` (**compacto, `detail`**), `apply_worldgen_patch!`, `export_modified`, `export_delta`, `plan_apply`, `apply_delta!`, `list_catalogs`, `list_mods`, `search_content`, `get_content`, `get_mod_summary`, `catalog_status`, `refresh_catalog!`, `validate_content_refs`, `create_worldgen!`, **`list_operations`**, **`propose_worldgen_patch`**, **`list_proposals`**, **`get_proposal`**, **`review_proposal?`**, **`preview_approximate`** (fração sólida por Y, componentes; APROXIMADO), **`request_native_preview~`** (datapack do projeto salvo → mundo descartável `wf-*` via Bridge), **`native_preview_status`**.
+`list_projects`, `get_project_summary`, `get_module`, `validate_project`, `patch_project!`, `import_structure!`, `list_native_resources`, `get_worldgen_context` (**`#/ponteiro`, `schema`**), `get_terrain_components` (**compacto, `detail`**), `apply_worldgen_patch!`, `export_modified`, `export_delta`, `plan_apply`, `apply_delta!`, `list_catalogs`, `list_mods`, `search_content`, `get_content`, `get_mod_summary`, `catalog_status`, `refresh_catalog!`, `validate_content_refs`, `create_worldgen!`, **`list_operations`**, **`propose_worldgen_patch`**, **`list_proposals`**, **`get_proposal`**, **`review_proposal?`**, **`preview_approximate`** (fração sólida por Y, componentes; APROXIMADO), **`request_native_preview~`** (datapack do projeto salvo → mundo descartável `wf-*` via Bridge), **`native_preview_status`**. 1.5: `list_worldgen_modules`, `get_worldgen_module`, `list_recipes`, `get_recipe`, `get_composition`, `validate_composition`, `preview_composition`, `inspect_composition_output`, `compose_worldgen!`, `propose_composition`, `save_recipe!`, `export_recipe`, `import_library!`, `composition_ops`.
 
 Medidas de contexto: [TOKEN_EFFICIENCY.md](TOKEN_EFFICIENCY.md) (`node --import tsx scripts/measure-context.ts --md docs/TOKEN_EFFICIENCY.md`).
 Exemplos: [examples/ai-workflows](../examples/ai-workflows/README.md).
