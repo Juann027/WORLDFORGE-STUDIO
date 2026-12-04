@@ -31,3 +31,8 @@ Densidade exportada: `max((H0 − y) + A·n(x,z), (piso − y))`, `H0 = mar − 
 ## Cenas Calamidade
 
 O bloco opcional `modules.calamidade.scenes` contém definições compactas editáveis do tipo `calamidade_scene`, incluindo dimensão, opções de céu e efeitos e IDs de assets. Consulte [CALAMIDADE_INTEGRATION.md](CALAMIDADE_INTEGRATION.md).
+
+## 1.3 (campos opcionais)
+- `nativeBaseline: { [path]: { text, sha256, bytesSha256, source } }` — original importado; define status native/modified/added/removed e o export byte a byte.
+- `preset.params.components: TerrainComponent[]` (`{id, kind, enabled, combine, yMin, yMax, fade, scale, amplitude, offset, …}`) e `preset.params.surfaceRules: SurfaceRule[]` (JSON vanilla, inserido após bedrock).
+- `worldforge-patch` v1: `{format:'worldforge-patch', version:1, base?:{path:sha256}, ops:[{op, resource, path?, value?, …}]}` — ver `PATCH_SCHEMA`.

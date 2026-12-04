@@ -112,3 +112,14 @@ Inspector/aba Biomes → `apply()` (histórico) → `Project` → `previewTerrai
 
 ## Portable AI Exchange (1.2)
 `packages/project-core/src/worldgenCreation.ts` centraliza defaults compartilhados com MCP. `blueprint.ts` resolve operações e produz a revisão, `blueprintSchema.ts` valida os valores, `creationKit.ts` exporta o contrato e `portablePackage.ts` lê arquivos de dados. Entradas: `PortableDialog.tsx` e `node/portableCli.ts`. Para atualizar tipos derivados, execute `node scripts/blueprint-schema.mjs`; para recriar exemplos, `node --import tsx scripts/portable-examples.ts`.
+
+## Worldgen avançado e edição sem perdas (1.3)
+- `worldgen/src/density.ts`: catálogo de nós (`DENSITY_NODE_SPECS`), `densityComponents` (analisa max/min/add do `final_density` em ground/floating/band/caverns), `composeComponents`/`compileComponent` (componentes + union/intersection/subtract/blend + máscara Y), `DensityEvaluator`/`densitySection` (APROXIMADO).
+- `worldgen/src/surfaceRules.ts` (inspeção, modelos, editar, `SurfaceEvaluator`), `worldgen/src/carvers.ts` (`buildCarver`, `CARVER_FIELDS`). `terrain.ts`: `params.components`/`params.surfaceRules` (vazio = saída 1.2).
+- `project-core/src/worldgenImport.ts`: `nativeBaseline` (`recordBaseline`, `unchangedNativeText` usado em `buildResources`).
+- `project-core/src/nativeWorldgen.ts`: `changeSet`/`resourceDiff`/`revertResource`/`verifyRoundTrip`, `selectiveExport` (datapack|modified|mod|patch), `projectFromWorldgen`.
+- `project-core/src/worldgenPatch.ts`: `worldforge-patch` v1 (`applyWorldgenPatch`, `PATCH_SCHEMA`, `resourcePath('@kind/ns:id')`). `worldgenContext.ts`: contexto compacto para IA.
+- `node/apply.ts`: delta `native-baseline` reconhece arquivos do consumidor pela baseline.
+- CLI: `import-worldgen`, `changes`, `patch`, `context`, `export --kind modified|mod|patch`. MCP (`server/mcp.ts`): `list_native_resources`, `get_worldgen_context`, `get_terrain_components`, `apply_worldgen_patch`, `export_modified`.
+- UI: `WorldgenPanel.tsx` (Composição/Density/Superfície/Carvers/Recursos nativos), `BiomeGeneration.tsx`.
+- Aceitação: `examples/inverted-realm/` + `project-core/test/invertedRealm.test.ts`; `worldgen/test/composition.test.ts`.

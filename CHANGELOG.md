@@ -1,3 +1,10 @@
+# WorldForge Studio 1.3.0
+
+Detalhes em [CHANGELOG-1.3.0.md](CHANGELOG-1.3.0.md); migração em [docs/MIGRATION-1.3.md](docs/MIGRATION-1.3.md); roadmap em [docs/ROADMAP.md](docs/ROADMAP.md).
+
+- **Worldgen avançado sem perdas**: baseline nativa byte a byte, composição modular, density functions, surface rules, carvers, biomas completos, patches incrementais (CLI/MCP/Creation Kit), export seletivo, caso Inverted Realm.
+- Instalador desktop mínimo: `scripts/install-desktop.bat` (atalhos para `start-all.bat`).
+
 # WorldForge Studio 1.2.0
 
 Base: `3794981dbdc9132d289e2f5f2736953d8153c972` (release/1.1.0). Detalhes em [CHANGELOG-1.2.0.md](CHANGELOG-1.2.0.md) e [CHANGELOG-1.2.0-CALAMIDADE.md](CHANGELOG-1.2.0-CALAMIDADE.md).

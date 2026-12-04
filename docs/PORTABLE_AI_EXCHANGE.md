@@ -54,3 +54,10 @@ Use `--catalog <id>` na revisão/importação para vincular referências. `--pro
 ## Escopo
 
 O módulo biome cobre as propriedades do editor visual e as listas de features. Para spawns, use definições spawn. Dimensões de terreno aceitam propriedades dimensionais, camadas, relevo, clima, cavernas, aquíferos e biomas subterrâneos. Dimensões importadas como JSON opaco continuam editáveis no inspector de recursos da 1.1. A interpretação final de codecs e registries depende da instância Minecraft com os mods instalados. Downloads do kit e Blueprints JSON também funcionam no editor estático. A persistência de um pacote binário pelo editor exige o workspace.
+
+## Edição incremental de worldgen (1.3)
+1. `wf context proj.json --target biome:ns:id --out ctx.json` (ou MCP `get_worldgen_context`): só o alvo, dependências, sha de base e schema.
+2. O agente responde com um `worldforge-patch` pequeno, ex.: `{"op":"frequency","feature":"ns:trees","factor":1.2}`.
+3. `wf patch proj.json p.json --dry-run` → revisar → `wf patch proj.json p.json` (ou MCP `apply_worldgen_patch` com `expectedSha256`).
+4. `wf export proj.json --kind modified` → `plan-apply`/`apply --expect-plan` no consumidor.
+O agente não precisa do repositório consumidor; o Creation Kit autônomo traz o schema de patch em `kit.json`.

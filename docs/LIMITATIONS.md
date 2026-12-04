@@ -49,3 +49,11 @@
 - O editor não tem timeline multitrilha, edição de materiais/shaders, câmera cinematográfica, animações Blockbench, corpos celestes orbitais, múltiplos estados de céu nem composição complexa de efeitos. Objetos de modelo usam posição/tamanho padrão.
 - Cratera (Terrain API) altera blocos reais na metade da duração: use mundos descartáveis.
 - Validado em servidor NeoForge real (comandos e cinco operações). Renderização e desempenho no cliente gráfico ainda precisam de validação visual. O Bridge 1.1.0 não mudou nesta versão.
+
+## Worldgen avançado (1.3.0)
+- O corte vertical e o histograma do editor são **APROXIMADOS**: ruídos Perlin próprios (old_blended_noise calibrado por distribuição), condições `steep`/`hole`/`temperature` aproximadas. A geração autoritativa é sempre a do Minecraft com os mesmos JSONs exportados (Preview in Minecraft). Não há chunk generator próprio.
+- Só recursos **não modificados** saem byte a byte; os modificados são reserializados (formatação normalizada, conteúdo e campos desconhecidos preservados).
+- Density functions são editadas em árvore, não em grafo com nós arrastáveis. Tipos de mods aparecem como nós opacos (JSON bruto), nunca avaliados.
+- Blueprints não editam dimensões importadas; use `worldforge-patch`. Tree/foliage placers e decorators são referenciados e editáveis só como JSON.
+- Patches com `base` exigem o sha atual do recurso; editar o projeto entre o contexto e o patch gera conflito (intencional).
+- Bridge `gradlew test` e o Preview in Minecraft do Inverted Realm não foram executados neste ambiente (sem cache Gradle/cliente). Comando: `cd bridge && ./gradlew test --tests '*DatapackCodecTest*' -Pwf.datapack=../examples/inverted-realm/exports/unchanged/datapack`.

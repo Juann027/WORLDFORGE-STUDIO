@@ -58,3 +58,12 @@ Em **Exportar → AI Creation Kit**, escolha os módulos e o recorte do catálog
 ## Addon Calamidade
 
 A aba Calamidade exporta um JAR NeoForge próprio com as cenas e os recursos worldgen. Consulte [CALAMIDADE_INTEGRATION.md](CALAMIDADE_INTEGRATION.md).
+
+## Exportação seletiva (1.3)
+| `--kind` | Conteúdo |
+|---|---|
+| `datapack` / `minecraft` | datapack completo; recursos nativos inalterados saem com os bytes originais |
+| `modified` | só recursos `modified`/`added` (e remoções), como pacote delta `base.source: native-baseline` → `plan-apply`/`apply --expect-plan`/`rollback` no mod consumidor |
+| `mod` | os mesmos arquivos em layout `src/main/resources/data/…` para revisão manual |
+| `patch` | `worldforge-patch` v1 equivalente às mudanças (reaplicável sobre o original) |
+A lista de mudanças aparece no diálogo de export (e em `wf changes`) antes de gravar.
