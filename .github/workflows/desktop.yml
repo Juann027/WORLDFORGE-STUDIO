@@ -1,13 +1,17 @@
-name: Desktop (Windows installer)
+name: Desktop (Windows MSVC installer & distribution)
 on:
   workflow_dispatch:
   push:
     tags: ['v*']
+permissions:
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: actions/setup-java@v4
@@ -17,9 +21,69 @@ jobs:
       - run: ./gradlew.bat jar --no-daemon
         working-directory: bridge
       - run: npm run desktop:build
+      - name: Verify installer contents & package distribution
+        shell: pwsh
+        run: |
+          $ver = (Get-Content package.json | ConvertFrom-Json).version
+          $dist = "release-dist"
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+          $exe = Get-ChildItem "desktop/src-tauri/target/release/bundle/nsis/*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "NSIS installer not found" }
+
+          # Verify packaged resource paths inside the NSIS installer
+          $listing = & 7z l $exe.FullName | Out-String
+          Write-Host $listing
+          foreach ($req in @(
+            "worldforge-studio.exe",
+            "server\worldforge-server.mjs",
+            "server\wf-mcp.mjs",
+            "server\wf-mcp.cmd",
+            "server\wf.mjs",
+            "server\wf.cmd",
+            "server\dist\index.html",
+            "node\node.exe",
+            "bridge\worldforge_bridge-$ver.jar",
+            "preview-runtime\build.gradle",
+            "preview-runtime\settings.gradle",
+            "preview-runtime\gradle\wrapper\gradle-wrapper.jar"
+          )) {
+            if ($listing -notlike "*$req*") { throw "Missing required resource in installer: $req" }
+          }
+
+          $exeOut = Join-Path $dist "WorldForge-Studio-$ver-x64-setup.exe"
+          Copy-Item $exe.FullName $exeOut
+
+          $jar = Get-ChildItem "bridge/build/libs/worldforge_bridge-$ver.jar" | Select-Object -First 1
+          if (-not $jar) { throw "Bridge JAR not found" }
+          Copy-Item $jar.FullName (Join-Path $dist $jar.Name)
+
+          git archive --format=zip --prefix="WORLDFORGE-STUDIO-$ver/" HEAD -o (Join-Path $dist "WORLDFORGE-STUDIO-$ver-source.zip")
+
+          $kitDir = Join-Path $dist "creation-kit-$ver"
+          npm run wf -- creation-kit --out $kitDir
+          Compress-Archive -Path "$kitDir\*" -DestinationPath (Join-Path $dist "WORLDFORGE-$ver-creation-kit.zip") -Force
+          Remove-Item -Recurse -Force $kitDir
+
+          $sums = Get-ChildItem $dist -File | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower()
+            "$h  $($_.Name)"
+          }
+          $sums | Set-Content -Encoding ascii (Join-Path $dist "SHA256SUMS.txt")
+          Get-Content (Join-Path $dist "SHA256SUMS.txt")
       - uses: actions/upload-artifact@v4
         with:
           name: WorldForge-Studio-1.4.1-windows-x64
-          path: |
-            desktop/src-tauri/target/release/bundle/nsis/*.exe
-            bridge/build/libs/worldforge_bridge-*.jar
+          path: release-dist/*
+      - name: Publish GitHub Pre-Release for tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-dist/* --clobber
+          else
+            gh release create "$TAG" release-dist/* --prerelease --title "WorldForge Studio $TAG" --notes-file CHANGELOG-1.4.1.md
+          fi
+        shell: bash
