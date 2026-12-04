@@ -36,6 +36,7 @@ export interface CalamidadeModule {
   enabled: boolean;
   /** IDs de adaptadores que o projeto pretende usar. */
   adapters: string[];
+  scenes?: import('./scene').Scene[];
   [k: string]: unknown;
 }
 
@@ -47,11 +48,15 @@ export function detectCalamidade(mods: readonly DetectedMod[]): { present: boole
   const m = mods.find((x) => x.id === CALAMIDADE_MOD_ID);
   if (!m) return { present: false, inTestedRange: false };
   const [maj, min] = m.version.split('.').map((s) => parseInt(s, 10));
-  return { present: true, version: m.version, inTestedRange: maj === 0 && min === 14 };
+  return { present: true, version: m.version, inTestedRange: (maj === 0 && min === 14) || m.version === '0.17.1' };
 }
 
 /** Dependência e itens que exigem Java para o AI Context. */
 export function calamidadeRequirements(mod: CalamidadeModule | undefined): { dependency?: { id: string; versionRange: string; required: boolean; reason: string }; unsupported: string[] } {
+  if (mod?.enabled && mod.scenes?.length) return {
+    dependency: {id: CALAMIDADE_MOD_ID, versionRange: '[0.17.1]', required: true, reason: 'WorldForge Scenes'},
+    unsupported: (mod.adapters ?? []).map(id => 'Extensão Java declarada separadamente: ' + id),
+  };
   if (!mod?.enabled || mod.adapters.length === 0) return { unsupported: [] };
   const used = CALAMIDADE_ADAPTERS.filter((a) => mod.adapters.includes(a.id));
   return {
@@ -59,3 +64,5 @@ export function calamidadeRequirements(mod: CalamidadeModule | undefined): { dep
     unsupported: used.map((a) => `Calamidade ${a.label}: adaptador ${a.status} — requer código Java via ${CALAMIDADE_API}.{${a.javaApi.join(',')}}; não gerado pelo editor nesta versão.`),
   };
 }
+
+export * from './scene';

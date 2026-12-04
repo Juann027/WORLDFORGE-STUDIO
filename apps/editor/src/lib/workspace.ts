@@ -37,7 +37,7 @@ export const workspace = {
     try { return parseProject(await (await req(`projects/${id}/${slot}`)).text()); } catch { return null; }
   },
   async copyAssets(from: string, to: string): Promise<void> { await req(`projects/${from}/copy-assets?to=${encodeURIComponent(to)}`, { method: 'POST' }); },
-  async putAsset(id: string, path: string, bytes: Uint8Array): Promise<void> { await req(`projects/${id}/assets/${path}`, { method: 'PUT', body: bytes as BodyInit }); },
+  async putAsset(id: string, path: string, bytes: Uint8Array, stage = false): Promise<void> { await req(`projects/${id}/assets/${path}` + (stage ? '?stage=1' : ''), { method: 'PUT', body: bytes as BodyInit }); },
   async getAsset(id: string, path: string, expectedSha256?: string): Promise<Uint8Array | null> {
     try { return new Uint8Array(await (await req(`projects/${id}/assets/${path}` + (expectedSha256 ? '?sha256=' + expectedSha256 : ''))).arrayBuffer()); } catch { return null; }
   },

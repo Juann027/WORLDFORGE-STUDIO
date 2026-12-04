@@ -7,7 +7,7 @@ import { catalogIssues } from '../../../apps/editor/server/worldgenWorkflow';
 import { resolveWorkspace } from '../../../apps/editor/server/workspaceCore';
 import type { ContentKind } from './schema';
 import { apply, planApply, planText, checkedPath, readPackage, recover, rollback, type Layout } from './node/apply';
-import { aiContextExport, binaryResources, createProject, deltaExport, fullProjectExport, minecraftExport, parseProject, serializeProject, validateProject, type FileMap } from './index';
+import { sha256, aiContextExport, binaryResources, createProject, deltaExport, fullProjectExport, minecraftExport, parseProject, serializeProject, validateProject, type FileMap } from './index';
 
 const [cmd, ...args] = process.argv.slice(2);
 const opt = (name: string, def?: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : def; };
@@ -17,7 +17,15 @@ const load = (f: string) => parseProject(readFileSync(f, 'utf8'));
 /** Binários guardados em <pasta do projeto>/assets/<path> (NBTs de estruturas etc.). */
 const bins = (f: string) => {
   const out: Record<string, Uint8Array> = {};
-  for (const a of load(f).assets) { const b = checkedPath(dirname(f), 'assets/' + a.path); if (a.stored && existsSync(b)) out[a.path] = new Uint8Array(readFileSync(b)); }
+  for (const a of load(f).assets.filter(a=>a.stored)) {
+    const path=checkedPath(dirname(f),'assets/'+a.path);
+    const current=existsSync(path)?readFileSync(path):undefined;
+    if(current && sha256(current)===a.sha256) out[a.path]=current;
+    else if(/^[a-f0-9]{64}$/.test(a.sha256)) {
+      const old=checkedPath(dirname(f),'asset-history/'+a.sha256);
+      if(existsSync(old)) {const bytes=readFileSync(old);if(sha256(bytes)===a.sha256) out[a.path]=bytes;}
+    }
+  }
   return out;
 };
 function write(out: string, files: FileMap) {
@@ -28,6 +36,13 @@ function write(out: string, files: FileMap) {
 const repoRoot = resolve(fileURLToPath(import.meta.url), '../../../..');
 const catalogRoot = () => resolveWorkspace(repoRoot).root;
 switch (cmd) {
+  case 'creation-kit':
+  case 'blueprint-validate':
+  case 'blueprint-import': {
+    try { await (await import('./node/portableCli')).portableCli(cmd,args,catalogRoot()); }
+    catch(e) { console.error(JSON.stringify({level:'error',message:(e as Error).message})); process.exitCode=2; }
+    break;
+  }
   case 'catalog': {
     const root = catalogRoot(), id = opt('catalog', 'default')!;
     const sub = args[0], kind = opt('kind') as ContentKind | undefined;
@@ -64,6 +79,19 @@ switch (cmd) {
     for (const i of issues) console.log(`${i.level.toUpperCase()} ${i.path}: ${i.message}`);
     process.exitCode = issues.some((i) => i.level === 'error') ? 1 : 0;
     if (!issues.length) console.log('OK');
+    break;
+  }
+  case 'calamidade-addon': {
+    const { calamidadeAddon } = await import('./calamidadeAddon');
+    const { default: JSZip } = await import('jszip');
+    const p = load(args[0]);
+    const zip = new JSZip();
+    for (const [path, data] of Object.entries(calamidadeAddon(p, bins(args[0]))).sort(([a],[b]) => a < b ? -1 : 1))
+      zip.file(path, data, { date: new Date('2020-01-01T00:00:00Z'), createFolders: false });
+    const out = opt('out', p.meta.id + '-scenes.jar')!;
+    mkdirSync(dirname(out), {recursive:true});
+    writeFileSync(out, await zip.generateAsync({type:'nodebuffer', compression:'DEFLATE'}));
+    console.log(out);
     break;
   }
   case 'export': {
@@ -105,6 +133,7 @@ switch (cmd) {
   }
   default:
     console.log([
+      '     wf creation-kit --out DIR | blueprint-validate FILE | blueprint-import FILE --out DIR [--project FILE | --ns ID] [--catalog ID]',
       '     wf catalog list|mods|search|get|summary|validate|refresh|status [--catalog id]',
       'uso: wf new <arquivo> [--ns n --name s --goal s] | validate <proj> | export <proj> --kind minecraft|ai|full [--out d] | delta <base> <atual> [--out d]',
       '     wf plan-apply <pacote> <consumidor> [--layout mod|datapack] [--allow-remove] [--allow-missing-deps] [--json]   (exit 2 = conflito, 3 = remoção a autorizar)',

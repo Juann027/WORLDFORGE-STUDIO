@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import JSZip from 'jszip';
 import { BridgeClient, type BridgeHello, type ContentItem } from '../../../apps/editor/src/lib/bridge';
-import { refreshCatalog, listCatalogs, searchCatalog, listMods, modSummary, catalogStatus, getContent, validateRefs } from '../../../apps/editor/server/catalog';
+import { portableCatalog, refreshCatalog, listCatalogs, searchCatalog, listMods, modSummary, catalogStatus, getContent, validateRefs } from '../../../apps/editor/server/catalog';
 import { createMcp } from '../../../apps/editor/server/mcp';
 import { createProject, aiContextExport, serializeProject, parseProject } from '../src';
 import { writeProjectChecked, writeUserConfig } from '../../../apps/editor/server/workspaceCore';
@@ -44,6 +44,13 @@ describe('Content Intelligence 1.1', () => {
     writeFileSync(join(root,'imports','authorized.jar'), await jar.generateAsync({type:'nodebuffer'}));
     await refreshCatalog(root,'pack-a',fixture(),{metadata:'content.json',jars:['authorized.jar']});
     await refreshCatalog(root,'pack-b',fixture('2',true,'alternate'),{instance:'other'});
+    const portable=portableCatalog(root,'pack-a',['respectcraft'],['block'],[]);
+    expect(portable.entries).toHaveLength(511);
+    expect(portable.entries.find((e:{id:string})=>e.id==='respectcraft:crystal')).toMatchObject({
+      properties:{axis:['x','y','z']},defaults:{axis:'y'},semantic:{categories:['crystal']}
+    });
+    expect(JSON.stringify(portable)).not.toContain(root);
+    expect(portableCatalog(root,'pack-a',['other'],['block'],[]).entries).toEqual([]);
     expect(listCatalogs(root).map(c=>c.id)).toEqual(['pack-a','pack-b']);
     expect(listMods(root,'pack-a').items.find(m=>m.id==='respectcraft')?.version).toBe('1.0');
     expect(searchCatalog(root,'pack-a',{kind:'block',offset:500,limit:100}).items).toHaveLength(11);

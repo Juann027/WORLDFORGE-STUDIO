@@ -215,7 +215,7 @@ export function readNbt(bytes: Uint8Array): { name: string; value: unknown } {
       case 7: { const n = count(); need(n); const v = bytes.slice(o, o + n); o += n; return v; }
       case 8: return str();
       case 9: { const et = u8(); const n = count(); const a: unknown[] = []; for (let i = 0; i < n; i++) a.push(payload(et, depth + 1)); return a; }
-      case 10: { const m: Record<string, unknown> = {}; for (;;) { const ct = u8(); if (ct === 0) return m; const k = str(); m[k] = payload(ct, depth + 1); } }
+      case 10: { const m: Record<string, unknown> = Object.create(null); for (;;) { const ct = u8(); if (ct === 0) return m; const k = str(); if (['__proto__', 'constructor', 'prototype'].includes(k)) throw new Error('NBT: chave inválida'); m[k] = payload(ct, depth + 1); } }
       case 11: { const n = count(); const a: number[] = []; for (let i = 0; i < n; i++) a.push(i32()); return a; }
       case 12: { const n = count(); need(n * 8); const a: bigint[] = []; for (let i = 0; i < n; i++) { a.push(dv.getBigInt64(o)); o += 8; } return a; }
       default: throw new Error(`NBT: tag desconhecida ${t}`);

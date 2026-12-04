@@ -33,6 +33,7 @@ export function ExportDialog({ kind, onClose }: { kind: ExportKind; onClose: () 
   return (
     <Modal title={`Exportar — ${TITLES[kind]}`} onClose={onClose} wide>
       <p>{DESC[kind]}</p>
+      {kind === "minecraft" && ed.project.modules.calamidade.enabled && !!ed.project.modules.calamidade.scenes?.length && <p className="hint">Para incluir as cenas do Calamidade, exporte o addon JAR pela aba Calamidade. O JAR inclui o worldgen deste projeto.</p>}
       {issues.length > 0 && <div className="err">Erros de validação:<ul>{issues.map((i) => <li key={i.path}>{i.path}: {i.message}</li>)}</ul></div>}
       {kind === 'delta' && <p className="hint">Base: r{ed.baseline.meta.revision} ({ed.baseline === ed.project ? 'igual ao atual' : 'estado marcado/aberto'}). {info.length === 0 && 'Nada mudou.'}</p>}
       {info.length > 0 && <pre className="list">{info.join('\n')}</pre>}

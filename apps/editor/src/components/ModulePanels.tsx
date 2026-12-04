@@ -1,4 +1,4 @@
-import { CALAMIDADE_ADAPTERS, CALAMIDADE_API, detectCalamidade } from '@worldforge/calamidade';
+import { CalamidadePanel } from './CalamidadePanel';
 import { useState } from 'react';
 import type { ModuleId } from '@worldforge/project-core';
 import { BiomesPanel } from './BiomesPanel';
@@ -18,7 +18,7 @@ const MODULES: { id: ModuleId; label: string; status: 'ativo' | 'leitura' | 'pla
   { id: 'mob_spawns', label: 'Mob Spawns', status: 'ativo', tip: 'Spawns de mobs por bioma (spawners, spawn_costs, biome modifiers).', keys: 'mob spawn entidade criatura' },
   { id: 'underground', label: 'Underground', status: 'ativo', tip: 'Cavernas, aquíferos, biomas subterrâneos e decoração.', keys: 'caverna aquífero aquifero subterrâneo lush dripstone' },
   { id: 'atmosphere', label: 'Atmosphere', status: 'planejado', tip: 'Reservado (sem editor nesta versão).', keys: 'atmosfera céu névoa' },
-  { id: 'calamidade', label: 'Calamidade', status: 'leitura', tip: 'Ponto de extensão Calamidade Awakening (só detecção/adaptadores).', keys: 'calamidade addon' },
+  { id: 'calamidade', label: 'Calamidade', status: 'ativo', tip: 'Cenas, céu por dimensão e exportação de addon NeoForge.', keys: 'calamidade addon' },
 ];
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -44,19 +44,7 @@ export function ModulePanel() {
   if (m.id === 'vegetation') return <VegetationPanel />;
   if (m.id === 'mob_spawns') return <MobSpawnsPanel />;
   if (m.id === 'underground') return <UndergroundPanel />;
-  if (m.id === 'calamidade') {
-    const det = ed.bridge.hello ? detectCalamidade(ed.bridge.hello.mods) : null;
-    return (
-      <div className="module-panel">
-        <h2>Calamidade Awakening <small>ponto de extensão</small></h2>
-        <p>Detecção: {det === null ? 'conecte o Bridge' : det.present ? `instalado ${det.version}${det.inTestedRange ? '' : ' (fora da faixa testada)'}` : 'não instalado na instância'}.</p>
-        <p className="hint">O editor não reimplementa as APIs do Calamidade. Os adaptadores abaixo estão reservados e versionados; marcar um adaptador no Inspector do Projeto declara a dependência e o lista como "exige Java" no AI Context. Previews nativos futuros rodarão no Bridge com o próprio Calamidade ({CALAMIDADE_API}).</p>
-        <table className="tbl"><thead><tr><th>Adaptador</th><th>API Java</th><th>Versão</th><th>Status</th><th>No projeto</th></tr></thead><tbody>
-          {CALAMIDADE_ADAPTERS.map((a) => <tr key={a.id}><td>{a.label}</td><td><code>{a.javaApi.join(', ')}</code></td><td>{a.adapterVersion}</td><td>{a.status}</td><td>{ed.project.modules.calamidade.enabled && ed.project.modules.calamidade.adapters.includes(a.id) ? '✓' : '—'}</td></tr>)}
-        </tbody></table>
-      </div>
-    );
-  }
+  if (m.id === 'calamidade') return <CalamidadePanel />;
   return (
     <div className="module-panel">
       <h2>{m.label} <small>planejado</small></h2>

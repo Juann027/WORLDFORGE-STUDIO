@@ -318,3 +318,18 @@ export function attachCatalogRefs(root: string, id: string, p: Project): Project
   for (const key of ['ores', 'vegetation', 'structures', 'mob_spawns']) visit(p.modules[key]);
   return {...p, contentRefs: refs};
 }
+
+/** Only registry facts and declared semantics cross the portable exchange boundary. */
+export function portableCatalog(root:string,id:string,mods:string[],registries:string[],dimensions:string[]) {
+  const s=load(root,id).snapshot;
+  const entries=s.entries.filter(e=>(!mods.length||mods.includes(e.mod))&&
+    (!registries.length||registries.includes(e.scope)||registries.includes(e.kind))&&
+    (e.kind!=='dimension'||!dimensions.length||dimensions.includes(e.id)));
+  const content=entries.map(({id,kind,mod,modVersion,registry,properties,defaults,category,semantic,translation,stale})=>
+    ({id,kind,mod,modVersion,registry,properties,defaults,category,semantic,translation,stale}));
+  // A metadata author can paste a local path or credential into a description.
+  // Infrastructure fields are excluded above; omit sensitive-looking free text too.
+  const privateText=/(?:[a-z]:[\\/]|\\\\|(?:^|\s)(?:~?\/)[^\s]+|bearer\s+\S+|(?:token|api[_-]?key|password|secret)\s*[:=]\s*\S+|(?:gh[pousr]_|github_pat_|sk-)[a-z0-9_-]{8,})/i;
+  const safe=JSON.parse(JSON.stringify(content,(_key,value)=>typeof value==='string'&&privateText.test(value)?undefined:value));
+  return {id,syncedAt:s.syncedAt,stale:info(s).stale,unavailable:s.unavailable,entries:safe};
+}

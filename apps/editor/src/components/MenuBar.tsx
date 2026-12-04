@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { createProject, duplicateProject, parseProject, type Project } from '@worldforge/project-core';
 import { useEditor } from '../state/context';
 import { workspace } from '../lib/workspace';
+const PortableDialog=lazy(()=>import('./PortableDialog').then(m=>({default:m.PortableDialog})));
 import { Modal } from './Modal';
 import { ExportDialog, type ExportKind } from './ExportDialog';
 import { BridgeDialog } from './BridgeDialog';
 import { ApplyDialog, TestWorldsDialog, WorkspaceDialog } from './ManageDialogs';
 
 interface Lifecycle { load(p: Project, label?: string, expectedSha256?: string): Promise<void>; save(): Promise<void> }
-type Dialog = null | 'new' | 'open' | 'duplicate' | 'bridge' | 'worlds' | 'workspace' | 'apply' | { export: ExportKind };
+type Dialog = 'kit' | 'blueprint' | null | 'new' | 'open' | 'duplicate' | 'bridge' | 'worlds' | 'workspace' | 'apply' | { export: ExportKind };
 
 export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
   const ed = useEditor();
@@ -45,11 +46,12 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
 
   return (
     <header className="menubar">
-      <span className="brand">⛰ WorldForge <small>0.1</small></span>
+      <span className="brand">⛰ WorldForge <small>1.2</small></span>
       {top('project', 'Projeto', <>
         {item('Novo…', () => setDialog('new'))}
         {item('Abrir do workspace…', () => setDialog('open'), { disabled: !ed.workspaceOk })}
         {item('Abrir arquivo…', openFile)}
+        {item('Importar AI Blueprint / pacote de assets…', () => setDialog('blueprint'))}
         {item('Salvar', () => lifecycle.save(), { key: 'Ctrl+S' })}
         {item('Duplicar…', () => setDialog('duplicate'))}
         <hr />
@@ -61,7 +63,9 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
       </>)}
       {top('export', 'Exportar', <>
         {item('Minecraft Export (datapack)', () => setDialog({ export: 'minecraft' }))}
+        {item('Addon Calamidade (.jar)…', () => ed.setModule('calamidade'))}
         {item('Full Project', () => setDialog({ export: 'full' }))}
+        {item('AI Creation Kit…', () => setDialog('kit'))}
         {item('AI Context', () => setDialog({ export: 'ai' }))}
         {item('Delta (base → atual)', () => setDialog({ export: 'delta' }))}
         <hr />
@@ -77,6 +81,7 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
       <button className={`conn-pill ${ed.bridge.status}`} onClick={() => setDialog('bridge')}>
         ● {ed.bridge.status === 'on' ? `MC ${ed.bridge.hello?.minecraft}${ed.bridge.hello?.server.running ? ` · ${ed.bridge.hello.server.levelName}` : ' · menu'}` : ed.bridge.status === 'connecting' ? 'conectando…' : ed.bridge.status === 'error' ? 'erro no Bridge' : 'Minecraft desconectado'}
       </button>
+      {(dialog === 'kit' || dialog === 'blueprint') && <Suspense fallback={null}><PortableDialog kit={dialog === 'kit'} close={()=>setDialog(null)} load={lifecycle.load}/></Suspense>}
       {dialog === 'new' && <NewDialog onClose={() => setDialog(null)} onCreate={(p) => lifecycle.load(p, 'Novo projeto')} />}
       {dialog === 'open' && <OpenDialog onClose={() => setDialog(null)} onOpen={(p, sha) => lifecycle.load(p, undefined, sha)} />}
       {dialog === 'duplicate' && <DuplicateDialog onClose={() => setDialog(null)} onDone={(p, sha) => lifecycle.load(p, 'Duplicar projeto', sha)} />}

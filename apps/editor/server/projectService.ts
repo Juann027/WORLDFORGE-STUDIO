@@ -76,3 +76,5 @@ export const compactPlan = (p: Plan) => ({
 export const relInside = (root: string, f: string) => { const r = relative(resolve(root), resolve(f)); return !r.startsWith('..') && !r.includes(`..${sep}`) && r !== '' ? r : null; };
 export { serializeProject };
 export { rollback, recover, readLedger } from '../../../packages/project-core/src/node/apply';
+
+export {reviewCatalog} from './worldgenWorkflow';

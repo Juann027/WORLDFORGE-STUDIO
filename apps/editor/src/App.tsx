@@ -107,12 +107,12 @@ export function App() {
       for (const a of p.assets) {
         if (!a.stored || (binariesRef.current.has(a.path) && sha256(binariesRef.current.get(a.path)!) === a.sha256)) continue;
         const b = await workspace.getAsset(p.meta.id, a.path, a.sha256).catch(() => null);
-        if (currentProject.current.meta.id === p.meta.id && b && sha256(b) === a.sha256) binariesRef.current.set(a.path, b);
+        if (currentProject.current.meta.id === p.meta.id && currentProject.current.assets.some(x=>x.path===a.path && x.sha256===a.sha256) && b && sha256(b) === a.sha256) binariesRef.current.set(a.path, b);
       }
     } finally { setBinLoading(false); setBinVersion((v) => v + 1); }
   }, []);
   // Inicialização: o autosave pode referenciar NBTs; recupera-os do workspace sem exigir reabrir o projeto.
-  useEffect(() => { if (workspaceOk) restoreBinaries(project); }, [workspaceOk]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (workspaceOk) restoreBinaries(project); }, [workspaceOk, project.assets]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!workspaceOk) return;
     let active = true;
@@ -275,7 +275,7 @@ export function App() {
   // Expostos ao MenuBar para abrir/salvar sem reexplorar o estado.
   const lifecycle = {
     load: async (p: Project, label = 'Abrir projeto', expectedSha256?: string) => {
-      if (saveBusy.current) return;
+      if (saveBusy.current) throw new Error('Aguarde o término da gravação antes de abrir outro projeto.');
       if (serialized !== saved || external) { preserveAutosave(serialized, 'Troca de projeto'); if (workspaceOk) await workspace.save(project, 'autosave', undefined, true).catch(() => undefined); }
       diskSha.current = expectedSha256 ?? null; diskReady.current = true; setExternal(false);
       try { localStorage.setItem('wf.diskSha.' + p.meta.id, diskSha.current ?? 'absent'); } catch { /* armazenamento indisponível */ }

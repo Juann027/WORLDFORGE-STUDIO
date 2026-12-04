@@ -249,8 +249,9 @@ function ProjectInspector() {
       <fieldset><legend>Validação</legend>
         {issues.length === 0 ? <p className="ok">Sem problemas.</p> : issues.map((i) => <p key={i.path + i.message} className={i.level === 'error' ? 'err small' : 'warn small'}>{i.path}: {i.message}</p>)}
       </fieldset>
-      <fieldset><legend>Calamidade (adaptadores reservados)</legend>
-        <label className="inline"><input type="checkbox" checked={ed.project.modules.calamidade.enabled} onChange={(e) => ed.apply('Calamidade: habilitar', (q) => ({ ...q, modules: { ...q.modules, calamidade: { ...q.modules.calamidade, enabled: e.target.checked } } }))} /> Projeto pretende usar o Calamidade</label>
+      <fieldset><legend>Calamidade e extensões Java</legend>
+        <label className="inline"><input type="checkbox" checked={ed.project.modules.calamidade.enabled} onChange={(e) => ed.apply('Calamidade: habilitar', (q) => ({ ...q, modules: { ...q.modules, calamidade: { ...q.modules.calamidade, enabled: e.target.checked } } }))} /> Habilitar Calamidade neste projeto</label>
+        <p className="hint">Crie cenas exportáveis na aba Calamidade. As opções abaixo declaram extensões Java manuais.</p>
         {CALAMIDADE_ADAPTERS.map((a) => (
           <label key={a.id} className="inline small"><input type="checkbox" disabled={!ed.project.modules.calamidade.enabled} checked={ed.project.modules.calamidade.adapters.includes(a.id)}
             onChange={(e) => ed.apply(`Calamidade: ${a.id}`, (q) => { const cur = q.modules.calamidade.adapters.filter((x) => x !== a.id); return { ...q, modules: { ...q.modules, calamidade: { ...q.modules.calamidade, adapters: e.target.checked ? [...cur, a.id].sort() : cur } } }; })} />

@@ -21,9 +21,9 @@
 - Mob Spawns (0.7): só spawners/spawn_costs nativos. Em biomas externos o `add_spawns` usa a categoria NATURAL da entidade (a escolhida é ignorada) e `add_spawn_costs` do NeoForge 21.1 aplica o custo em todos os biomas (avisado). Entidades sem spawn placement compatível, não-Mob ou na categoria misc não aparecem naturalmente; caps de categoria, luz e superfície valem como no vanilla. Sem condições de spawn em Java, IA ou bosses; spawns de estruturas (structure modifiers) não editados. Categoria natural/hitbox só são conhecidas quando a entidade é escolhida pelo Bridge.
 - Quality of Life (0.9.1): Test Worlds Manager só no cliente conectado e só para mundos com marcador do Bridge (mundos de teste antigos sem marcador aparecem como "sem marcador" e não são excluíveis); tamanho/data calculados ao listar (pastas grandes demoram). Retenção desligada por padrão e baseada na data do `level.dat`. Exclusão é definitiva (sem lixeira do sistema). Instância reutilizada exige a mesma versão do Minecraft (1.21.1); mods extras na instância continuam valendo. Workspace configurado vale por usuário (`~/.worldforge`); mudar a pasta não move arquivos — use a migração (cópia; o original fica). Preferências de interface são por navegador. Sem hot reload de worldgen: mesmo hash reabre o mesmo mundo, hash novo cria outro.
 - AI Integration (0.9.2): apply só copia/atualiza/exclui recursos gerados (data/assets/NBT); não edita Java, `neoforge.mods.toml` nem registra dependências (só verifica). Datapack: dependências e assets/ não verificáveis/aplicáveis (aviso/conflito). Rollback só da última aplicação; diretórios vazios criados ficam. O ledger registra autoria; recursos preexistentes exigem confirmação explícita de SHA-256 para adoção. MCP: stdio local sem autenticação própria (o cliente MCP é o limite de confiança); editor consulta mudanças externas periodicamente; `patch_project` substitui valores inteiros por JSON Pointer (sem merge parcial); NBT importado pelo MCP só exporta quando uma estrutura o usa. Editor aberto: autosaves por sessão preservam alterações locais; Salvar recusa (409) mudanças concorrentes.
-- Atmosphere e Events: só navegação/reserva no formato.
+- Atmosphere e Events (módulos de worldgen): só navegação/reserva no formato. Céu, névoa e eventos dimensionais do Calamidade são configurados por cena na aba Calamidade.
 - Importação: PNG/JSON/ZIP/JAR/pasta como dados; Structure NBT do usuário guardado intacto (≤ 1 MiB); SCHEM/BBMODEL apenas indexados. Texturas > 256 KiB não são guardadas. JSON não-worldgen de JARs fica só indexado.
-- Calamidade: adaptadores reservados e detecção de dependência; nenhuma integração executável.
+- Calamidade: integração executável a partir da 1.2.0 (ver seção abaixo e [CALAMIDADE_INTEGRATION](CALAMIDADE_INTEGRATION.md)).
 - Geradores customizados arbitrários: JSON preservado e exportável, mas o preview aproximado só entende os presets.
 
 ## Estabilidade 1.0
@@ -41,3 +41,11 @@
 - Referências de módulos e biomas são resolvidas pelo tipo e as referências de JSON arbitrário são best-effort. O formato legado contentRefs usa uma chave por ID; IDs iguais em registries diferentes devem ser consultados pelo tipo.
 - A sincronização do catálogo no editor exige o serviço local de desenvolvimento. CLI e MCP consultam o mesmo workspace independentemente do editor.
 - O Bridge 1.1 não foi compilado neste ambiente: Gradle falhou ao abrir o lock do cache do wrapper. Teste Minecraft real pendente.
+
+## Portable AI Exchange e Calamidade (1.2.0)
+- Blueprints são declarativos: não inserem classes, scripts nem código executável. Catálogos incompletos exigem conferência manual de referências externas.
+- O addon JAR embute somente o bytecode fixo de `packages/calamidade/runtime/WorldForgeScenes.java` (Java 21) já compilado em `packages/calamidade/src/runtime.json`; recompilar exige a API do Calamidade 0.17.1, Mojmap 1.21.1 e NeoForge 21.1.267 fora deste repositório, seguido de `packages/calamidade/runtime/embed.py`.
+- Dependência exata `calamidade_awakening` `[0.17.1]`. Um único JAR WorldForge Scenes por instância; mesma versão no cliente e no servidor; reiniciar após trocar o JAR.
+- O editor não tem timeline multitrilha, edição de materiais/shaders, câmera cinematográfica, animações Blockbench, corpos celestes orbitais, múltiplos estados de céu nem composição complexa de efeitos. Objetos de modelo usam posição/tamanho padrão.
+- Cratera (Terrain API) altera blocos reais na metade da duração: use mundos descartáveis.
+- Validado em servidor NeoForge real (comandos e cinco operações). Renderização e desempenho no cliente gráfico ainda precisam de validação visual. O Bridge 1.1.0 não mudou nesta versão.

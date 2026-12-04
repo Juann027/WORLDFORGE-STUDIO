@@ -1,3 +1,4 @@
+import { validateScenes } from './sceneValidation';
 import { TERRAIN_PRESETS, TERRAIN_PRESET_VERSION, canonicalize, isObject, isTerrainPreset, isValidNamespace, isValidRL, parseRL, validateTerrain, type TerrainParams, type TerrainPresetType } from '@worldforge/worldgen';
 import { validateBiome, biomeIdOfPath } from './biomes';
 import { validateOres } from './ores';
@@ -102,6 +103,7 @@ export function validateProject(p: Project): Issue[] {
   out.push(...validateVegetationModule(p));
   out.push(...validateSpawns(p));
   for (const [id,ref] of Object.entries(p.contentRefs ?? {})) if (ref?.ownership === 'unknown') out.push({level:'warning',path:'contentRefs.'+id,message:'Namespace sem proprietário verificado; confira a dependência manualmente.'});
+  out.push(...validateScenes(p));
   const cal = calamidadeRequirements(p.modules.calamidade);
   if (cal.dependency && !p.dependencies.some((d) => d.id === cal.dependency!.id)) out.push({ level: 'warning', path: 'dependencies', message: 'Calamidade habilitado sem dependência declarada (será adicionada na exportação).' });
   return out;

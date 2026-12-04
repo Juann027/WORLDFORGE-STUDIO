@@ -6,7 +6,7 @@
 | Workspace API | `apps/editor/server/workspaceApi.ts` | Plugin Vite: salvar/abrir/duplicar projetos e gravar exports em `workspace/` (127.0.0.1) | `/api/*` |
 | Project core | `packages/project-core/src/` | Schema v1, criar/abrir/duplicar/validar, importação (PNG/JSON/ZIP/JAR/pasta como dados), exports Minecraft/Full/AI/Delta, diff, sha256, CLI. 0.4: `dimensions.ts` (terrain × imported), `biomes.ts` (biomas = JSON em `resources`), `worldgenImport.ts` (classificação, campos editáveis, overrides de JAR) | `index.ts`, `cli.ts` |
 | Worldgen | `packages/worldgen/src/` | ResourceLocation, motor de terreno com 5 presets (`terrain.ts`: ocean_islands, continents, mountains, flat, floating_islands; `oceanIslands.ts` = wrappers de compatibilidade), preview aproximado, `TerrainSample`, `mergePreserving` | `terrain.ts` |
-| Calamidade | `packages/calamidade/src/` | Adaptadores versionados reservados (sky, atmosphere, light, effects, timeline, world_events, terrain, boss), detecção de dependência | `index.ts` |
+| Calamidade | `packages/calamidade/src/` | Cenas Calamidade 0.17.1, schemas, runtime Java e detecção de dependência | `index.ts` |
 | Bridge | `bridge/` | Mod NeoForge 21.1 `worldforge_bridge`: HTTP local com token, registries, conteúdo modded paginado (`Content.java`: `/v1/content/{kind}`), amostra nativa, teleporte (mundos `wf-*`) | `WorldForgeBridge.java`, `Operations.java` |
 | Exemplo | `examples/ocean-islands/` | Projeto + Minecraft Export + AI Context gerados pela CLI (fixture do teste Java) | `worldforge.project.json` |
 
@@ -109,3 +109,6 @@ Inspector/aba Biomes → `apply()` (histórico) → `Project` → `previewTerrai
 - `apps/editor/server/worldgenWorkflow.ts`: criação compacta usando presets/templates, vinculação de catálogo no projeto, contentRefs e validação associada.
 - `AssetPalette.tsx`: navegador existente com seleção de catálogo, filtros, sincronização e fallback ao vivo.
 - Guia de ferramentas: [MCP_CONTENT_INTELLIGENCE.md](MCP_CONTENT_INTELLIGENCE.md).
+
+## Portable AI Exchange (1.2)
+`packages/project-core/src/worldgenCreation.ts` centraliza defaults compartilhados com MCP. `blueprint.ts` resolve operações e produz a revisão, `blueprintSchema.ts` valida os valores, `creationKit.ts` exporta o contrato e `portablePackage.ts` lê arquivos de dados. Entradas: `PortableDialog.tsx` e `node/portableCli.ts`. Para atualizar tipos derivados, execute `node scripts/blueprint-schema.mjs`; para recriar exemplos, `node --import tsx scripts/portable-examples.ts`.

@@ -1,7 +1,7 @@
 {
   "name": "worldforge-studio",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
@@ -9,7 +9,7 @@
     "build": "npm run typecheck && npm run build -w @worldforge/editor",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "wf": "tsx packages/project-core/src/cli.ts",
+    "wf": "node --import tsx packages/project-core/src/cli.ts",
     "wf-mcp": "tsx apps/editor/server/mcp.ts"
   },
   "devDependencies": {

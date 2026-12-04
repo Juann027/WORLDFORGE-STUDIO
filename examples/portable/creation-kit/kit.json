@@ -1,0 +1,2119 @@
+{
+  "format": "worldforge-creation-kit",
+  "version": 1,
+  "target": {
+    "minecraft": "1.21.1",
+    "loader": "neoforge",
+    "loaderRange": "[21.1,21.2)",
+    "java": 21,
+    "packFormat": 48
+  },
+  "namespace": "demo",
+  "blueprint": {
+    "format": "worldforge-blueprint",
+    "version": 1,
+    "target": {
+      "minecraft": "1.21.1",
+      "loader": "neoforge"
+    },
+    "operations": [
+      "create",
+      "edit",
+      "remove"
+    ],
+    "defaultOperation": "create",
+    "symbol": "@kind/id",
+    "definitions": "array of {kind,id,op?,preset?,values?}"
+  },
+  "limits": {
+    "json": 524288,
+    "operations": 128,
+    "depth": 32,
+    "archive": 8388608,
+    "asset": 1048576,
+    "total": 4194304,
+    "files": 128
+  },
+  "modules": {
+    "dimension": {
+      "values": {
+        "type": "object",
+        "properties": {
+          "seed": {
+            "type": "string"
+          },
+          "seaLevel": {
+            "type": "number"
+          },
+          "minY": {
+            "type": "number",
+            "minimum": -2032,
+            "maximum": 2016,
+            "multipleOf": 16
+          },
+          "height": {
+            "type": "number",
+            "minimum": 16,
+            "maximum": 4064,
+            "multipleOf": 16
+          },
+          "islandScale": {
+            "type": "number",
+            "minimum": 16,
+            "maximum": 8192
+          },
+          "islandThreshold": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "islandHeight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 512
+          },
+          "oceanDepth": {
+            "type": "number"
+          },
+          "beachHeight": {
+            "type": "number"
+          },
+          "subsurfaceDepth": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 32
+          },
+          "surfaceBlock": {
+            "type": "string"
+          },
+          "subsurfaceBlock": {
+            "type": "string"
+          },
+          "stoneBlock": {
+            "type": "string"
+          },
+          "beachBlock": {
+            "type": "string"
+          },
+          "seabedBlock": {
+            "type": "string"
+          },
+          "fluidBlock": {
+            "type": "string"
+          },
+          "oceanBiome": {
+            "type": "string"
+          },
+          "islandBiome": {
+            "type": "string"
+          },
+          "baseHeight": {
+            "type": "number",
+            "minimum": -512,
+            "maximum": 512
+          },
+          "deepBlock": {
+            "type": "string"
+          },
+          "deepLevel": {
+            "type": "number"
+          },
+          "caves": {
+            "type": "boolean"
+          },
+          "caveScale": {
+            "type": "number",
+            "minimum": 8,
+            "maximum": 1024
+          },
+          "caveThreshold": {
+            "type": "number",
+            "minimum": 0.005,
+            "maximum": 0.5
+          },
+          "floatingAltitude": {
+            "type": "number"
+          },
+          "floatingThickness": {
+            "type": "number"
+          },
+          "extraBiomes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "biome": {
+                  "type": "string"
+                },
+                "zone": {
+                  "enum": [
+                    "ocean",
+                    "land"
+                  ]
+                },
+                "temperature": {
+                  "type": "number"
+                },
+                "humidity": {
+                  "type": "number"
+                },
+                "intervals": {
+                  "type": "object",
+                  "properties": {
+                    "temperature": {
+                      "type": "array",
+                      "items": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    "humidity": {
+                      "type": "array",
+                      "items": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    "continentalness": {
+                      "type": "array",
+                      "items": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    "erosion": {
+                      "type": "array",
+                      "items": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    "weirdness": {
+                      "type": "array",
+                      "items": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    "depth": {
+                      "type": "array",
+                      "items": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "biome",
+                "zone",
+                "temperature",
+                "humidity"
+              ]
+            },
+            "maxItems": 256
+          },
+          "climateScale": {
+            "type": "number",
+            "minimum": 64,
+            "maximum": 16384
+          },
+          "transitionBiome": {
+            "type": "string"
+          },
+          "transitionWidth": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 0.5
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "block": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "mode": {
+                  "enum": [
+                    "surface",
+                    "absolute"
+                  ]
+                },
+                "offset": {
+                  "type": "number"
+                },
+                "thickness": {
+                  "type": "number"
+                },
+                "fromY": {
+                  "type": "number"
+                },
+                "toY": {
+                  "type": "number"
+                },
+                "conditions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "enum": [
+                          "y_range",
+                          "biome",
+                          "noise",
+                          "steep",
+                          "cold"
+                        ]
+                      },
+                      "negate": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "valueOf": {
+                                "type": "object",
+                                "properties": {},
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false,
+                            "required": [
+                              "valueOf"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "valueOf": {
+                                "type": "object",
+                                "properties": {},
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false,
+                            "required": [
+                              "valueOf"
+                            ]
+                          }
+                        ]
+                      },
+                      "fromY": {
+                        "type": "number"
+                      },
+                      "toY": {
+                        "type": "number"
+                      },
+                      "biomes": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 256
+                      },
+                      "scale": {
+                        "type": "number"
+                      },
+                      "min": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "type"
+                    ]
+                  },
+                  "maxItems": 256
+                },
+                "mix": {
+                  "type": "object",
+                  "properties": {
+                    "scale": {
+                      "type": "number"
+                    },
+                    "materials": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "block": {
+                            "type": "string"
+                          },
+                          "min": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "block",
+                          "min",
+                          "max"
+                        ]
+                      },
+                      "maxItems": 256
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "scale",
+                    "materials"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "block",
+                "enabled",
+                "mode",
+                "offset",
+                "thickness",
+                "fromY",
+                "toY"
+              ]
+            },
+            "maxItems": 256
+          },
+          "caveGenerators": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "shape": {
+                  "enum": [
+                    "cheese",
+                    "spaghetti",
+                    "tunnel",
+                    "fissure"
+                  ]
+                },
+                "scale": {
+                  "type": "number"
+                },
+                "verticalStretch": {
+                  "type": "number"
+                },
+                "opening": {
+                  "type": "number"
+                },
+                "roughness": {
+                  "type": "number"
+                },
+                "frequency": {
+                  "type": "number"
+                },
+                "minY": {
+                  "type": "number"
+                },
+                "maxY": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "enabled",
+                "shape",
+                "scale",
+                "verticalStretch",
+                "opening",
+                "roughness",
+                "frequency",
+                "minY",
+                "maxY"
+              ]
+            },
+            "maxItems": 256
+          },
+          "aquifer": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "floodedness": {
+                "type": "number"
+              },
+              "spread": {
+                "type": "number"
+              },
+              "barrier": {
+                "type": "number"
+              },
+              "lava": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "undergroundBiomes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "biome": {
+                  "type": "string"
+                },
+                "minDepth": {
+                  "type": "number"
+                },
+                "temperature": {
+                  "type": "number"
+                },
+                "humidity": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "biome",
+                "minDepth",
+                "temperature",
+                "humidity"
+              ]
+            },
+            "maxItems": 256
+          },
+          "relief": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "kind": {
+                  "enum": [
+                    "hills",
+                    "ridges",
+                    "valleys",
+                    "plateaus",
+                    "cracks",
+                    "detail"
+                  ]
+                },
+                "op": {
+                  "enum": [
+                    "add",
+                    "max",
+                    "min"
+                  ]
+                },
+                "amplitude": {
+                  "type": "number"
+                },
+                "scale": {
+                  "type": "number"
+                },
+                "frequency": {
+                  "type": "number"
+                },
+                "intensity": {
+                  "type": "number"
+                },
+                "region": {
+                  "enum": [
+                    "ocean",
+                    "land",
+                    "all"
+                  ]
+                },
+                "blend": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "enabled",
+                "kind",
+                "op",
+                "amplitude",
+                "scale",
+                "frequency",
+                "intensity",
+                "region",
+                "blend"
+              ]
+            },
+            "maxItems": 256
+          },
+          "climate": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "temperature": {
+                "type": "object",
+                "properties": {
+                  "scale": {
+                    "type": "number"
+                  },
+                  "amplitude": {
+                    "type": "number"
+                  },
+                  "shift": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "humidity": {
+                "type": "object",
+                "properties": {
+                  "scale": {
+                    "type": "number"
+                  },
+                  "amplitude": {
+                    "type": "number"
+                  },
+                  "shift": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "erosion": {
+                "type": "object",
+                "properties": {
+                  "scale": {
+                    "type": "number"
+                  },
+                  "amplitude": {
+                    "type": "number"
+                  },
+                  "shift": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "weirdness": {
+                "type": "object",
+                "properties": {
+                  "scale": {
+                    "type": "number"
+                  },
+                  "amplitude": {
+                    "type": "number"
+                  },
+                  "shift": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "dimensionType": {
+            "type": "object",
+            "properties": {
+              "fixed_time": {
+                "type": "integer"
+              },
+              "has_skylight": {
+                "type": "boolean"
+              },
+              "ambient_light": {
+                "type": "number"
+              },
+              "logical_height": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4064
+              },
+              "has_ceiling": {
+                "type": "boolean"
+              },
+              "natural": {
+                "type": "boolean"
+              },
+              "ultrawarm": {
+                "type": "boolean"
+              },
+              "coordinate_scale": {
+                "type": "number",
+                "minimum": 0.00001,
+                "maximum": 30000000
+              },
+              "bed_works": {
+                "type": "boolean"
+              },
+              "respawn_anchor_works": {
+                "type": "boolean"
+              },
+              "piglin_safe": {
+                "type": "boolean"
+              },
+              "has_raids": {
+                "type": "boolean"
+              },
+              "monster_spawn_light_level": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 15
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "minecraft:uniform"
+                      },
+                      "min_inclusive": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 15
+                      },
+                      "max_inclusive": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 15
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "monster_spawn_block_light_limit": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15
+              },
+              "infiniburn": {
+                "type": "string"
+              },
+              "effects": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "defaults": {
+        "basePreset": "worldforge:ocean_islands",
+        "base": {
+          "seed": "1337",
+          "seaLevel": 63,
+          "minY": -64,
+          "height": 384,
+          "islandScale": 192,
+          "islandThreshold": 0.25,
+          "islandHeight": 48,
+          "oceanDepth": 28,
+          "beachHeight": 2,
+          "subsurfaceDepth": 3,
+          "surfaceBlock": "minecraft:grass_block",
+          "subsurfaceBlock": "minecraft:dirt",
+          "stoneBlock": "minecraft:stone",
+          "beachBlock": "minecraft:sand",
+          "seabedBlock": "minecraft:gravel",
+          "fluidBlock": "minecraft:water",
+          "oceanBiome": "minecraft:ocean",
+          "islandBiome": "minecraft:plains",
+          "baseHeight": 0,
+          "deepBlock": "",
+          "deepLevel": 0,
+          "caves": false,
+          "caveScale": 64,
+          "caveThreshold": 0.08,
+          "floatingAltitude": 160,
+          "floatingThickness": 40,
+          "extraBiomes": [],
+          "climateScale": 768,
+          "transitionBiome": "",
+          "transitionWidth": 0.04,
+          "layers": [],
+          "caveGenerators": [],
+          "aquifer": {
+            "enabled": false,
+            "floodedness": 0,
+            "spread": 1,
+            "barrier": 1,
+            "lava": false
+          },
+          "undergroundBiomes": [],
+          "relief": [],
+          "climate": {
+            "enabled": false,
+            "temperature": {
+              "scale": 768,
+              "amplitude": 1,
+              "shift": 0
+            },
+            "humidity": {
+              "scale": 768,
+              "amplitude": 1,
+              "shift": 0
+            },
+            "erosion": {
+              "scale": 512,
+              "amplitude": 1,
+              "shift": 0
+            },
+            "weirdness": {
+              "scale": 384,
+              "amplitude": 1,
+              "shift": 0
+            }
+          },
+          "dimensionType": {}
+        },
+        "presets": {
+          "worldforge:ocean_islands": {},
+          "worldforge:continents": {
+            "islandScale": 1536,
+            "islandThreshold": -0.05,
+            "islandHeight": 64,
+            "oceanDepth": 36,
+            "islandBiome": "minecraft:forest",
+            "deepBlock": "minecraft:deepslate"
+          },
+          "worldforge:mountains": {
+            "islandScale": 384,
+            "islandThreshold": 0.1,
+            "islandHeight": 120,
+            "oceanDepth": 20,
+            "subsurfaceDepth": 1,
+            "oceanBiome": "minecraft:river",
+            "islandBiome": "minecraft:windswept_hills",
+            "deepBlock": "minecraft:deepslate"
+          },
+          "worldforge:flat": {
+            "islandScale": 256,
+            "islandThreshold": 0,
+            "islandHeight": 0,
+            "beachHeight": 0,
+            "baseHeight": 1
+          },
+          "worldforge:floating_islands": {
+            "seaLevel": -64,
+            "islandScale": 128,
+            "islandThreshold": 0.12,
+            "islandHeight": 1,
+            "islandBiome": "minecraft:meadow"
+          }
+        }
+      }
+    },
+    "biome": {
+      "values": {
+        "type": "object",
+        "properties": {
+          "temperature": {
+            "type": "number",
+            "minimum": -2,
+            "maximum": 2
+          },
+          "downfall": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "has_precipitation": {
+            "type": "boolean"
+          },
+          "temperature_modifier": {
+            "enum": [
+              "none",
+              "frozen"
+            ]
+          },
+          "effects": {
+            "type": "object",
+            "properties": {
+              "sky_color": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 16777215
+              },
+              "fog_color": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 16777215
+              },
+              "water_color": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 16777215
+              },
+              "water_fog_color": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 16777215
+              },
+              "grass_color": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 16777215
+              },
+              "foliage_color": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 16777215
+              },
+              "grass_color_modifier": {
+                "enum": [
+                  "none",
+                  "dark_forest",
+                  "swamp"
+                ]
+              },
+              "mood_sound": {
+                "type": "object",
+                "properties": {
+                  "sound": {
+                    "type": "string"
+                  },
+                  "tick_delay": {
+                    "type": "number"
+                  },
+                  "block_search_extent": {
+                    "type": "number"
+                  },
+                  "offset": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "features": {
+            "type": "array",
+            "maxItems": 11,
+            "items": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "defaults": {
+        "has_precipitation": true,
+        "temperature": 0.8,
+        "downfall": 0.4,
+        "effects": {
+          "fog_color": 12638463,
+          "sky_color": 7907327,
+          "water_color": 4159204,
+          "water_fog_color": 329011,
+          "mood_sound": {
+            "sound": "minecraft:ambient.cave",
+            "tick_delay": 6000,
+            "block_search_extent": 8,
+            "offset": 2
+          }
+        },
+        "spawners": {},
+        "spawn_costs": {},
+        "carvers": {},
+        "features": []
+      }
+    },
+    "ore": {
+      "values": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "target",
+                "state"
+              ]
+            },
+            "maxItems": 256
+          },
+          "minY": {
+            "type": "number"
+          },
+          "maxY": {
+            "type": "number"
+          },
+          "distribution": {
+            "enum": [
+              "uniform",
+              "triangle"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 64
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 256
+          },
+          "rarity": {
+            "type": "number"
+          },
+          "discardOnAir": {
+            "type": "number"
+          },
+          "biomes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 256
+          },
+          "reuse": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "defaults": {
+        "enabled": true,
+        "targets": [
+          {
+            "target": "#minecraft:stone_ore_replaceables",
+            "state": "minecraft:iron_ore"
+          },
+          {
+            "target": "#minecraft:deepslate_ore_replaceables",
+            "state": "minecraft:deepslate_iron_ore"
+          }
+        ],
+        "minY": -24,
+        "maxY": 56,
+        "distribution": "triangle",
+        "size": 9,
+        "count": 10,
+        "rarity": 1,
+        "discardOnAir": 0,
+        "biomes": []
+      }
+    },
+    "vegetation": {
+      "values": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "tree",
+              "plant",
+              "mushroom",
+              "aquatic",
+              "reuse",
+              "cave"
+            ]
+          },
+          "biomes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 256
+          },
+          "count": {
+            "type": "number"
+          },
+          "rarity": {
+            "type": "number"
+          },
+          "altitude": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "minY": {
+                    "type": "number"
+                  },
+                  "maxY": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "support": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 256
+          },
+          "tree": {
+            "type": "object",
+            "properties": {
+              "trunk": {
+                "type": "string"
+              },
+              "foliage": {
+                "type": "string"
+              },
+              "dirt": {
+                "type": "string"
+              },
+              "trunkPlacer": {
+                "enum": [
+                  "straight_trunk_placer",
+                  "forking_trunk_placer",
+                  "giant_trunk_placer",
+                  "mega_jungle_trunk_placer",
+                  "dark_oak_trunk_placer",
+                  "fancy_trunk_placer"
+                ]
+              },
+              "baseHeight": {
+                "type": "number"
+              },
+              "heightRandA": {
+                "type": "number"
+              },
+              "heightRandB": {
+                "type": "number"
+              },
+              "foliagePlacer": {
+                "enum": [
+                  "blob_foliage_placer",
+                  "bush_foliage_placer",
+                  "fancy_foliage_placer",
+                  "spruce_foliage_placer",
+                  "pine_foliage_placer",
+                  "mega_pine_foliage_placer",
+                  "acacia_foliage_placer",
+                  "dark_oak_foliage_placer"
+                ]
+              },
+              "foliageRadius": {
+                "type": "number"
+              },
+              "foliageOffset": {
+                "type": "number"
+              },
+              "foliageHeight": {
+                "type": "number"
+              },
+              "ignoreVines": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "patch": {
+            "type": "object",
+            "properties": {
+              "materials": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "weight": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "weight"
+                  ]
+                },
+                "maxItems": 256
+              },
+              "tries": {
+                "type": "number"
+              },
+              "xzSpread": {
+                "type": "number"
+              },
+              "ySpread": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "mushroom": {
+            "type": "object",
+            "properties": {
+              "form": {
+                "enum": [
+                  "patch",
+                  "huge_red",
+                  "huge_brown"
+                ]
+              },
+              "cap": {
+                "type": "string"
+              },
+              "stem": {
+                "type": "string"
+              },
+              "radius": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "aquatic": {
+            "type": "object",
+            "properties": {
+              "form": {
+                "enum": [
+                  "seagrass",
+                  "kelp",
+                  "sea_pickle"
+                ]
+              },
+              "probability": {
+                "type": "number"
+              },
+              "pickles": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "cave": {
+            "type": "object",
+            "properties": {
+              "surface": {
+                "enum": [
+                  "floor",
+                  "ceiling",
+                  "wall",
+                  "submerged",
+                  "volume"
+                ]
+              },
+              "form": {
+                "enum": [
+                  "patch",
+                  "column",
+                  "scatter",
+                  "multiface",
+                  "feature"
+                ]
+              },
+              "step": {
+                "enum": [
+                  "local_modifications",
+                  "underground_decoration",
+                  "vegetal_decoration"
+                ]
+              },
+              "belowSurface": {
+                "type": "number"
+              },
+              "ground": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "weight": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "weight"
+                  ]
+                },
+                "maxItems": 256
+              },
+              "plants": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "weight": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "weight"
+                  ]
+                },
+                "maxItems": 256
+              },
+              "plantChance": {
+                "type": "number"
+              },
+              "radius": {
+                "type": "number"
+              },
+              "depth": {
+                "type": "number"
+              },
+              "body": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "weight": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "weight"
+                  ]
+                },
+                "maxItems": 256
+              },
+              "tip": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "weight": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "weight"
+                  ]
+                },
+                "maxItems": 256
+              },
+              "minLength": {
+                "type": "number"
+              },
+              "maxLength": {
+                "type": "number"
+              },
+              "scatter": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "weight": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "weight"
+                  ]
+                },
+                "maxItems": 256
+              },
+              "tries": {
+                "type": "number"
+              },
+              "spread": {
+                "type": "number"
+              },
+              "multiface": {
+                "type": "string"
+              },
+              "onFloor": {
+                "type": "boolean"
+              },
+              "onCeiling": {
+                "type": "boolean"
+              },
+              "onWall": {
+                "type": "boolean"
+              },
+              "spreadChance": {
+                "type": "number"
+              },
+              "placeOn": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 256
+              },
+              "feature": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "reuse": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "defaults": {
+        "tree": {
+          "id": "example",
+          "name": "example",
+          "enabled": true,
+          "kind": "tree",
+          "biomes": [],
+          "count": 2,
+          "rarity": 1,
+          "altitude": null,
+          "support": [
+            "#minecraft:dirt"
+          ],
+          "tree": {
+            "trunk": "minecraft:oak_log",
+            "foliage": "minecraft:oak_leaves",
+            "dirt": "minecraft:dirt",
+            "trunkPlacer": "straight_trunk_placer",
+            "baseHeight": 4,
+            "heightRandA": 2,
+            "heightRandB": 0,
+            "foliagePlacer": "blob_foliage_placer",
+            "foliageRadius": 2,
+            "foliageOffset": 0,
+            "foliageHeight": 3,
+            "ignoreVines": true
+          }
+        },
+        "plant": {
+          "id": "example",
+          "name": "example",
+          "enabled": true,
+          "kind": "plant",
+          "biomes": [],
+          "count": 1,
+          "rarity": 2,
+          "altitude": null,
+          "support": [
+            "#minecraft:dirt"
+          ],
+          "patch": {
+            "materials": [
+              {
+                "state": "minecraft:short_grass",
+                "weight": 3
+              },
+              {
+                "state": "minecraft:poppy",
+                "weight": 1
+              }
+            ],
+            "tries": 32,
+            "xzSpread": 7,
+            "ySpread": 3
+          }
+        },
+        "mushroom": {
+          "id": "example",
+          "name": "example",
+          "enabled": true,
+          "kind": "mushroom",
+          "biomes": [],
+          "count": 1,
+          "rarity": 4,
+          "altitude": null,
+          "support": [
+            "#minecraft:dirt"
+          ],
+          "mushroom": {
+            "form": "patch",
+            "cap": "minecraft:red_mushroom_block[down=false]",
+            "stem": "minecraft:mushroom_stem[up=false,down=false]",
+            "radius": 2
+          },
+          "patch": {
+            "materials": [
+              {
+                "state": "minecraft:brown_mushroom",
+                "weight": 1
+              },
+              {
+                "state": "minecraft:red_mushroom",
+                "weight": 1
+              }
+            ],
+            "tries": 16,
+            "xzSpread": 7,
+            "ySpread": 3
+          }
+        },
+        "aquatic": {
+          "id": "example",
+          "name": "example",
+          "enabled": true,
+          "kind": "aquatic",
+          "biomes": [],
+          "count": 16,
+          "rarity": 1,
+          "altitude": null,
+          "support": [],
+          "aquatic": {
+            "form": "seagrass",
+            "probability": 0.3,
+            "pickles": 4
+          }
+        },
+        "reuse": {
+          "id": "example",
+          "name": "example",
+          "enabled": true,
+          "kind": "reuse",
+          "biomes": [],
+          "count": 1,
+          "rarity": 1,
+          "altitude": null,
+          "support": [],
+          "reuse": "minecraft:flower_default"
+        },
+        "cave": {
+          "id": "example",
+          "name": "example",
+          "enabled": true,
+          "kind": "cave",
+          "biomes": [],
+          "count": 20,
+          "rarity": 1,
+          "altitude": {
+            "minY": -56,
+            "maxY": 40
+          },
+          "support": [
+            "#minecraft:moss_replaceable"
+          ],
+          "cave": {
+            "surface": "floor",
+            "form": "patch",
+            "step": "vegetal_decoration",
+            "belowSurface": 8,
+            "ground": [
+              {
+                "state": "minecraft:moss_block",
+                "weight": 1
+              }
+            ],
+            "plants": [
+              {
+                "state": "minecraft:moss_carpet",
+                "weight": 3
+              },
+              {
+                "state": "minecraft:short_grass",
+                "weight": 2
+              }
+            ],
+            "plantChance": 0.6,
+            "radius": 5,
+            "depth": 1,
+            "body": [
+              {
+                "state": "minecraft:cave_vines_plant[berries=false]",
+                "weight": 4
+              },
+              {
+                "state": "minecraft:cave_vines_plant[berries=true]",
+                "weight": 1
+              }
+            ],
+            "tip": [
+              {
+                "state": "minecraft:cave_vines[berries=false]",
+                "weight": 3
+              },
+              {
+                "state": "minecraft:cave_vines[berries=true]",
+                "weight": 1
+              }
+            ],
+            "minLength": 1,
+            "maxLength": 6,
+            "scatter": [
+              {
+                "state": "minecraft:brown_mushroom",
+                "weight": 1
+              }
+            ],
+            "tries": 16,
+            "spread": 4,
+            "multiface": "minecraft:glow_lichen",
+            "onFloor": false,
+            "onCeiling": true,
+            "onWall": true,
+            "spreadChance": 0.5,
+            "placeOn": [
+              "minecraft:stone",
+              "minecraft:deepslate",
+              "minecraft:tuff"
+            ],
+            "feature": "minecraft:dripstone_cluster"
+          }
+        }
+      }
+    },
+    "spawn": {
+      "values": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "add",
+              "remove"
+            ]
+          },
+          "entity": {
+            "type": "string"
+          },
+          "biomes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 256
+          },
+          "category": {
+            "enum": [
+              "monster",
+              "creature",
+              "ambient",
+              "axolotls",
+              "underground_water_creature",
+              "water_creature",
+              "water_ambient",
+              "misc"
+            ]
+          },
+          "weight": {
+            "type": "number"
+          },
+          "minCount": {
+            "type": "number"
+          },
+          "maxCount": {
+            "type": "number"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "energyBudget": {
+                    "type": "number"
+                  },
+                  "charge": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "defaults": {
+        "enabled": true,
+        "mode": "add",
+        "biomes": [],
+        "category": "creature",
+        "weight": 10,
+        "minCount": 2,
+        "maxCount": 4,
+        "cost": null,
+        "entity": "minecraft:pig"
+      }
+    },
+    "structure": {
+      "values": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "template": {
+            "type": "string"
+          },
+          "reuse": {
+            "type": "string"
+          },
+          "biomes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 256
+          },
+          "step": {
+            "enum": [
+              "local_modifications",
+              "underground_decoration",
+              "vegetal_decoration",
+              "raw_generation",
+              "lakes",
+              "underground_structures",
+              "surface_structures",
+              "strongholds",
+              "underground_ores",
+              "fluid_springs",
+              "top_layer_modification"
+            ]
+          },
+          "terrainAdaptation": {
+            "enum": [
+              "none",
+              "beard_thin",
+              "beard_box",
+              "bury",
+              "encapsulate"
+            ]
+          },
+          "vertical": {
+            "enum": [
+              "surface",
+              "absolute",
+              "ocean_floor"
+            ]
+          },
+          "y": {
+            "type": "number"
+          },
+          "projection": {
+            "enum": [
+              "rigid",
+              "terrain_matching"
+            ]
+          },
+          "assembly": {
+            "type": "object",
+            "properties": {
+              "startPool": {
+                "type": "string"
+              },
+              "size": {
+                "type": "number"
+              },
+              "maxDistance": {
+                "type": "number"
+              },
+              "startJigsawName": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "defaults": {
+        "enabled": true,
+        "biomes": [],
+        "step": "surface_structures",
+        "terrainAdaptation": "beard_thin",
+        "vertical": "surface",
+        "y": 0,
+        "projection": "rigid",
+        "template": ""
+      }
+    },
+    "structure_set": {
+      "values": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "structures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "structure": {
+                  "type": "string"
+                },
+                "weight": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "structure",
+                "weight"
+              ]
+            },
+            "maxItems": 256
+          },
+          "spacing": {
+            "type": "number"
+          },
+          "separation": {
+            "type": "number"
+          },
+          "salt": {
+            "type": "number"
+          },
+          "frequency": {
+            "type": "number"
+          },
+          "spreadType": {
+            "enum": [
+              "linear",
+              "triangular"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "defaults": {
+        "enabled": true,
+        "spacing": 24,
+        "separation": 8,
+        "salt": 0,
+        "frequency": 1,
+        "spreadType": "linear",
+        "structures": []
+      }
+    },
+    "piece": {
+      "values": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "start",
+              "building",
+              "room",
+              "corridor",
+              "path",
+              "crossing",
+              "end",
+              "decor"
+            ]
+          },
+          "template": {
+            "type": "string"
+          },
+          "connectors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pos": {
+                  "type": "array",
+                  "items": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "orientation": {
+                  "enum": [
+                    "north_up",
+                    "east_up",
+                    "south_up",
+                    "west_up",
+                    "up_north",
+                    "up_east",
+                    "up_south",
+                    "up_west",
+                    "down_north",
+                    "down_east",
+                    "down_south",
+                    "down_west"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "pool": {
+                  "type": "string"
+                },
+                "finalState": {
+                  "type": "string"
+                },
+                "joint": {
+                  "enum": [
+                    "rollable",
+                    "aligned"
+                  ]
+                },
+                "placementPriority": {
+                  "type": "number"
+                },
+                "selectionPriority": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "pos",
+                "orientation",
+                "name",
+                "target",
+                "pool",
+                "finalState",
+                "joint",
+                "placementPriority",
+                "selectionPriority"
+              ]
+            },
+            "maxItems": 256
+          },
+          "size": {
+            "type": "array",
+            "items": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "additionalProperties": false
+      },
+      "defaults": {
+        "role": "room",
+        "template": ""
+      }
+    },
+    "pool": {
+      "values": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "piece": {
+                  "type": "string"
+                },
+                "weight": {
+                  "type": "number"
+                },
+                "projection": {
+                  "enum": [
+                    "rigid",
+                    "terrain_matching"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "piece",
+                "weight",
+                "projection"
+              ]
+            },
+            "maxItems": 256
+          },
+          "fallback": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "defaults": {
+        "elements": [],
+        "fallback": "minecraft:empty"
+      }
+    }
+  },
+  "context": {
+    "dimension": [
+      "demo:islands"
+    ],
+    "biome": [],
+    "ore": [],
+    "vegetation": [],
+    "spawn": [],
+    "structure": [],
+    "structure_set": [],
+    "piece": [],
+    "pool": []
+  },
+  "catalog": {
+    "source": "illustrative offline subset",
+    "unavailable": [
+      "other registries"
+    ],
+    "entries": [
+      {
+        "kind": "block",
+        "id": "minecraft:basalt",
+        "mod": "minecraft",
+        "properties": {
+          "axis": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "defaults": {
+          "axis": "y"
+        }
+      },
+      {
+        "kind": "biome",
+        "id": "minecraft:plains",
+        "mod": "minecraft"
+      },
+      {
+        "kind": "entity",
+        "id": "minecraft:fox",
+        "mod": "minecraft",
+        "category": "creature"
+      }
+    ]
+  }
+}

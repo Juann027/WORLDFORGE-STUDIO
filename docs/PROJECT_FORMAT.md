@@ -27,3 +27,7 @@ JSON legível, serializado de forma determinística (chaves ordenadas, 2 espaço
 `seed` (string long), `seaLevel`, `minY`/`height` (múltiplos de 16), `islandScale` (blocos), `islandThreshold` (−1..1, maior = menos ilhas), `islandHeight` (amplitude), `oceanDepth` (piso = mar − profundidade), `beachHeight`, `subsurfaceDepth`, blocos `surfaceBlock`/`subsurfaceBlock`/`stoneBlock`/`beachBlock`/`seabedBlock`/`fluidBlock`, biomas `oceanBiome`/`islandBiome`.
 
 Densidade exportada: `max((H0 − y) + A·n(x,z), (piso − y))`, `H0 = mar − A·limiar`; `n` = `cache_2d(noise)` com `xz_scale = 64/islandScale`, também usado como `continents` para o `multi_noise` escolher ilha/oceano.
+
+## Cenas Calamidade
+
+O bloco opcional `modules.calamidade.scenes` contém definições compactas editáveis do tipo `calamidade_scene`, incluindo dimensão, opções de céu e efeitos e IDs de assets. Consulte [CALAMIDADE_INTEGRATION.md](CALAMIDADE_INTEGRATION.md).

@@ -1,3 +1,11 @@
+# WorldForge Studio 1.2.0
+
+Base: `3794981dbdc9132d289e2f5f2736953d8153c972` (release/1.1.0). Detalhes em [CHANGELOG-1.2.0.md](CHANGELOG-1.2.0.md) e [CHANGELOG-1.2.0-CALAMIDADE.md](CHANGELOG-1.2.0-CALAMIDADE.md).
+
+- **Portable AI Exchange**: AI Creation Kit, Blueprint declarativo v1, pacotes portáteis com manifesto SHA-256 e NBT, revisão no menu Projeto e CLI `creation-kit` / `blueprint-validate` / `blueprint-import`.
+- **Calamidade Awakening 0.17.1**: aba Calamidade funcional, tipo `calamidade_scene` (Blueprint, Creation Kit, CLI, `create_worldgen`), exportador de addon JAR NeoForge (`calamidade-addon`) com runtime Java 21 fixo, exemplos em `examples/calamidade`.
+- Preservados: MCP, CLI, catálogos 1.1, presets de terreno/relevo, Preview in Minecraft, Structure Assembly, Delta e Deterministic Apply. Formato de projeto 1, Bridge 1.1.0 e protocolo 1 inalterados.
+
 # WorldForge Studio 1.1.0 — Mod Content Intelligence
 
 Base: 712fc4d29094dca3bd9f0e266c465415480838e9 (release/1.0.0).

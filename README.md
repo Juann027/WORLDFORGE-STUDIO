@@ -1,8 +1,20 @@
-# WorldForge Studio — Foundation 0.1
+# WorldForge Studio 1.2.0
 
 Editor visual local de dimensões e worldgen para **Minecraft Java 1.21.1 / NeoForge 21.1.x / Java 21**, com o próprio Minecraft como backend de validação (mod **WorldForge Bridge**) e exportação direta para datapack/mod e para IA (AI Context e Delta).
 
-Fluxo 0.1: criar projeto → editar a dimensão oceânica com ilhas → preview aproximado → conectar Minecraft → amostra nativa e comparação → exportar worldgen → exportar AI Context e Delta.
+## O que a 1.2.0 entrega
+
+| Área | Estado |
+|---|---|
+| Editor de worldgen (presets de terreno e relevo modular, biomas, camadas, minérios, vegetação, estruturas, Structure Assembly, underground, dimension_type, spawns) | Disponível |
+| Preview aproximado e **Preview in Minecraft** via Bridge (mundos descartáveis `wf-*`) | Disponível |
+| Exportação Minecraft (datapack/mod), AI Context, **Delta** e **Deterministic Apply** (journal, backup, rollback) | Disponível |
+| **MCP** (stdio) e **CLI** `wf` determinística | Disponível |
+| **Mod Content Intelligence** (catálogos persistentes offline) — 1.1.0 | Disponível |
+| **Portable AI Exchange** (AI Creation Kit, Blueprint v1, pacotes com NBT e hashes) — 1.2.0 | Disponível |
+| **Calamidade Awakening 0.17.1** (aba Calamidade, tipo `calamidade_scene`, exportador de addon JAR) — 1.2.0 | Disponível; renderização no cliente pendente de validação visual |
+
+Detalhes do que ainda não existe: [ROADMAP.md](ROADMAP.md) e [docs/LIMITATIONS.md](docs/LIMITATIONS.md). Histórico: [CHANGELOG.md](CHANGELOG.md).
 
 ## Requisitos (Windows)
 - Node.js 20+ (testado com 22) · JDK 21 (para o Bridge) · Git.
@@ -29,11 +41,11 @@ Com o Bridge conectado (pode estar no menu principal): **Viewport › ▶ Previe
 Amostra nativa: escolha **Fast / Balanced / Detailed** › **Obter amostra nativa** (progressiva, com progresso, tempo e **Cancelar**) › aba **Comparar**.
 
 ## Comandos
-- `npm test` — testes essenciais (worldgen, projeto, import, exports, delta) · `npm run typecheck` · `npm run build`
+- `npm test` — testes essenciais (worldgen, projeto, import, exports, delta, catálogos, Portable AI Exchange, Calamidade) · `npm run typecheck` · `npm run build`
 - `npm run wf -- export examples/ocean-islands/worldforge.project.json --kind ai` — CLI determinística
 - `cd bridge && gradlew.bat test` — valida o datapack nos codecs reais do 1.21.1 e o HTTP do Bridge
 
-Documentação curta: [docs/REPO_MAP.md](docs/REPO_MAP.md) · [PROJECT_FORMAT](docs/PROJECT_FORMAT.md) · [BRIDGE_PROTOCOL](docs/BRIDGE_PROTOCOL.md) · [EXPORTS](docs/EXPORTS.md) · [LIMITATIONS](docs/LIMITATIONS.md).
+Documentação curta: [docs/REPO_MAP.md](docs/REPO_MAP.md) · [PROJECT_FORMAT](docs/PROJECT_FORMAT.md) · [BRIDGE_PROTOCOL](docs/BRIDGE_PROTOCOL.md) · [EXPORTS](docs/EXPORTS.md) · [LIMITATIONS](docs/LIMITATIONS.md) · [PORTABLE_AI_EXCHANGE](docs/PORTABLE_AI_EXCHANGE.md) · [CALAMIDADE_INTEGRATION](docs/CALAMIDADE_INTEGRATION.md) · [VALIDATION-1.2.0](docs/VALIDATION-1.2.0.md).
 
 ## Instalação e atualização Windows (1.0)
 
@@ -41,7 +53,7 @@ Documentação curta: [docs/REPO_MAP.md](docs/REPO_MAP.md) · [PROJECT_FORMAT](d
 2. Execute `scripts\start-editor.bat` (instala dependências via `npm ci` quando necessário). Abra http://127.0.0.1:5173.
 3. Em Workspace e instância, configure pastas absolutas fora da instalação, por exemplo `D:\WorldForge\workspace` e `D:\WorldForge\minecraft`. O arquivo de configuração fica em `%USERPROFILE%\.worldforge\config.json`. Use Migração para copiar projetos antigos (inclusive autosaves, base Delta e assets). `WF_WORKSPACE` tem precedência.
 4. Execute `scripts\start-all.bat` ou, só para Minecraft, `scripts\start-bridge.bat`. Coloque mods compatíveis com Minecraft 1.21.1 / NeoForge 21.1 na pasta `mods` da instância de testes. O Bridge informa o token local em `worldforge-bridge/session.json`. Conecte o editor e use Preview in Minecraft. Cada hash de datapack/seed cria ou reabre seu mundo descartável.
-5. Para atualizar, extraia a nova versão em outra pasta e execute o launcher. Mantenha as pastas persistentes e a configuração. O Bridge 1.0.0 pode ser gerado com `bridge\gradlew.bat jar`; copie o JAR para a instância NeoForge de testes após remover versões anteriores.
+5. Para atualizar, extraia a nova versão em outra pasta e execute o launcher. Mantenha as pastas persistentes e a configuração. O Bridge (versão 1.1.0, inalterado na 1.2.0) pode ser gerado com `bridge\gradlew.bat jar`; copie o JAR para a instância NeoForge de testes após remover versões anteriores.
 
 ### Aplicação em consumidor
 
@@ -54,3 +66,18 @@ O editor exibe aviso quando o projeto salvo muda no disco. Baixe as alterações
 ## Mod Content Intelligence 1.1
 O navegador Conteúdo aceita catálogos persistentes de instâncias e modpacks. Abra o mundo relevante no Bridge, escolha um ID e sincronize. O catálogo serve ao editor, CLI e MCP mesmo offline.
 Consulte [o guia de ferramentas para agentes](docs/MCP_CONTENT_INTELLIGENCE.md) e o [changelog 1.1.0](CHANGELOG-1.1.0.md).
+
+### Agentes externos — Portable AI Exchange 1.2.0
+
+Exporte um **AI Creation Kit**, peça ao agente um Blueprint e revise o arquivo no menu **Projeto**. O agente pode trabalhar com o kit em qualquer chat. O editor e a CLI aceitam JSON e pacotes com NBT. Veja o [guia do formato](docs/PORTABLE_AI_EXCHANGE.md) e os [exemplos completos](examples/portable).
+
+### Calamidade Awakening 0.17.1
+
+A aba **Calamidade** cria, edita, remove e exporta cenas (céu, estrelas, efeitos, névoa, luz, cratera opcional, evento dimensional, boss e modelo de céu/cinematográfico) com histórico e autosave. O botão **Exportar addon (.jar)** gera um mod NeoForge com o runtime fixo `WorldForgeScenes` (Java 21, só API pública v1 do motor), o manifesto de cenas e o worldgen do projeto. No jogo: `/wfscene <id> play|event|boss <entidade>` (operador, na dimensão configurada). O motor Calamidade não é modificado.
+
+```sh
+npm run wf -- blueprint-import examples/calamidade/fiordes.zip --ns atlas_relevos --out exemplo-cal
+npm run wf -- calamidade-addon exemplo-cal/worldforge.project.json --out Atlas-Fiordes-Calamidade.jar
+```
+
+[Guia de integração](docs/CALAMIDADE_INTEGRATION.md) · [changelog](CHANGELOG-1.2.0-CALAMIDADE.md).

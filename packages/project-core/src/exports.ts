@@ -13,7 +13,7 @@ import { serializeProject } from './project';
 import { sha256 } from './sha256';
 import { PROJECT_FILE, TARGET, type ContentRef, type Dependency, type Project } from './schema';
 
-export const GENERATOR = 'worldforge-studio 1.1.0';
+export const GENERATOR = 'worldforge-studio 1.2.0';
 export type FileMap = Record<string, string | Uint8Array>;
 /** Binários do projeto por caminho lógico (assets guardados). NBTs autorizados entram nos exports como arquivos. */
 export type Binaries = Readonly<Record<string, Uint8Array>>;
@@ -46,6 +46,19 @@ const BUILTIN_NS = new Set(['minecraft', 'neoforge', 'c']);
 export function moddedRefs(p: Project): { id: string; kind: string; mod: string; modVersion?: string; ownership?: ContentRef['ownership'] }[] {
   const own = new Set([p.meta.namespace, ...p.dimensions.map((d) => d.id.split(':')[0])]);
   const out = new Map<string, { id: string; kind: string; mod: string; modVersion?: string; ownership?: ContentRef['ownership'] }>();
+  if (p.modules.calamidade.enabled && Array.isArray(p.modules.calamidade.scenes)) {
+    for (const scene of p.modules.calamidade.scenes) {
+      if (!scene || typeof scene !== 'object') continue;
+      for (const field of ['dimension', 'geometry', 'texture'] as const) {
+        const id = scene[field];
+        if (typeof id !== 'string' || !id) continue;
+        const ns = id.split(':')[0];
+        if (own.has(ns) || BUILTIN_NS.has(ns)) continue;
+        const ref = p.contentRefs?.[id];
+        out.set(id, {id, kind: field, mod: ref?.mod ?? ns, modVersion: ref?.modVersion, ownership: ref?.ownership});
+      }
+    }
+  }
   for (const d of p.dimensions) {
     const r = dimensionReferencedIds(d);
     for (const [kind, ids] of [['block', r.blocks], ['biome', r.biomes]] as const) for (const id of ids) {

@@ -12,3 +12,5 @@ export * from './structures';
 export * from './vegetation';
 export * from './mobSpawns';
 export * from './underground';
+export * from './worldgenCreation';
+export * from './calamidadeAddon';

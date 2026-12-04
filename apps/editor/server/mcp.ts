@@ -183,7 +183,7 @@ export function createMcp(repoRoot: string) {
       }
       return {results: validateRefs(root(), id, a.refs as Reference[], confirmed), liveVerified: confirmed};
     } },
-    { name: 'create_worldgen', write: true, description: 'Create dimension, biome, ore, vegetation, spawn, structure or structure_set using existing defaults and small overrides. Requires expectedSha256.', inputSchema: obj({project: PROJECT, expectedSha256: str('Current project SHA256', {pattern: '^[0-9a-f]{64}$'}), catalog, kind: {type: 'string', enum: [...CREATE_KINDS]}, id: str('New ID'), preset: str('Terrain preset / vegetation kind'), values: {type: 'object'}, dryRun: {type: 'boolean'}}, ['project', 'expectedSha256', 'kind', 'id']), run: a => {
+    { name: 'create_worldgen', write: true, description: 'Create dimension, biome, ore, vegetation, spawn, structure, structure_set or calamidade_scene using existing defaults and small overrides. Requires expectedSha256.', inputSchema: obj({project: PROJECT, expectedSha256: str('Current project SHA256', {pattern: '^[0-9a-f]{64}$'}), catalog, kind: {type: 'string', enum: [...CREATE_KINDS]}, id: str('New ID'), preset: str('Terrain preset / vegetation kind'), values: {type: 'object'}, dryRun: {type: 'boolean'}}, ['project', 'expectedSha256', 'kind', 'id']), run: a => {
       const l = loadProject(root(), a.project as string);
       if (l.sha256 !== a.expectedSha256) throw new Error('Conflict: project changed');
       const next = withCatalog(root(), createWorldgen(l.project, a.kind as string, a.id as string, a.values as Json | undefined, a.preset as string | undefined), a.catalog as string | undefined);

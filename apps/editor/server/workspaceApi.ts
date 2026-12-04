@@ -4,7 +4,8 @@ import type { Search } from './catalog';
 type CatalogService = typeof import('./catalog');
 import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { renameSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { checkedPath } from '../../../packages/project-core/src/node/apply';
 import { migrate, migrationPlan, readUserConfig, resolveWorkspace, shaHex, userConfigFile, writeProjectChecked, writeUserConfig, type Consumer } from './workspaceCore';
@@ -88,6 +89,14 @@ export function workspaceApi(repoRoot: string): Plugin {
         if (m === 'GET' && parts.length === 1) return send(200, {catalogs: listCatalogs(root), instances: instances()});
         const id = parts[1];
         if (!ID.test(id ?? '')) return send(400, {error: 'Invalid catalog ID'});
+        if (m === 'GET' && parts[2] === 'portable') {
+          const {portableCatalog}=await loadCatalog();
+          return send(200,portableCatalog(root,id,url.searchParams.getAll('mod'),url.searchParams.getAll('registry'),url.searchParams.getAll('dimension')));
+        }
+        if (m === 'POST' && parts[2] === 'review' && req.headers['content-type']?.startsWith('application/json')) {
+          const {reviewCatalog}=await svc();
+          return send(200,reviewCatalog(root,id,(await readBody(req)).toString('utf8')));
+        }
         if (m === 'GET' && parts[2] === 'search') {
           const q = Object.fromEntries(url.searchParams) as Search;
           if (q.offset !== undefined) q.offset = Number(q.offset);
@@ -167,6 +176,18 @@ export function workspaceApi(repoRoot: string): Plugin {
           }
           if (m === 'PUT') {
             const b = await readBody(req); mkdirSync(dirname(f), { recursive: true });
+            if (url.searchParams.has('stage')) {
+              // Keep reviewed bytes immutable. Project/undo snapshots select a version by hash.
+              const hash=shaHex(b), target=existsSync(f)?checkedPath(dir,'asset-history/'+hash):f;
+              if(existsSync(f) && shaHex(readFileSync(f))===hash) return send(200,{ok:true});
+              mkdirSync(dirname(target),{recursive:true});
+              if(!existsSync(target) || shaHex(readFileSync(target))!==hash) {
+                const temp=target+'.'+randomUUID()+'.tmp';
+                try {writeFileSync(temp,b,{flag:'wx'});renameSync(temp,target);}
+                finally {rmSync(temp,{force:true});}
+              }
+              return send(200,{ok:true});
+            }
             if (existsSync(f)) { const old = readFileSync(f), hash = shaHex(old); if (hash !== shaHex(b)) { const history = checkedPath(dir, 'asset-history/' + hash); mkdirSync(dirname(history), { recursive: true }); if (!existsSync(history)) writeFileSync(history, old, { flag: 'wx' }); } }
             writeFileSync(f, b); return send(200, { ok: true });
           }

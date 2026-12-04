@@ -1,0 +1,21 @@
+{
+  "format": "worldforge-blueprint",
+  "version": 1,
+  "target": {
+    "minecraft": "1.21.1",
+    "loader": "neoforge"
+  },
+  "definitions": [
+    {
+      "kind": "biome",
+      "id": "mist_grove",
+      "values": {
+        "temperature": 0.55,
+        "downfall": 0.85,
+        "effects": {
+          "sky_color": 9096368
+        }
+      }
+    }
+  ]
+}

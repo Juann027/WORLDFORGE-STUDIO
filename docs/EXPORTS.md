@@ -51,3 +51,10 @@ Se houver interrupção, execute `recover` (ou Recuperar no editor). O journal d
 
 ## Mod Content Intelligence (1.1)
 O manifesto usa contentRefs vinculadas ao catálogo para inferir os mods e versões das referências efetivas. Campos de propriedade, categoria e semântica não alteram o recurso Minecraft. Namespaces sem dono conhecido recebem aviso de dependência a conferir. Apply/Delta e o journal permanecem os da 1.0. Guia MCP: [MCP_CONTENT_INTELLIGENCE.md](MCP_CONTENT_INTELLIGENCE.md).
+
+## Portable AI Exchange (1.2)
+Em **Exportar → AI Creation Kit**, escolha os módulos e o recorte do catálogo. Entregue o ZIP a um agente externo. Abra **Projeto → Importar AI Blueprint / pacote de assets** para revisar o retorno. Detalhes e comandos em [PORTABLE_AI_EXCHANGE.md](PORTABLE_AI_EXCHANGE.md).
+
+## Addon Calamidade
+
+A aba Calamidade exporta um JAR NeoForge próprio com as cenas e os recursos worldgen. Consulte [CALAMIDADE_INTEGRATION.md](CALAMIDADE_INTEGRATION.md).

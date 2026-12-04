@@ -99,6 +99,8 @@ export function migrate(from: string, to: string, ids?: string[]): MigrationResu
         for (const a of p.assets ?? []) {
           if (!a.stored) continue;
           const f = checkedPath(dst, 'assets/' + a.path);
+          const historical=/^[a-f0-9]{64}$/.test(a.sha256)?checkedPath(dst,'asset-history/'+a.sha256):undefined;
+          if(historical && existsSync(historical) && sha(historical)===a.sha256) {res.assetsChecked++;continue;}
           // Já estava ausente/divergente no workspace antigo: copiado como estava, o editor bloqueia exports até reimportar.
           if (!existsSync(f)) { res.warnings.push(`${it.id}: asset ausente no workspace antigo: ${a.path}`); continue; }
           if (sha(f) !== a.sha256) { res.warnings.push(`${it.id}: sha256 do asset diverge do projeto: ${a.path}`); continue; }
