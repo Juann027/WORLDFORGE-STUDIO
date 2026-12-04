@@ -15,3 +15,9 @@
 
 ## Bridge
 - Sem mudança: `/v1/apply` já aceita qualquer `data/**/*.json` (density_function, carver, noise_settings…). Preview in Minecraft usa os mesmos arquivos exportados, sem recompilar o mod consumidor.
+
+# 1.3 → 1.4
+- Projetos, Blueprints, patches e pacotes 1.3 abrem e aplicam sem mudança (formato 1; Bridge 1.1.0/protocolo 1).
+- **Agentes MCP**: `get_worldgen_context` omite o esquema do patch por padrão (passe `schema:true` ou chame `list_operations` uma vez); `get_terrain_components` devolve componentes compactos (passe `detail:<index>` para parâmetros e caminhos). A CLI `wf context` continua incluindo o esquema (arquivos para IA offline).
+- Novas ferramentas e a API HTTP `/api/ai` não alteram as existentes. Clientes que comparavam a lista exata de ferramentas devem aceitar as novas.
+- Versões internas dos pacotes passam a `*` (workspaces): `npm install` volta a funcionar a partir da branch 1.3.

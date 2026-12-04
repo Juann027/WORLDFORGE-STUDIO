@@ -25,3 +25,4 @@ WorldForge não é um substituto do renderer Minecraft.
 - `npm install` · `npm run dev` (editor em http://127.0.0.1:5173) · `npm test` · `npm run typecheck` · `npm run build`
 - CLI: `npm run wf -- validate|export|delta …` (ver REPO_MAP)
 - Bridge: `cd bridge && ./gradlew test` (codecs reais + HTTP) · `./gradlew jar` · `./gradlew runClient`
+- API de IA (1.4): uma implementação em `apps/editor/server/mcp.ts` (MCP = `/api/ai` = `wf op`); não criar lógica paralela por canal. Desktop: `npm run desktop:build` (ver `docs/DESKTOP.md`).

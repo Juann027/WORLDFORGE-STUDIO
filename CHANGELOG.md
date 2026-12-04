@@ -1,9 +1,18 @@
-# WorldForge Studio 1.3.0
+# WorldForge Studio 1.4.0
+
+Detalhes em [CHANGELOG-1.4.0.md](CHANGELOG-1.4.0.md); auditoria de branches em [docs/CONSOLIDATION-1.4.md](docs/CONSOLIDATION-1.4.md).
+
+- Consolida Advanced Worldgen ("1.3.0" da branch) com 1.0–1.2; corrige `npm install` e "Abrir do workspace".
+- API unificada MCP/HTTP/CLI, propostas revisadas pelo usuário, operações semânticas (`component.shift`, `spawn.scale`, `biome.create`, `structure.add`), contexto compacto medido.
+- Aplicativo desktop Windows (Tauri + Node embarcado, instalador NSIS) e instalação do Bridge em instância externa.
+- Validação nativa do Inverted Realm no gerador real do 1.21.1.
+
+# WorldForge Studio 1.3.0 (Advanced Worldgen — publicado dentro da 1.4.0)
 
 Detalhes em [CHANGELOG-1.3.0.md](CHANGELOG-1.3.0.md); migração em [docs/MIGRATION-1.3.md](docs/MIGRATION-1.3.md); roadmap em [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - **Worldgen avançado sem perdas**: baseline nativa byte a byte, composição modular, density functions, surface rules, carvers, biomas completos, patches incrementais (CLI/MCP/Creation Kit), export seletivo, caso Inverted Realm.
-- Instalador desktop mínimo: `scripts/install-desktop.bat` (atalhos para `start-all.bat`).
+- Atalhos `scripts/install-desktop.bat` (substituídos pelo instalador real da 1.4).
 
 # WorldForge Studio 1.2.0
 

@@ -1,21 +1,29 @@
-# WorldForge Studio 1.2.0
+# WorldForge Studio 1.4.0
 
-Editor visual local de dimensões e worldgen para **Minecraft Java 1.21.1 / NeoForge 21.1.x / Java 21**, com o próprio Minecraft como backend de validação (mod **WorldForge Bridge**) e exportação direta para datapack/mod e para IA (AI Context e Delta).
+Editor visual local de dimensões e worldgen para **Minecraft Java 1.21.1 / NeoForge 21.1.x / Java 21**, com o próprio Minecraft como backend de validação (mod **WorldForge Bridge**), exportação direta para datapack/mod e uma API compacta para agentes de IA (MCP, HTTP e CLI sobre a mesma lógica).
 
-## O que a 1.2.0 entrega
+## O que a 1.4.0 entrega
 
 | Área | Estado |
 |---|---|
-| Editor de worldgen (presets de terreno e relevo modular, biomas, camadas, minérios, vegetação, estruturas, Structure Assembly, underground, dimension_type, spawns) | Disponível |
-| Preview aproximado e **Preview in Minecraft** via Bridge (mundos descartáveis `wf-*`) | Disponível |
-| Exportação Minecraft (datapack/mod), AI Context, **Delta** e **Deterministic Apply** (journal, backup, rollback) | Disponível |
-| **MCP** (stdio) e **CLI** `wf` determinística | Disponível |
-| **Mod Content Intelligence** (catálogos persistentes offline) — 1.1.0 | Disponível |
-| **Portable AI Exchange** (AI Creation Kit, Blueprint v1, pacotes com NBT e hashes) — 1.2.0 | Disponível |
-| **Calamidade Awakening 0.17.1** (aba Calamidade, tipo `calamidade_scene`, exportador de addon JAR) — 1.2.0 | Disponível; renderização no cliente pendente de validação visual |
+| Editor de worldgen (terreno, composição modular, ilhas/faixas, density functions, surface rules, carvers, biomas e efeitos, minérios, vegetação, estruturas, Assembly, underground, dimension_type, spawns) | Disponível |
+| Edição sem perdas de worldgen nativo (baseline byte a byte, original × atual, export seletivo) | Disponível |
+| Preview aproximado (rotulado) e **Preview in Minecraft** via Bridge (mundos descartáveis `wf-*`, Fast/Balanced/Detailed) | Disponível |
+| **API unificada para IA** — MCP, HTTP `/api/ai`, CLI `wf op`; propostas revisadas pelo usuário; operações semânticas; contexto compacto | Disponível (1.4) — [docs/AI_API.md](docs/AI_API.md) |
+| **Desktop Windows** (Tauri, Node embarcado, instalador NSIS, Bridge incluído) | Instalador gerado; primeira execução em Windows pendente — [docs/DESKTOP.md](docs/DESKTOP.md) |
+| Deterministic Apply (journal, backup, rollback), Delta, AI Context | Disponível |
+| Mod Content Intelligence (1.1), Portable AI Exchange (1.2), Calamidade Awakening 0.17.1 (1.2) | Disponível |
 
-Detalhes do que ainda não existe: [ROADMAP.md](ROADMAP.md) e [docs/LIMITATIONS.md](docs/LIMITATIONS.md). Histórico: [CHANGELOG.md](CHANGELOG.md).
+Caso de aceitação: [examples/inverted-realm](examples/inverted-realm/README.md) (importação sem perdas, 6 patches, validação nos codecs/gerador reais). Fluxos de IA: [examples/ai-workflows](examples/ai-workflows/README.md). Medidas de contexto: [docs/TOKEN_EFFICIENCY.md](docs/TOKEN_EFFICIENCY.md).
+Pendências: [ROADMAP.md](ROADMAP.md), [docs/LIMITATIONS.md](docs/LIMITATIONS.md). Histórico: [CHANGELOG.md](CHANGELOG.md). Consolidação de branches: [docs/CONSOLIDATION-1.4.md](docs/CONSOLIDATION-1.4.md).
 
+## Desktop (uso normal, sem terminal)
+1. Execute `WorldForge Studio_1.4.0_x64-setup.exe` (instala para o usuário, sem administrador).
+2. Abra **WorldForge Studio**. Projetos ficam em `%USERPROFILE%\WorldForge\workspace`.
+3. Projeto › Workspace e instância: aponte para a pasta da sua instância NeoForge 21.1 e clique **Instalar Bridge nesta instância**. Inicie o Minecraft pelo seu launcher e conecte (Minecraft › Conectar ao Bridge…).
+4. Agentes de IA (MCP): `"%LOCALAPPDATA%\WorldForge Studio\node\node.exe" "%LOCALAPPDATA%\WorldForge Studio\server\wf-mcp.mjs"` (pasta conforme a instalação).
+
+## Desenvolvimento
 ## Requisitos (Windows)
 - Node.js 20+ (testado com 22) · JDK 21 (para o Bridge) · Git.
 
@@ -44,18 +52,19 @@ Amostra nativa: escolha **Fast / Balanced / Detailed** › **Obter amostra nativ
 - CI (GitHub Actions, `.github/workflows/ci.yml`): `npm ci`, build com typecheck e `npm test` em push/PR.
 - `npm test` — testes essenciais (worldgen, projeto, import, exports, delta, catálogos, Portable AI Exchange, Calamidade) · `npm run typecheck` · `npm run build`
 - `npm run wf -- export examples/ocean-islands/worldforge.project.json --kind ai` — CLI determinística
-- `cd bridge && gradlew.bat test` — valida o datapack nos codecs reais do 1.21.1 e o HTTP do Bridge
+- `cd bridge && gradlew.bat test` — valida o datapack nos codecs reais do 1.21.1 e o HTTP do Bridge (Inverted Realm: `node --import tsx scripts/ir-native-fixture.ts` antes)
+- `npm run desktop:build` — instalador Windows (ver [DESKTOP](docs/DESKTOP.md))
 
 Documentação curta: [docs/REPO_MAP.md](docs/REPO_MAP.md) · [PROJECT_FORMAT](docs/PROJECT_FORMAT.md) · [BRIDGE_PROTOCOL](docs/BRIDGE_PROTOCOL.md) · [EXPORTS](docs/EXPORTS.md) · [LIMITATIONS](docs/LIMITATIONS.md) · [PORTABLE_AI_EXCHANGE](docs/PORTABLE_AI_EXCHANGE.md) · [CALAMIDADE_INTEGRATION](docs/CALAMIDADE_INTEGRATION.md) · [VALIDATION-1.2.0](docs/VALIDATION-1.2.0.md).
 
-## Instalação e atualização Windows (1.0)
+## Instalação a partir do código-fonte (Windows, sem o instalador)
 
 1. Extraia o ZIP em uma pasta nova. Instale Node.js 20+ e Java 21.
 2. Execute `scripts\start-editor.bat` (instala dependências via `npm ci` quando necessário). Abra http://127.0.0.1:5173.
 3. Em Workspace e instância, configure pastas absolutas fora da instalação, por exemplo `D:\WorldForge\workspace` e `D:\WorldForge\minecraft`. O arquivo de configuração fica em `%USERPROFILE%\.worldforge\config.json`. Use Migração para copiar projetos antigos (inclusive autosaves, base Delta e assets). `WF_WORKSPACE` tem precedência.
 4. Execute `scripts\start-all.bat` ou, só para Minecraft, `scripts\start-bridge.bat`. Coloque mods compatíveis com Minecraft 1.21.1 / NeoForge 21.1 na pasta `mods` da instância de testes. O Bridge informa o token local em `worldforge-bridge/session.json`. Conecte o editor e use Preview in Minecraft. Cada hash de datapack/seed cria ou reabre seu mundo descartável.
 5. Opcional: `scripts\install-desktop.bat` cria atalhos "WorldForge Studio" na Área de Trabalho/Menu Iniciar.
-6. Para atualizar, extraia a nova versão em outra pasta e execute o launcher. Mantenha as pastas persistentes e a configuração. O Bridge (versão 1.1.0, inalterado na 1.2.0 e 1.3.0) pode ser gerado com `bridge\gradlew.bat jar`; copie o JAR para a instância NeoForge de testes após remover versões anteriores.
+6. Para atualizar, extraia a nova versão em outra pasta e execute o launcher. Mantenha as pastas persistentes e a configuração. O Bridge (versão 1.1.0, inalterado de 1.2.0 a 1.4.0) pode ser gerado com `bridge\gradlew.bat jar`; copie o JAR para a instância NeoForge de testes após remover versões anteriores.
 
 ### Aplicação em consumidor
 
@@ -83,3 +92,8 @@ npm run wf -- calamidade-addon exemplo-cal/worldforge.project.json --out Atlas-F
 ```
 
 [Guia de integração](docs/CALAMIDADE_INTEGRATION.md) · [changelog](CHANGELOG-1.2.0-CALAMIDADE.md).
+
+## Fluxo humano–IA (1.4)
+1. A IA usa `list_operations` → `get_worldgen_context`/`get_terrain_components` (só os alvos) → `propose_worldgen_patch` (MCP, `POST /api/ai/call` ou `wf op`). Offline: o Creation Kit + colar o `.patch.json`.
+2. Você revisa em **Worldgen › Propostas IA** (diff por campo, corte APROXIMADO, Preview in Minecraft), aprova (Ctrl+Z desfaz) ou rejeita, e salva.
+3. A IA continua do projeto salvo com contexto compacto; só o aprovado vai ao mod consumidor (`export_modified` → `plan_apply` → `apply_delta`, rollback disponível). O repositório consumidor nunca precisa ser lido nem compilado.

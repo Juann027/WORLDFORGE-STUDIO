@@ -123,3 +123,13 @@ Inspector/aba Biomes → `apply()` (histórico) → `Project` → `previewTerrai
 - CLI: `import-worldgen`, `changes`, `patch`, `context`, `export --kind modified|mod|patch`. MCP (`server/mcp.ts`): `list_native_resources`, `get_worldgen_context`, `get_terrain_components`, `apply_worldgen_patch`, `export_modified`.
 - UI: `WorldgenPanel.tsx` (Composição/Density/Superfície/Carvers/Recursos nativos), `BiomeGeneration.tsx`.
 - Aceitação: `examples/inverted-realm/` + `project-core/test/invertedRealm.test.ts`; `worldgen/test/composition.test.ts`.
+
+## Plataforma unificada (1.4)
+- API única: `apps/editor/server/mcp.ts` `createMcp(root)` → `{ tools, call, handle }`. `call()` = MCP stdio (`handle`), HTTP `/api/ai/*` (`workspaceApi.ts`), CLI `wf op` (`cli.ts`) e `wf-mcp.mjs call`. Novas: `list_operations`, `propose_worldgen_patch`, `list/get/review_proposal`, `preview_approximate`, `request_native_preview`, `native_preview_status`. Guia: [AI_API.md](AI_API.md).
+- `apps/editor/server/proposals.ts`: propostas em `<projeto>/proposals/*.json`, `checkPatch` (patch + validação sem novos erros), `compactChanges`.
+- `project-core/src/worldgenPatch.ts`: ops semânticas `component.shift`, `spawn.scale|set`, `biome.create`, `structure.add`. `worldgenContext.ts`: `alvo#/ponteiro`, `schema` opcional.
+- UI: `ProposalsTab.tsx` (Worldgen › Propostas IA), `ShiftBand` em `WorldgenPanel.tsx`, `BridgeInstall` em `ManageDialogs.tsx`.
+- `workspaceApi.ts`: `workspaceHandler(repoRoot, loaders)` (Vite dev e standalone), `/api/bridge-jar`. `server/standalone.ts`: servidor sem Vite (dist + API, 127.0.0.1, `WORLDFORGE_READY <url>`).
+- Desktop: `desktop/src-tauri` (Rust: inicia `node server/worldforge-server.mjs`, navega para a URL, encerra junto), `desktop/ui` (tela de carregamento), `scripts/build-desktop.mjs` (esbuild + Node oficial com SHA-256 + Bridge → `desktop/staging`). Guia: [DESKTOP.md](DESKTOP.md).
+- Medição: `scripts/measure-context.ts` → [TOKEN_EFFICIENCY.md](TOKEN_EFFICIENCY.md). Nativo: `scripts/ir-native-fixture.ts` → `bridge/.../InvertedRealmNativeTest.java`.
+- Comandos: `npm run desktop:prepare|desktop:build`, `npm run wf -- op <ferramenta> '<json>'`.
