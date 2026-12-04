@@ -30,7 +30,7 @@ Biblioteca com busca/filtros por categoria, receitas ("usar"), instâncias (ativ
 ## IA (mesma API: MCP = `/api/ai` = `wf op`)
 Novas ferramentas: `list_worldgen_modules`, `get_worldgen_module` (`paramsOnly`), `list_recipes`, `get_recipe`, `get_composition`, `validate_composition`, `preview_composition`, `inspect_composition_output`, `compose_worldgen!`, `propose_composition`, `save_recipe!`, `export_recipe`, `import_library!`, `composition_ops`. As ops `composition.set|remove`, `module.add|set|remove|replace|enable|move`, `library.save` fazem parte do `worldforge-patch` (propostas, revisão, sha de revisão e permissões de escrita inalterados).
 CLI: `wf modules`, `wf patch <proj> <composição.json>`, `wf module-save`, `wf recipe-save`, `wf recipe-export`, `wf recipe-import`.
-Creation Kit 2.0: `kit.json.composition` (índice compacto, esquemas só das categorias da tarefa, esquemas de composição/receita/módulo, exemplos incluindo incremental) + seção no `AGENT.md`; kits por tarefa (`full|terrain|caves|biomes|vegetation|structures|population`).
+Creation Kit 2.0: `kit.json.composition` (índice compacto, esquemas só das categorias da tarefa, esquemas de composição/receita/módulo, exemplos incluindo incremental) + seção no `AGENT.md`; kits por tarefa (`full|terrain|caves|biomes|vegetation|structures|population`; CLI `wf creation-kit --out DIR --task caves`).
 
 ## Medição (estimativa ≈ caracteres/4) — [docs/TOKEN_EFFICIENCY.md](docs/TOKEN_EFFICIENCY.md)
 Caso A: 22,5 % do baixo nível (5,9 % via receita); edição incremental: 4,2 %; Caso B (Inverted Realm): 27,2 %. Kit por tarefa `caves`: 33 % do kit completo.

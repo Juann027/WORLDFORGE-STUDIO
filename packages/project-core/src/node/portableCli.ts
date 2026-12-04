@@ -63,6 +63,8 @@ export async function portableCli(cmd: string, args: string[], root: string) {
         modules: csv('modules') as Kind[],
         dimensions: csv('dimensions'),
         context: args.includes('--context'),
+        // 1.5: kit por tarefa (full|terrain|caves|biomes|vegetation|structures|population) ou --categories a,b
+        composition: args.includes('--no-composition') ? false : { task: opt('task'), categories: csv('categories') },
       }),
     );
     return;

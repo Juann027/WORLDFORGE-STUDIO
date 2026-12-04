@@ -229,7 +229,7 @@ switch (cmd) {
   }
   default:
     console.log([
-      '     wf creation-kit --out DIR | blueprint-validate FILE | blueprint-import FILE --out DIR [--project FILE | --ns ID] [--catalog ID]',
+      '     wf creation-kit --out DIR [--task full|terrain|caves|biomes|vegetation|structures|population] | blueprint-validate FILE | blueprint-import FILE --out DIR [--project FILE | --ns ID] [--catalog ID]',
       '     wf catalog list|mods|search|get|summary|validate|refresh|status [--catalog id]',
       'uso: wf new <arquivo> [--ns n --name s --goal s] | validate <proj> | export <proj> --kind minecraft|ai|full|modified|mod|patch [--out d] | delta <base> <atual> [--out d]',
       '     wf import-worldgen <pasta|zip|json…> --ns <ns> [--out proj.json] [--project existente.json] [--seed n] [--path data/…json]  (sem perdas; relata ida-e-volta)',
