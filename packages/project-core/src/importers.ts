@@ -1,6 +1,6 @@
 import { gunzipBytes, isValidRL, summarizeStructureNbt } from '@worldforge/worldgen';
 import { sha256 } from './sha256';
-import { registerImportedDimensions, resourceSha, worldgenKindOf } from './worldgenImport';
+import { recordBaseline, registerImportedDimensions, resourceSha, worldgenKindOf } from './worldgenImport';
 import type { AssetEntry, AssetKind, AssetOrigin, Dependency, Project } from './schema';
 
 export interface ImportEntry { path: string; bytes: Uint8Array }
@@ -124,8 +124,11 @@ export function importEntries(project: Project, entries: ImportEntry[], source: 
     const wg = path.endsWith('.json') ? worldgenKindOf(path) : null;
     if (path.endsWith('.json') && (origin === 'user' || origin === 'datapack' || origin === 'resource-pack' || (origin === 'mod-jar' && wg))) {
       try {
-        const json = JSON.parse(dec.decode(e.bytes));
+        const text = dec.decode(e.bytes);
+        const json = JSON.parse(text);
         p.resources[path] = json; resources++;
+        // 1.3: original (texto exato) de todo JSON de dados importado → procedência, diff, reversão e export byte a byte.
+        if (path.startsWith('data/')) recordBaseline(p, path, text, json, source, origin);
         if (wg) worldgen++;
         if (origin === 'mod-jar') (p.resourceOrigins ??= {})[path] = { origin, source, ...(modId ? { modId } : {}), sha256: resourceSha(json) };
         else if (p.resourceOrigins?.[path]) delete p.resourceOrigins[path];

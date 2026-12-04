@@ -1,0 +1,566 @@
+{
+  "format": 1,
+  "id": "respectcraft",
+  "instance": "manual",
+  "syncedAt": "2026-12-04T00:00:00.000Z",
+  "signature": "manual-respectcraft-0.5.7",
+  "mods": [
+    {
+      "id": "respectcraft",
+      "version": "0.5.7"
+    }
+  ],
+  "entries": [
+    {
+      "kind": "block",
+      "id": "respectcraft:stripped_twisted_log",
+      "mod": "respectcraft",
+      "properties": {
+        "axis": [
+          "x",
+          "y",
+          "z"
+        ]
+      },
+      "defaults": {
+        "axis": "y"
+      },
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:stripped_twisted_wood",
+      "mod": "respectcraft",
+      "properties": {
+        "axis": [
+          "x",
+          "y",
+          "z"
+        ]
+      },
+      "defaults": {
+        "axis": "y"
+      },
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_bookshelf",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_button",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_crafting_table",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_door",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_fence",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_fence_gate",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_hanging_sign",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_ladder",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_log",
+      "mod": "respectcraft",
+      "properties": {
+        "axis": [
+          "x",
+          "y",
+          "z"
+        ]
+      },
+      "defaults": {
+        "axis": "y"
+      },
+      "semantic": {
+        "purpose": "Trunk of the twisted trees (Inverted Realm). Provisional texture."
+      },
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_planks",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_pressure_plate",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_sign",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_slab",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_stairs",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_trapdoor",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_wall_hanging_sign",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_wall_sign",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "block",
+      "id": "respectcraft:twisted_wood",
+      "mod": "respectcraft",
+      "properties": {
+        "axis": [
+          "x",
+          "y",
+          "z"
+        ]
+      },
+      "defaults": {
+        "axis": "y"
+      },
+      "ns": "respectcraft",
+      "scope": "block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "entity",
+      "id": "respectcraft:agua_viva",
+      "mod": "respectcraft",
+      "category": "ambient",
+      "width": 4.0,
+      "height": 8.5,
+      "semantic": {
+        "description": "Giant passive floating jellyfish. Natural spawn: twisted_wilds (ambient)."
+      },
+      "ns": "respectcraft",
+      "scope": "entity",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "entity",
+      "id": "respectcraft:agua_viva_filhote",
+      "mod": "respectcraft",
+      "category": "ambient",
+      "width": 0.8,
+      "height": 0.9,
+      "semantic": {
+        "description": "Small passive floating jellyfish. Natural spawn: twisted_wilds (ambient)."
+      },
+      "ns": "respectcraft",
+      "scope": "entity",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "entity",
+      "id": "respectcraft:strawberry",
+      "mod": "respectcraft",
+      "category": "creature",
+      "width": 0.8,
+      "height": 2.1,
+      "semantic": {
+        "description": "Custom-rig fruit mob (finisher victim).",
+        "restrictions": [
+          "No natural spawn (owner decision). Do not add spawn rules without approval."
+        ]
+      },
+      "ns": "respectcraft",
+      "scope": "entity",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "entity",
+      "id": "respectcraft:dev_rig_mannequin_a",
+      "mod": "respectcraft",
+      "category": "misc",
+      "width": 0.6,
+      "height": 1.95,
+      "semantic": {
+        "description": "Development fixture.",
+        "restrictions": [
+          "Fixture: never spawn naturally."
+        ]
+      },
+      "ns": "respectcraft",
+      "scope": "entity",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "entity",
+      "id": "respectcraft:dev_rig_mannequin_b",
+      "mod": "respectcraft",
+      "category": "misc",
+      "width": 0.9,
+      "height": 1.6,
+      "semantic": {
+        "description": "Development fixture.",
+        "restrictions": [
+          "Fixture: never spawn naturally."
+        ]
+      },
+      "ns": "respectcraft",
+      "scope": "entity",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "dimension",
+      "id": "respectcraft:inverted_realm",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "dimension",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "dimension_type",
+      "id": "respectcraft:inverted_realm",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "dimension_type",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "noise_settings",
+      "id": "respectcraft:inverted_realm",
+      "mod": "respectcraft",
+      "ns": "respectcraft",
+      "scope": "noise_settings",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "biome",
+      "id": "respectcraft:twisted_wilds",
+      "mod": "respectcraft",
+      "temperature": 0.8,
+      "precipitation": false,
+      "ns": "respectcraft",
+      "scope": "biome",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "configured_feature",
+      "id": "respectcraft:amethyst_rock",
+      "mod": "respectcraft",
+      "type": "minecraft:forest_rock",
+      "ns": "respectcraft",
+      "scope": "configured_feature",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "configured_feature",
+      "id": "respectcraft:patch_crystal_sprouts",
+      "mod": "respectcraft",
+      "type": "minecraft:random_patch",
+      "ns": "respectcraft",
+      "scope": "configured_feature",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "configured_feature",
+      "id": "respectcraft:patch_violet_flowers",
+      "mod": "respectcraft",
+      "type": "minecraft:random_patch",
+      "ns": "respectcraft",
+      "scope": "configured_feature",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "configured_feature",
+      "id": "respectcraft:twisted_bent_tree",
+      "mod": "respectcraft",
+      "type": "minecraft:tree",
+      "ns": "respectcraft",
+      "scope": "configured_feature",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "configured_feature",
+      "id": "respectcraft:twisted_giant_tree",
+      "mod": "respectcraft",
+      "type": "minecraft:tree",
+      "ns": "respectcraft",
+      "scope": "configured_feature",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "configured_feature",
+      "id": "respectcraft:twisted_tree",
+      "mod": "respectcraft",
+      "type": "minecraft:tree",
+      "ns": "respectcraft",
+      "scope": "configured_feature",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "configured_feature",
+      "id": "respectcraft:twisted_trees",
+      "mod": "respectcraft",
+      "type": "minecraft:random_selector",
+      "ns": "respectcraft",
+      "scope": "configured_feature",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "placed_feature",
+      "id": "respectcraft:amethyst_rock",
+      "mod": "respectcraft",
+      "feature": "respectcraft:amethyst_rock",
+      "step": "vegetal_decoration",
+      "ns": "respectcraft",
+      "scope": "placed_feature",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "placed_feature",
+      "id": "respectcraft:patch_crystal_sprouts",
+      "mod": "respectcraft",
+      "feature": "respectcraft:patch_crystal_sprouts",
+      "step": "vegetal_decoration",
+      "ns": "respectcraft",
+      "scope": "placed_feature",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "placed_feature",
+      "id": "respectcraft:patch_violet_flowers",
+      "mod": "respectcraft",
+      "feature": "respectcraft:patch_violet_flowers",
+      "step": "vegetal_decoration",
+      "ns": "respectcraft",
+      "scope": "placed_feature",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "placed_feature",
+      "id": "respectcraft:twisted_trees",
+      "mod": "respectcraft",
+      "feature": "respectcraft:twisted_trees",
+      "step": "vegetal_decoration",
+      "ns": "respectcraft",
+      "scope": "placed_feature",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "tag",
+      "registry": "block",
+      "id": "respectcraft:twisted_logs",
+      "mod": "respectcraft",
+      "values": [
+        "respectcraft:twisted_log",
+        "respectcraft:twisted_wood",
+        "respectcraft:stripped_twisted_log",
+        "respectcraft:stripped_twisted_wood"
+      ],
+      "ns": "respectcraft",
+      "scope": "tag:block",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    },
+    {
+      "kind": "tag",
+      "registry": "entity",
+      "id": "respectcraft:bosses",
+      "mod": "respectcraft",
+      "values": [],
+      "semantic": {
+        "restrictions": [
+          "Empty on purpose: no RespectCraft boss exists yet."
+        ]
+      },
+      "ns": "respectcraft",
+      "scope": "tag:entity",
+      "provenance": "minecraft",
+      "ownership": "namespace-match",
+      "modVersion": "0.5.7"
+    }
+  ],
+  "complete": [],
+  "unavailable": [
+    "biome",
+    "block",
+    "configured_feature",
+    "dimension",
+    "dimension_type",
+    "entity",
+    "noise_settings",
+    "placed_feature",
+    "tag:block",
+    "tag:entity"
+  ],
+  "changes": {
+    "added": 0,
+    "removed": 0,
+    "changedMods": []
+  }
+}

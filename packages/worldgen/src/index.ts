@@ -13,3 +13,6 @@ export * from './underground';
 export * from './relief';
 export * from './climate';
 export * from './dimensionType';
+export * from './density';
+export * from './surfaceRules';
+export * from './carvers';

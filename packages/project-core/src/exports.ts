@@ -1,6 +1,6 @@
 import { generateTerrain, mergePreserving, stringifyResource } from '@worldforge/worldgen';
 import { dimensionNoiseIds, dimensionReferencedIds, dimensionSeed, isTerrainDimension } from './dimensions';
-import { isUnmodifiedThirdParty } from './worldgenImport';
+import { isUnmodifiedThirdParty, unchangedNativeText } from './worldgenImport';
 import { applyOres, oresOf, orePlans } from './ores';
 import { applyStructures, authorizedTemplates as authorizedTemplatesMeta, binaryResources, structureIdsForAi, structureSetPlans, structuresOf } from './structures';
 import { oreReferencedIds, structureReferencedIds, vegetationReferencedIds } from '@worldforge/worldgen';
@@ -13,7 +13,7 @@ import { serializeProject } from './project';
 import { sha256 } from './sha256';
 import { PROJECT_FILE, TARGET, type ContentRef, type Dependency, type Project } from './schema';
 
-export const GENERATOR = 'worldforge-studio 1.2.0';
+export const GENERATOR = 'worldforge-studio 1.3.0';
 export type FileMap = Record<string, string | Uint8Array>;
 /** Binários do projeto por caminho lógico (assets guardados). NBTs autorizados entram nos exports como arquivos. */
 export type Binaries = Readonly<Record<string, Uint8Array>>;
@@ -37,7 +37,8 @@ export function buildResources(p: Project): Record<string, string> {
   applyVegetation(p, out); // vegetação: features + VEGETAL_DECORATION dos biomas do projeto + modifiers p/ externos
   applySpawns(p, out); // spawns: spawners/spawn_costs dos biomas do projeto + add/remove_spawns p/ externos
   applyStructures(p, out); // estruturas: template_pool de peça única + structure jigsaw + structure_set
-  return sortKeys(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, stringifyResource(v)])));
+  // 1.3: recurso importado inalterado sai com o texto original (byte a byte); modificado/gerado = serialização determinística.
+  return sortKeys(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, unchangedNativeText(p, k, v) ?? stringifyResource(v)])));
 }
 
 const BUILTIN_NS = new Set(['minecraft', 'neoforge', 'c']);
@@ -177,7 +178,7 @@ function unsupported(p: Project): string[] {
   return [
     'Seed própria por dimensão (1.21.1 usa a seed do mundo).',
     'Hot reload de registries e regeneração segura de chunks existentes.',
-    'Density functions ou chunk generators customizados em Java (JSON importado é preservado, sem editor visual).',
+    'Chunk generators e density functions customizados em Java (JSON nativo é preservado e editável; tipos Java novos não).',
     ...(oresOf(p).some((o) => o.enabled && o.biomes.length) ? ['Minérios em biomas externos usam biome modifiers NeoForge (alcance global); exigem NeoForge e valem em todas as dimensões que usam esses biomas.'] : []),
     ...(structureSetPlans(p).some((x) => x.global) ? ['structure_sets com biomas externos ou structures reutilizadas têm alcance global (todas as dimensões cujos biomas aceitem a estrutura).'] : []),
     ...(structuresOf(p).length ? ['Estruturas: peça única (jigsaw size 1) ou composição Assembly montada pelo Jigsaw nativo (pools, pesos, fallback, profundidade, max_distance). Quantidade de peças, caminhos e terminações NÃO são garantidos; processors e edição bloco a bloco não suportados.'] : []),

@@ -1,3 +1,4 @@
+import type { NativeBaseline } from './worldgenImport';
 import type { OresModule, StructureNbtSummary, StructuresModule, TerrainParams, VegetationModule, TerrainPresetType } from '@worldforge/worldgen';
 import type { MobSpawnsModule } from './mobSpawns';
 import type { CalamidadeModule } from '@worldforge/calamidade';
@@ -112,6 +113,8 @@ export interface Project {
   contentRefs?: Record<string, ContentRef>;
   /** Caminho de recurso → origem (recursos de worldgen importados de JARs de mods). */
   resourceOrigins?: Record<string, ResourceOrigin>;
+  /** 1.3: texto original e hashes de cada JSON de dados importado (linha de base nativa; ver nativeWorldgen.ts). */
+  nativeBaseline?: NativeBaseline;
   [k: string]: unknown;
 }
 

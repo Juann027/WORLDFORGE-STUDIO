@@ -4,6 +4,8 @@ import { ReliefApprox, reliefDensity, validateRelief, type ReliefModifier } from
 import { CLIMATE_DEFAULTS, CLIMATE_NOISE_AXES, CLIMATE_NOISE_DEF, ClimateApprox, EXPLICIT_PRIORITY, ROUTER_FIELD, climateAxisDensity, nearestRow, validateClimate, type AdvancedClimate, type ClimateIntervals, type MultiNoiseRow } from './climate';
 import { buildDimensionType, validateDimensionTypeJson } from './dimensionType';
 import { blockIdOf, isValidBlockState, isValidRL, parseBlockState, parseRL } from './resourceLocation';
+import { composeComponents, TERRAIN_COMPONENT_KINDS, COMBINE_OPS, type TerrainComponent } from './density';
+import { surfaceRuleBlocks } from './surfaceRules';
 import { sampleGrid, type SampleRequest, type TerrainSample } from './sample';
 
 /**
@@ -140,6 +142,10 @@ export interface TerrainParams {
   climate: AdvancedClimate;
   /** 0.8.4: overrides do dimension_type (chaves JSON; vazio = legado byte a byte; min_y/height sempre do terreno). */
   dimensionType: Record<string, unknown>;
+  /** 1.3: componentes de terreno compostos sobre o relevo do preset (solo + ilhas + faixas…); vazio = byte a byte. */
+  components: TerrainComponent[];
+  /** 1.3: surface rules nativas extras (após a bedrock, antes das regras do preset); vazio = byte a byte. */
+  surfaceRules: unknown[];
 }
 
 const COMMON: Readonly<TerrainParams> = Object.freeze({
@@ -152,7 +158,7 @@ const COMMON: Readonly<TerrainParams> = Object.freeze({
   floatingAltitude: 160, floatingThickness: 40,
   extraBiomes: [], climateScale: 768, transitionBiome: '', transitionWidth: 0.04, layers: [],
   caveGenerators: [], aquifer: { ...AQUIFER_DEFAULTS }, undergroundBiomes: [],
-  relief: [], climate: structuredClone(CLIMATE_DEFAULTS), dimensionType: {},
+  relief: [], climate: structuredClone(CLIMATE_DEFAULTS), dimensionType: {}, components: [], surfaceRules: [],
 });
 
 type Shape = 'heightmap' | 'ridged' | 'floating';
@@ -249,10 +255,32 @@ export function validateTerrain(type: TerrainPresetType, p: TerrainParams): Terr
   for (const m of validateDimensionTypeJson(buildDimensionType(p.minY, p.height, p.dimensionType)).filter((x) => !/^(min_y|height)\b/.test(x))) out.push({ field: 'dimensionType', message: `dimension_type: ${m}` });
   for (const m of validateRelief(p.relief, info.hasOcean)) out.push({ field: 'relief', message: m });
   for (const m of validateClimate(p.climate, p.extraBiomes)) out.push({ field: 'climate', message: m });
+  for (const m of validateComponents(p.components ?? [], p.minY, p.minY + p.height)) out.push({ field: 'components', message: m });
+  if (!Array.isArray(p.surfaceRules ?? [])) out.push({ field: 'surfaceRules', message: 'surfaceRules deve ser uma lista de regras nativas.' });
   p.extraBiomes.forEach((b, i) => {
     if (!isValidRL(b.biome)) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: ID inválido "${b.biome}"` });
     if (Math.abs(b.temperature) > 1 || Math.abs(b.humidity) > 1) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: clima fora de -1..1` });
     if (b.zone === 'ocean' && !info.hasOcean) out.push({ field: 'extraBiomes', message: `Bioma extra ${i + 1}: preset sem oceano.` });
+  });
+  return out;
+}
+
+/** Componentes de terreno: IDs estáveis, faixas dentro da altura, escalas e operações válidas. */
+export function validateComponents(list: readonly TerrainComponent[], minY: number, maxY: number): string[] {
+  const out: string[] = []; const ids = new Set<string>();
+  list.forEach((c, i) => {
+    const at = `Componente ${i + 1} (${c.name || c.id})`;
+    if (!/^[a-z0-9_]{1,48}$/.test(c.id) || ids.has(c.id)) out.push(`${at}: ID inválido ou repetido`);
+    ids.add(c.id);
+    if (!(TERRAIN_COMPONENT_KINDS as readonly string[]).includes(c.kind)) out.push(`${at}: tipo desconhecido ${c.kind}`);
+    if (!(COMBINE_OPS as readonly string[]).includes(c.combine)) out.push(`${at}: operação desconhecida ${c.combine}`);
+    if (c.kind === 'native') { if (c.json === undefined) out.push(`${at}: density function ausente`); return; }
+    if (!(c.yMin < c.yMax)) out.push(`${at}: Y mínimo deve ser menor que o máximo`);
+    if (c.yMin < minY - 64 || c.yMax > maxY + 64) out.push(`${at}: faixa Y fora da dimensão (${minY}..${maxY})`);
+    if (!(c.scale >= 4 && c.scale <= 8192)) out.push(`${at}: escala 4..8192`);
+    if (!(c.frequency >= 1 && c.frequency <= 6)) out.push(`${at}: frequência (oitavas) 1..6`);
+    if (c.noise && !isValidRL(c.noise)) out.push(`${at}: ruído inválido ${c.noise}`);
+    if (c.combine === 'blend' && !(typeof c.weight === 'number' && c.weight >= 0 && c.weight <= 1)) out.push(`${at}: peso da mistura 0..1`);
   });
   return out;
 }
@@ -267,6 +295,7 @@ export function terrainReferencedIds(type: TerrainPresetType, p: TerrainParams):
     for (const b of [l.block, ...(l.mix?.materials.map((m) => m.block) ?? [])]) if (isValidBlockState(b)) blocks.push(blockIdOf(b));
     for (const c of l.conditions ?? []) if (c.type === 'biome') biomes.push(...(c.biomes ?? []).filter(isValidRL));
   }
+  for (const r of p.surfaceRules ?? []) for (const b of surfaceRuleBlocks(r)) if (isValidBlockState(b)) blocks.push(blockIdOf(b));
   return { blocks: [...new Set(blocks.concat('minecraft:bedrock'))], biomes: [...new Set(biomes)] };
 }
 
@@ -501,13 +530,15 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
     terrain = info.hasOcean ? { type: 'minecraft:max', argument1: relief, argument2: grad(p.seaLevel - p.oceanDepth + 0.5) } : relief;
     if (info.hasOcean) continents = s;
   }
-  let finalDensity = terrain;
+  // 1.3: composição modular (união/interseção/subtração/mistura) antes das cavernas, que atravessam todos os componentes.
+  const composed = (p.components ?? []).some((c) => c.enabled) ? composeComponents(terrain, p.components, id) : null;
+  let finalDensity = composed ? composed.density : terrain;
   if (p.caves) {
     const cxz = round6(64 / p.caveScale);
     const cave = { type: 'minecraft:add', argument1: { type: 'minecraft:abs', argument: { type: 'minecraft:noise', noise: `${id}_caves`, xz_scale: cxz, y_scale: round6(cxz * 1.5) } }, argument2: round6(-p.caveThreshold) };
     // Sem cavernas na camada de bedrock (min_y..min_y+8).
     const floorGuard = { type: 'minecraft:y_clamped_gradient', from_y: p.minY, to_y: p.minY + 8, from_value: 1, to_value: 0 };
-    finalDensity = { type: 'minecraft:min', argument1: terrain, argument2: { type: 'minecraft:add', argument1: cave, argument2: floorGuard } };
+    finalDensity = { type: 'minecraft:min', argument1: finalDensity, argument2: { type: 'minecraft:add', argument1: cave, argument2: floorGuard } };
   }
   const gens = p.caveGenerators.filter((g) => g.enabled);
   const extraNoises: Record<string, unknown> = {};
@@ -538,6 +569,7 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
     type: 'minecraft:sequence',
     sequence: [
       bedrock,
+      ...(p.surfaceRules ?? []),
       cond(depth(0), layer(p.surfaceBlock, false)),
       ...(p.subsurfaceDepth > 0 ? [cond(depth(p.subsurfaceDepth), layer(p.subsurfaceBlock, true))] : []),
       ...deep,
@@ -547,6 +579,7 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
     type: 'minecraft:sequence',
     sequence: [
       bedrock,
+      ...(p.surfaceRules ?? []),
       ...(info.hasOcean ? [[0, false], ...(p.subsurfaceDepth > 0 ? [[p.subsurfaceDepth, true]] : [])].map(([d, st]) =>
         cond(depth(d as number), cond({ type: 'minecraft:not', invert: aboveBeach(st as boolean) }, { type: 'minecraft:sequence', sequence: [cond(aboveWater(st as boolean), block(p.beachBlock)), block(p.seabedBlock)] }))) : []),
       ...active.map((l) => layerRule(l, depth, (p.caves || p.caveGenerators.some((g) => g.enabled)) && info.shape !== 'floating', `${ns}:${path}`)),
@@ -605,6 +638,7 @@ export function generateTerrain(type: TerrainPresetType, dimensionId: string, p:
   for (const l of active) for (const [part, scale] of layerNoises(l)) out[`data/${ns}/worldgen/noise/${layerNoiseName(path, l.id, part)}.json`] = { firstOctave: octaveOf(scale), amplitudes: [...LAYER_NOISE_AMPLITUDES] };
   if (climate) for (const s of ['temperature', 'humidity']) out[`data/${ns}/worldgen/noise/${path}_${s}.json`] = { firstOctave: -6, amplitudes: [1, 1, 0.5] };
   if (adv) for (const s of ['erosion', 'weirdness']) out[`data/${ns}/worldgen/noise/${path}_${s}.json`] = { ...CLIMATE_NOISE_DEF, amplitudes: [...CLIMATE_NOISE_DEF.amplitudes] };
+  for (const [k, v] of Object.entries(composed?.noises ?? {})) { const r = parseRL(k); out[`data/${r.namespace}/worldgen/noise/${r.path}.json`] = v; }
   for (const [k, v] of Object.entries(reliefNoises)) out[`data/${ns}/worldgen/noise/${k}.json`] = v;
   for (const [k, v] of Object.entries(reliefFns)) out[`data/${ns}/worldgen/density_function/${k}.json`] = v;
   out[`data/${ns}/worldgen/noise_settings/${path}.json`] = noiseSettings;

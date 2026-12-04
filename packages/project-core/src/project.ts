@@ -72,7 +72,7 @@ export function parseProject(text: string): Project {
     t.params = { ...defaults, ...supplied } as TerrainParams;
     for (const key of ['aquifer', 'climate'] as const) t.params[key] = { ...defaults[key], ...(isObject(t.params[key]) ? t.params[key] : {}) } as never;
     for (const axis of ['temperature', 'humidity', 'erosion', 'weirdness'] as const) t.params.climate[axis] = { ...defaults.climate[axis], ...(isObject(t.params.climate[axis]) ? t.params.climate[axis] : {}) };
-    for (const key of ['layers', 'relief', 'caveGenerators', 'undergroundBiomes', 'extraBiomes'] as const) if (!Array.isArray(t.params[key])) t.params[key] = [];
+    for (const key of ['layers', 'relief', 'caveGenerators', 'undergroundBiomes', 'extraBiomes', 'components', 'surfaceRules'] as const) if (!Array.isArray(t.params[key])) t.params[key] = [];
     if (!isObject(t.params.dimensionType)) t.params.dimensionType = {}; }
   p.formatVersion = PROJECT_FORMAT_VERSION;
   return p;

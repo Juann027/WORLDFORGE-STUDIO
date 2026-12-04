@@ -50,7 +50,7 @@ describe('0.4 terreno, biomas e importação', () => {
     expect(JSON.parse(res['data/mymod/worldgen/noise_settings/void.json'])).toEqual(ns);
     expect(Object.keys(res).filter((k) => k.includes('mymod'))).toHaveLength(3); // nada gerado para a importada
     const wg = analyzeWorldgen(r.project);
-    expect(wg.find((w) => w.kind === 'density_function')!.unsupported.length).toBe(1);
+    expect(wg.find((w) => w.kind === 'density_function')!.editable).toContain('(grafo de density function)'); // 1.3: editável pelo grafo (antes: só preservada)
     expect(wg.find((w) => w.kind === 'dimension')!.editable).toContain('generator.biome_source.biome');
     expect(validateProject(r.project).filter((i) => i.level === 'error')).toEqual([]);
     expect(JSON.parse(String(aiContextExport(r.project)['manifest.json'])).ids.importedDimensions).toEqual(['mymod:void']);

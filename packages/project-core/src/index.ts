@@ -14,3 +14,6 @@ export * from './mobSpawns';
 export * from './underground';
 export * from './worldgenCreation';
 export * from './calamidadeAddon';
+export * from './nativeWorldgen';
+export * from './worldgenPatch';
+export * from './worldgenContext';

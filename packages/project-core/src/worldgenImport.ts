@@ -1,7 +1,7 @@
 import { DIMENSION_TYPE_FIELDS, isObject, stringifyResource } from '@worldforge/worldgen';
 import { sha256 } from './sha256';
 import { getPath } from './biomes';
-import { IMPORTED_PRESET, type DimensionDef, type Project } from './schema';
+import { IMPORTED_PRESET, type AssetOrigin, type DimensionDef, type Project } from './schema';
 
 /** Tipos de recurso de worldgen reconhecidos na importação (datapacks, JARs e pastas de código-fonte). */
 export type WorldgenKind = 'dimension' | 'dimension_type' | 'biome' | 'noise_settings' | 'density_function' | 'noise' | 'configured_feature' | 'placed_feature' | 'structure' | 'structure_set' | 'configured_carver' | 'processor_list' | 'template_pool' | 'worldgen_other';
@@ -39,7 +39,7 @@ export function analyzeWorldgen(p: Project): WorldgenEntry[] {
     if (!k) continue;
     const editable = (EDITABLE_FIELDS[k.kind] ?? []).filter((f) => getPath(json, f.key) !== undefined).map((f) => f.key.join('.'));
     const unsupported: string[] = [];
-    if (k.kind === 'biome') editable.push('temperature', 'downfall', 'effects.*'), unsupported.push('features/spawners/carvers: preservados, sem editor visual');
+    if (k.kind === 'biome') editable.push('temperature', 'downfall', 'effects.*', 'features[etapa]', 'carvers', 'spawners', 'spawn_costs');
     else if (k.kind === 'dimension') {
       const gen = getPath(json, ['generator', 'type']);
       if (gen !== 'minecraft:noise') unsupported.push(`gerador ${String(gen)}: preservado, sem preview`);
@@ -47,7 +47,13 @@ export function analyzeWorldgen(p: Project): WorldgenEntry[] {
       if (bs === 'minecraft:multi_noise' && Array.isArray(getPath(json, ['generator', 'biome_source', 'biomes']))) editable.push('generator.biome_source.biomes[].biome');
       else if (bs === 'minecraft:fixed') editable.push('generator.biome_source.biome');
       else if (bs) unsupported.push(`biome_source ${String(bs)}: preservado`);
-    } else if (k.kind === 'noise_settings') unsupported.push('noise_router e surface_rule: preservados, sem editor visual');
+    } else if (k.kind === 'noise_settings') {
+      editable.push('noise_router.final_density (componentes + grafo)', 'surface_rule (árvore)');
+      for (const f of ['temperature', 'vegetation', 'continents', 'erosion', 'depth', 'ridges', 'initial_density_without_jaggedness', 'barrier', 'fluid_level_floodedness', 'fluid_level_spread', 'lava', 'vein_toggle', 'vein_ridged', 'vein_gap'])
+        if (typeof getPath(json, ['noise_router', f]) === 'object') editable.push(`noise_router.${f} (grafo)`);
+    } else if (k.kind === 'density_function') editable.push('(grafo de density function)');
+    else if (k.kind === 'configured_carver') editable.push('config.* (carver)');
+    else if (k.kind === 'placed_feature') editable.push('placement (frequência)');
     else if (!EDITABLE_FIELDS[k.kind]) unsupported.push(`${k.kind}: preservado verbatim, sem editor visual`);
     out.push({ path, ...k, editable, unsupported, thirdParty: !!p.resourceOrigins?.[path] });
   }
@@ -94,3 +100,31 @@ export function importedDimensionResources(p: Project, sourcePath: string): { di
     external,
   };
 }
+
+// ---------------------------------------------------------------- 1.3 linha de base nativa
+/** Original de um recurso importado: texto exato (para exportar byte a byte quando inalterado) e hashes. */
+export interface NativeBaselineEntry {
+  source: string;
+  origin: AssetOrigin;
+  /** sha256 semântico = sha256(stringifyResource(JSON.parse(text))) — compara com o recurso atual. */
+  sha256: string;
+  /** sha256 dos bytes originais (o arquivo do consumidor, se intocado, tem este hash). */
+  bytesSha256: string;
+  text: string;
+}
+export type NativeBaseline = Record<string, NativeBaselineEntry>;
+
+export const baselineOf = (p: Project): NativeBaseline => ((p as { nativeBaseline?: NativeBaseline }).nativeBaseline ?? {});
+
+/** Registra o original de um JSON importado (chamado por importEntries). Reimportar substitui a linha de base. */
+export function recordBaseline(p: Project, path: string, text: string, json: unknown, source: string, origin: AssetOrigin): void {
+  const b = ((p as { nativeBaseline?: NativeBaseline }).nativeBaseline ??= {});
+  b[path] = { source, origin, sha256: resourceSha(json), bytesSha256: sha256(text), text };
+}
+
+/** Recurso inalterado desde a importação → o texto original é exportado (byte a byte). */
+export function unchangedNativeText(p: Project, path: string, value: unknown): string | null {
+  const b = baselineOf(p)[path];
+  return b && resourceSha(value) === b.sha256 ? b.text : null;
+}
+
