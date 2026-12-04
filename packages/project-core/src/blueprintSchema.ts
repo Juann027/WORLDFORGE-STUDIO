@@ -66,8 +66,15 @@ const biome = object({
     ...Object.fromEntries(BIOME_FIELDS.filter((f) => f.type === 'color').map((f) => [f.key[1], rgb])),
     grass_color_modifier: { enum: ['none', 'dark_forest', 'swamp'] },
     mood_sound: object({ sound: string, tick_delay: number, block_search_extent: number, offset: number }),
+    // 1.3: som, música e partículas (opções da partícula = JSON nativo do ParticleType)
+    ambient_sound: string,
+    additions_sound: object({ sound: string, tick_chance: { ...number, minimum: 0, maximum: 1 } }),
+    music: object({ sound: string, min_delay: number, max_delay: number, replace_current_music: { type: 'boolean' } }),
+    particle: object({ options: { type: 'object', required: ['type'] }, probability: { ...number, minimum: 0, maximum: 1 } }),
   }),
   features: { type: 'array', maxItems: 11, items: { type: 'array', maxItems: 128, items: string } },
+  carvers: object({ air: { type: 'array', maxItems: 64, items: string }, liquid: { type: 'array', maxItems: 64, items: string } }),
+  spawn_costs: { type: 'object' },
 });
 export const valueSchemas: Record<Kind, Schema> = { ...structuredClone(fields), biome, calamidade_scene: object(sceneProperties) };
 valueSchemas.dimension.properties.dimensionType = dimensionType;

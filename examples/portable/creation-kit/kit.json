@@ -759,6 +759,101 @@
               }
             },
             "additionalProperties": false
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "kind": {
+                  "enum": [
+                    "valleys",
+                    "ground",
+                    "floating",
+                    "band",
+                    "mountains",
+                    "overhangs",
+                    "caverns",
+                    "native"
+                  ]
+                },
+                "combine": {
+                  "enum": [
+                    "add",
+                    "union",
+                    "intersect",
+                    "subtract",
+                    "blend"
+                  ]
+                },
+                "weight": {
+                  "type": "number"
+                },
+                "baseY": {
+                  "type": "number"
+                },
+                "yMin": {
+                  "type": "number"
+                },
+                "yMax": {
+                  "type": "number"
+                },
+                "falloff": {
+                  "type": "number"
+                },
+                "scale": {
+                  "type": "number"
+                },
+                "verticalScale": {
+                  "type": "number"
+                },
+                "amplitude": {
+                  "type": "number"
+                },
+                "density": {
+                  "type": "number"
+                },
+                "frequency": {
+                  "type": "number"
+                },
+                "noise": {
+                  "type": "string"
+                },
+                "json": {}
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "enabled",
+                "kind",
+                "combine",
+                "baseY",
+                "yMin",
+                "yMax",
+                "falloff",
+                "scale",
+                "verticalScale",
+                "amplitude",
+                "density",
+                "frequency",
+                "noise"
+              ]
+            },
+            "maxItems": 256
+          },
+          "surfaceRules": {
+            "type": "array",
+            "items": {},
+            "maxItems": 256
           }
         },
         "additionalProperties": false
@@ -830,7 +925,9 @@
               "shift": 0
             }
           },
-          "dimensionType": {}
+          "dimensionType": {},
+          "components": [],
+          "surfaceRules": []
         },
         "presets": {
           "worldforge:ocean_islands": {},
@@ -949,6 +1046,56 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "ambient_sound": {
+                "type": "string"
+              },
+              "additions_sound": {
+                "type": "object",
+                "properties": {
+                  "sound": {
+                    "type": "string"
+                  },
+                  "tick_chance": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "additionalProperties": false
+              },
+              "music": {
+                "type": "object",
+                "properties": {
+                  "sound": {
+                    "type": "string"
+                  },
+                  "min_delay": {
+                    "type": "number"
+                  },
+                  "max_delay": {
+                    "type": "number"
+                  },
+                  "replace_current_music": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "particle": {
+                "type": "object",
+                "properties": {
+                  "options": {
+                    "type": "object",
+                    "properties": {}
+                  },
+                  "probability": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "additionalProperties": false
@@ -963,6 +1110,30 @@
                 "type": "string"
               }
             }
+          },
+          "carvers": {
+            "type": "object",
+            "properties": {
+              "air": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "liquid": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "spawn_costs": {
+            "type": "object",
+            "properties": {}
           }
         },
         "additionalProperties": false
@@ -1900,6 +2071,104 @@
         "structures": []
       }
     },
+    "calamidade_scene": {
+      "values": {
+        "type": "object",
+        "properties": {
+          "dimension": {
+            "type": "string",
+            "maxLength": 240,
+            "pattern": "^[a-z0-9_.-]+:[a-z0-9_-]+(?:[./-][a-z0-9_-]+)*$"
+          },
+          "color": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777215
+          },
+          "skyTop": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777215
+          },
+          "horizon": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777215
+          },
+          "stars": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6000
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 4,
+            "maximum": 2400
+          },
+          "radius": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 32
+          },
+          "crater": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8
+          },
+          "sky": {
+            "type": "boolean"
+          },
+          "light": {
+            "type": "boolean"
+          },
+          "fog": {
+            "type": "boolean"
+          },
+          "worldEvent": {
+            "type": "boolean"
+          },
+          "boss": {
+            "type": "boolean"
+          },
+          "geometry": {
+            "type": "string",
+            "maxLength": 240,
+            "pattern": "^(?:[a-z0-9_-]+:geo/[a-z0-9_-]+(?:[./-][a-z0-9_-]+)*\\.geo\\.json)?$"
+          },
+          "texture": {
+            "type": "string",
+            "maxLength": 240,
+            "pattern": "^(?:[a-z0-9_-]+:textures/[a-z0-9_-]+(?:[./-][a-z0-9_-]+)*\\.png)?$"
+          },
+          "modelMode": {
+            "type": "string",
+            "enum": [
+              "sky",
+              "cinematic"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "defaults": {
+        "dimension": "minecraft:overworld",
+        "color": 7985407,
+        "skyTop": 1451594,
+        "horizon": 9858979,
+        "stars": 1200,
+        "duration": 120,
+        "radius": 8,
+        "crater": 0,
+        "sky": false,
+        "light": true,
+        "fog": false,
+        "worldEvent": false,
+        "boss": false,
+        "geometry": "",
+        "texture": "",
+        "modelMode": "sky"
+      }
+    },
     "piece": {
       "values": {
         "type": "object",
@@ -2069,6 +2338,413 @@
       }
     }
   },
+  "patch": {
+    "format": "worldforge-patch",
+    "version": 1,
+    "envelope": "{format:\"worldforge-patch\",version:1,description?,base?:{\"<resource>\":\"<sha256 do contexto>\"},ops:[…]}",
+    "resource": "data/<ns>/…/<id>.json ou @kind/ns:id (kind = biome|placed_feature|configured_feature|noise_settings|density_function|noise|configured_carver|dimension|dimension_type; @tag/<registry>/ns:id)",
+    "path": "lista de chaves/índices ou JSON Pointer \"/a/0/b\"",
+    "ops": {
+      "set": "{resource,path,value}",
+      "remove": "{resource,path}",
+      "insert": "{resource,path(lista),index?,value}",
+      "scale": "{resource,path,factor} (inteiros arredondados; Int/FloatProviders escalados)",
+      "create": "{resource,value}",
+      "delete": "{resource}",
+      "frequency": "{feature:\"ns:id\"|resource,factor} — count/noise_threshold_count/noise_based_count/rarity_filter da placed_feature",
+      "feature.add": "{biome,feature,step?(nome|0..10, padrão vegetal_decoration),index?}",
+      "feature.remove": "{biome,feature,step?}",
+      "feature.move": "{biome,feature,to,step?}",
+      "carver.add": "{biome,carver,carving?:air|liquid}",
+      "carver.remove": "{biome,carver}",
+      "carver.create": "{id:\"ns:nome\",carverDef:{type,probability,minY,maxY,yScale,lavaLevel,replaceable,…}}",
+      "component.add": "{dimension|resource(noise_settings),component:{kind,id?,yMin,yMax,baseY,scale,amplitude,density,frequency,falloff,verticalScale,noise?},combine?:union|intersect|subtract|blend|add,weight?}",
+      "component.set": "gerada: {dimension,component:{id,…campos}}; importada: {dimension|resource,path(na final_density),value}",
+      "component.remove": "gerada: {dimension,id}; importada: {dimension|resource,path}",
+      "surface.insert": "{dimension|resource,path?(sequência),index,template?,params?|value(regra nativa)}",
+      "surface.remove": "{…,path?,index}",
+      "surface.move": "{…,path?,index,to}",
+      "params": "{dimension (gerada),value:{campo:valor}}"
+    },
+    "componentKinds": [
+      "ground",
+      "floating",
+      "band",
+      "mountains",
+      "valleys",
+      "overhangs",
+      "caverns",
+      "native"
+    ],
+    "combineOps": [
+      "union",
+      "intersect",
+      "subtract",
+      "blend",
+      "add"
+    ],
+    "surfaceTemplates": [
+      "floor",
+      "subsurface",
+      "ceiling",
+      "underwater_floor",
+      "height_band",
+      "biome",
+      "noise",
+      "steep",
+      "gradient"
+    ],
+    "decorationSteps": [
+      "raw_generation",
+      "lakes",
+      "local_modifications",
+      "underground_structures",
+      "surface_structures",
+      "strongholds",
+      "underground_ores",
+      "underground_decoration",
+      "fluid_springs",
+      "vegetal_decoration",
+      "top_layer_modification"
+    ],
+    "carverTypes": [
+      "minecraft:cave",
+      "minecraft:nether_cave",
+      "minecraft:canyon"
+    ]
+  },
+  "advanced": {
+    "componentDefaults": {
+      "ground": {
+        "combine": "union",
+        "baseY": 64,
+        "yMin": -64,
+        "yMax": 320,
+        "falloff": 24,
+        "scale": 256,
+        "verticalScale": 1,
+        "amplitude": 24,
+        "density": 0,
+        "frequency": 3,
+        "noise": ""
+      },
+      "floating": {
+        "combine": "union",
+        "baseY": 190,
+        "yMin": 148,
+        "yMax": 236,
+        "falloff": 24,
+        "scale": 96,
+        "verticalScale": 1,
+        "amplitude": 1,
+        "density": -0.1,
+        "frequency": 3,
+        "noise": ""
+      },
+      "band": {
+        "combine": "union",
+        "baseY": 120,
+        "yMin": 100,
+        "yMax": 140,
+        "falloff": 8,
+        "scale": 128,
+        "verticalScale": 0.5,
+        "amplitude": 1,
+        "density": 0.3,
+        "frequency": 2,
+        "noise": ""
+      },
+      "mountains": {
+        "combine": "union",
+        "baseY": 90,
+        "yMin": -64,
+        "yMax": 320,
+        "falloff": 32,
+        "scale": 512,
+        "verticalScale": 1,
+        "amplitude": 96,
+        "density": 0,
+        "frequency": 4,
+        "noise": ""
+      },
+      "valleys": {
+        "combine": "intersect",
+        "baseY": 64,
+        "yMin": -64,
+        "yMax": 320,
+        "falloff": 16,
+        "scale": 384,
+        "verticalScale": 1,
+        "amplitude": 40,
+        "density": 0.15,
+        "frequency": 2,
+        "noise": ""
+      },
+      "overhangs": {
+        "combine": "union",
+        "baseY": 80,
+        "yMin": 40,
+        "yMax": 140,
+        "falloff": 24,
+        "scale": 64,
+        "verticalScale": 2,
+        "amplitude": 1.2,
+        "density": 0,
+        "frequency": 3,
+        "noise": ""
+      },
+      "caverns": {
+        "combine": "intersect",
+        "baseY": 20,
+        "yMin": -48,
+        "yMax": 48,
+        "falloff": 12,
+        "scale": 96,
+        "verticalScale": 1.5,
+        "amplitude": 1,
+        "density": 0.25,
+        "frequency": 2,
+        "noise": ""
+      },
+      "native": {
+        "combine": "union",
+        "baseY": 0,
+        "yMin": 0,
+        "yMax": 0,
+        "falloff": 0,
+        "scale": 1,
+        "verticalScale": 1,
+        "amplitude": 1,
+        "density": 0,
+        "frequency": 1,
+        "noise": "",
+        "json": 0
+      }
+    },
+    "surfaceTemplates": {
+      "floor": "Superfície do solo (bloco do topo)",
+      "subsurface": "Camada sob a superfície (profundidade variável)",
+      "ceiling": "Teto / face inferior de ilhas e saliências",
+      "underwater_floor": "Fundo sob a água",
+      "height_band": "Material por altura (faixa Y)",
+      "biome": "Material por bioma",
+      "noise": "Material por ruído (manchas)",
+      "steep": "Encostas íngremes",
+      "gradient": "Transição gradual em Y (ex.: deepslate)"
+    },
+    "densityTypes": [
+      {
+        "type": "minecraft:constant",
+        "args": [
+          "argument:number"
+        ]
+      },
+      {
+        "type": "minecraft:add",
+        "args": [
+          "argument1:density",
+          "argument2:density"
+        ]
+      },
+      {
+        "type": "minecraft:mul",
+        "args": [
+          "argument1:density",
+          "argument2:density"
+        ]
+      },
+      {
+        "type": "minecraft:min",
+        "args": [
+          "argument1:density",
+          "argument2:density"
+        ]
+      },
+      {
+        "type": "minecraft:max",
+        "args": [
+          "argument1:density",
+          "argument2:density"
+        ]
+      },
+      {
+        "type": "minecraft:abs",
+        "args": [
+          "argument:density"
+        ]
+      },
+      {
+        "type": "minecraft:square",
+        "args": [
+          "argument:density"
+        ]
+      },
+      {
+        "type": "minecraft:cube",
+        "args": [
+          "argument:density"
+        ]
+      },
+      {
+        "type": "minecraft:half_negative",
+        "args": [
+          "argument:density"
+        ]
+      },
+      {
+        "type": "minecraft:quarter_negative",
+        "args": [
+          "argument:density"
+        ]
+      },
+      {
+        "type": "minecraft:squeeze",
+        "args": [
+          "argument:density"
+        ]
+      },
+      {
+        "type": "minecraft:clamp",
+        "args": [
+          "input:density",
+          "min:number",
+          "max:number"
+        ]
+      },
+      {
+        "type": "minecraft:y_clamped_gradient",
+        "args": [
+          "from_y:int",
+          "to_y:int",
+          "from_value:number",
+          "to_value:number"
+        ]
+      },
+      {
+        "type": "minecraft:range_choice",
+        "args": [
+          "input:density",
+          "min_inclusive:number",
+          "max_exclusive:number",
+          "when_in_range:density",
+          "when_out_of_range:density"
+        ]
+      },
+      {
+        "type": "minecraft:noise",
+        "args": [
+          "noise:noise",
+          "xz_scale:number",
+          "y_scale:number"
+        ]
+      },
+      {
+        "type": "minecraft:shifted_noise",
+        "args": [
+          "noise:noise",
+          "xz_scale:number",
+          "y_scale:number",
+          "shift_x:density",
+          "shift_y:density",
+          "shift_z:density"
+        ]
+      },
+      {
+        "type": "minecraft:shift_a",
+        "args": [
+          "argument:noise"
+        ]
+      },
+      {
+        "type": "minecraft:shift_b",
+        "args": [
+          "argument:noise"
+        ]
+      },
+      {
+        "type": "minecraft:shift",
+        "args": [
+          "argument:noise"
+        ]
+      },
+      {
+        "type": "minecraft:old_blended_noise",
+        "args": [
+          "xz_scale:number",
+          "y_scale:number",
+          "xz_factor:number",
+          "y_factor:number",
+          "smear_scale_multiplier:number"
+        ]
+      },
+      {
+        "type": "minecraft:weird_scaled_sampler",
+        "args": [
+          "input:density",
+          "noise:noise",
+          "rarity_value_mapper:enum"
+        ]
+      },
+      {
+        "type": "minecraft:end_islands",
+        "args": []
+      },
+      {
+        "type": "minecraft:spline",
+        "args": [
+          "spline:spline"
+        ]
+      },
+      {
+        "type": "minecraft:interpolated",
+        "args": [
+          "argument:density"
+        ]
+      },
+      {
+        "type": "minecraft:flat_cache",
+        "args": [
+          "argument:density"
+        ]
+      },
+      {
+        "type": "minecraft:cache_2d",
+        "args": [
+          "argument:density"
+        ]
+      },
+      {
+        "type": "minecraft:cache_once",
+        "args": [
+          "argument:density"
+        ]
+      },
+      {
+        "type": "minecraft:cache_all_in_cell",
+        "args": [
+          "argument:density"
+        ]
+      },
+      {
+        "type": "minecraft:blend_alpha",
+        "args": []
+      },
+      {
+        "type": "minecraft:blend_offset",
+        "args": []
+      },
+      {
+        "type": "minecraft:blend_density",
+        "args": [
+          "argument:density"
+        ]
+      },
+      {
+        "type": "minecraft:beardifier",
+        "args": []
+      }
+    ]
+  },
   "context": {
     "dimension": [
       "demo:islands"
@@ -2079,6 +2755,7 @@
     "spawn": [],
     "structure": [],
     "structure_set": [],
+    "calamidade_scene": [],
     "piece": [],
     "pool": []
   },

@@ -134,3 +134,27 @@ describe('Inverted Realm — aplicação segura no consumidor', () => {
     expect(planApply(pkg, consumer).conflicts.length).toBe(1);
   });
 });
+
+describe('Inverted Realm — MCP', () => {
+  it('contexto, componentes e patch cirúrgico via MCP (escrita opt-in + sha esperado)', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { createMcp } = await import('../../../apps/editor/server/mcp');
+    const ws = mkdtempSync(join(tmpdir(), 'wfws-')), home = mkdtempSync(join(tmpdir(), 'wfh-'));
+    process.env.WF_HOME = home; process.env.WF_WORKSPACE = ws; process.env.WF_MCP_WRITE = '1';
+    mkdirSync(join(ws, 'projects', 'inverted_realm'), { recursive: true });
+    writeFileSync(join(ws, 'projects', 'inverted_realm', 'worldforge.project.json'), serializeProject(load()));
+    const mcp = createMcp('/nao-usado'); let id = 0;
+    const call = async (name: string, args: Record<string, unknown>) => ((await mcp.handle({ id: ++id, method: 'tools/call', params: { name, arguments: args } })) as { result: { isError: boolean; structuredContent: any } }).result;
+    const comps = (await call('get_terrain_components', { project: 'inverted_realm', dimension: 'respectcraft:inverted_realm' })).structuredContent;
+    expect(comps.components.map((c: { kind: string }) => c.kind)).toEqual(['ground', 'floating']);
+    const ctx = (await call('get_worldgen_context', { project: 'inverted_realm', targets: ['@placed_feature/respectcraft:twisted_trees'] })).structuredContent;
+    const sha = ctx.resources.find((x: { role: string }) => x.role === 'target').sha256;
+    const r = await call('apply_worldgen_patch', { project: 'inverted_realm', expectedSha256: ctx.projectSha256, patch: { format: 'worldforge-patch', version: 1, base: { '@placed_feature/respectcraft:twisted_trees': sha }, ops: [{ op: 'frequency', feature: 'respectcraft:twisted_trees', factor: 1.2 }] } });
+    expect(r.isError, JSON.stringify(r)).toBe(false);
+    expect(r.structuredContent.touched).toEqual([TREES]);
+    const mod = (await call('list_native_resources', { project: 'inverted_realm', status: 'modified' })).structuredContent;
+    expect((mod.items ?? mod).map((x: { path: string }) => x.path)).toEqual([TREES]);
+    delete process.env.WF_MCP_WRITE;
+  });
+});

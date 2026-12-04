@@ -17,6 +17,8 @@ const types = {
   pool: 'PoolDef',
 };
 function schema(t) {
+  // JSON nativo verbatim (surface rules, density functions): qualquer valor.
+  if (t.flags & (ts.TypeFlags.Unknown | ts.TypeFlags.Any)) return {};
   if (t.flags & ts.TypeFlags.Boolean) return { type: 'boolean' };
   if (t.isUnion()) {
     const parts = t.types.filter((x) => !(x.flags & ts.TypeFlags.Undefined));

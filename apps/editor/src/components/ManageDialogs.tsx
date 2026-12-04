@@ -133,7 +133,7 @@ export function ApplyDialog({ onClose }: { onClose: () => void }) {
   const ed = useEditor();
   const [consumers, setConsumers] = useState<ConsumerInfo[]>([]);
   const [consumer, setConsumer] = useState('');
-  const [kind, setKind] = useState<'ai' | 'delta'>('delta');
+  const [kind, setKind] = useState<'ai' | 'delta' | 'modified'>('delta');
   const [allowRemove, setAllowRemove] = useState(false);
   const [adopt, setAdopt] = useState<Record<string, string>>({});
   const [plan, setPlan] = useState<CompactPlan | null>(null);
@@ -149,7 +149,7 @@ export function ApplyDialog({ onClose }: { onClose: () => void }) {
       <p className="hint">Usa o projeto SALVO no workspace{ed.dirty ? ' — há alterações não salvas (Ctrl+S antes)' : ''}. Só recursos data/ e assets/ (nunca Java); conflito interrompe antes de escrever; backup em <code>.worldforge/</code> do consumidor; nada de commit/push.</p>
       <div className="row">
         <label className="inline">Consumidor<select value={consumer} onChange={(e) => setConsumer(e.target.value)}><option value="">—</option>{consumers.map((c) => <option key={c.name} value={c.name}>{c.name} · {c.path}</option>)}</select></label>
-        <label className="inline">Pacote<select value={kind} onChange={(e) => setKind(e.target.value as 'ai' | 'delta')}><option value="delta">Delta (base → atual)</option><option value="ai">AI Context (completo)</option></select></label>
+        <label className="inline">Pacote<select value={kind} onChange={(e) => setKind(e.target.value as 'ai' | 'delta' | 'modified')}><option value="delta">Delta (base → atual)</option><option value="ai">AI Context (completo)</option></select></label>
         <label className="inline" title="Sem isto, operações REMOVE do Delta bloqueiam a aplicação"><input type="checkbox" checked={allowRemove} onChange={(e) => setAllowRemove(e.target.checked)} /> autorizar exclusões</label>
         <button disabled={!consumer} onClick={() => act(async () => setPlan(await workspace.planApply(req)))}>Planejar</button>
         <button disabled={!consumer} onClick={() => confirm("Recuperar aplicação interrompida?") && act(async () => { await workspace.recover(consumer); setPlan(null); ed.notify("Recuperação concluída."); })}>Recuperar</button>

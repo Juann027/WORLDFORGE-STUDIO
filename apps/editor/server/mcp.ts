@@ -6,14 +6,14 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileS
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkedPath } from '../../../packages/project-core/src/node/apply';
-import { MODULE_IDS, diffValues, importEntries, isTerrainDimension, parseProject, projectBiomes, serializeProject, validateProject, type Project } from '@worldforge/project-core';
+import { applyWorldgenPatch, changeSet, worldgenContext, densityComponentsOf, PATCH_SCHEMA, MODULE_IDS, diffValues, importEntries, isTerrainDimension, parseProject, projectBiomes, serializeProject, validateProject, type Project } from '@worldforge/project-core';
 import { applyFor, buildPackage, compactPlan, loadProject, planFor } from './projectService';
 import { listCatalogs, listMods, searchCatalog, getContent, modSummary, refreshCatalog, validateRefs, configuredBridge, instances, catalogStatus, type Search, type Reference } from './catalog';
 import { CREATE_KINDS, createWorldgen, withCatalog, issues, catalogIssues } from './worldgenWorkflow';
 import { CONTENT_KINDS, type ContentKind } from '@worldforge/project-core';
 import { readUserConfig, resolveWorkspace, shaHex, writeProjectChecked } from './workspaceCore';
 
-const VERSION = '1.1.0';
+const VERSION = '1.3.0';
 const MAX_TEXT = 16 * 1024;
 type Json = Record<string, unknown>;
 type Tool = { name: string; description: string; write?: boolean; inputSchema: Json; run: (a: Json) => unknown };
@@ -145,13 +145,40 @@ export function createMcp(repoRoot: string) {
       const sha = writeProjectChecked(l.dir, serializeProject(saved), l.sha256);
       return { revision: saved.meta.revision, sha256: sha, assets: Object.keys(r.binaries).map((p) => ({ path: p, sha256: shaHex(r.binaries[p]).slice(0, 16), bytes: r.binaries[p].length })), warnings: r.warnings };
     } },
+    // 1.3 Advanced Worldgen: contexto compacto, procedência nativa e patches cirúrgicos (sem acesso ao mod consumidor).
+    { name: 'list_native_resources', description: 'Procedência de cada recurso de worldgen: native (importado intacto), modified, added, generated, removed; campos editáveis e preservados. status filtra.', inputSchema: obj({ project: PROJECT, status: { type: 'string', enum: ['native', 'modified', 'added', 'generated', 'removed'] } }, ['project']), run: (a) => {
+      const l = loadProject(root(), a.project as string);
+      return changeSet(l.project).filter((c) => !a.status || c.status === a.status).map((c) => ({ path: c.path, status: c.status, kind: c.kind, id: c.id, editable: c.editable.slice(0, 8), preserved: c.preserved }));
+    } },
+    { name: 'get_worldgen_context', description: 'Contexto compacto para editar worldgen: só os alvos + dependências do projeto (sha256 de base, procedência, componentes de terreno) e o esquema do worldforge-patch. targets: dimension:<id> | biome:<id> | @kind/ns:id | data/…json.', inputSchema: obj({ project: PROJECT, targets: { type: 'array', minItems: 1, maxItems: 16, items: { type: 'string' } }, depth: { type: 'integer', minimum: 0, maximum: 4 } }, ['project', 'targets']), run: (a) => {
+      const l = loadProject(root(), a.project as string);
+      return { projectSha256: l.sha256, ...worldgenContext(l.project, a.targets as string[], { depth: a.depth as number | undefined, maxBytes: 60_000 }) };
+    } },
+    { name: 'get_terrain_components', description: 'Componentes de terreno da final_density de uma dimensão (importada: ramos nativos com caminhos e parâmetros; gerada: lista do preset).', inputSchema: obj({ project: PROJECT, dimension: str('ID da dimensão') }, ['project', 'dimension']), run: (a) => densityComponentsOf(loadProject(root(), a.project as string).project, a.dimension as string) },
+    { name: 'apply_worldgen_patch', write: true, description: 'Aplica um worldforge-patch (edição cirúrgica: set/scale/frequency/feature.*/carver.*/component.*/surface.*). Exige expectedSha256. Só os recursos citados mudam; rejeita conflito de base e novos erros de validação. dryRun=true mostra as mudanças.', inputSchema: obj({ project: PROJECT, expectedSha256: str('sha256 atual do projeto', { pattern: '^[0-9a-f]{64}$' }), patch: { type: 'object', description: JSON.stringify(PATCH_SCHEMA.ops).slice(0, 900) }, dryRun: { type: 'boolean' } }, ['project', 'expectedSha256', 'patch']), run: (a) => {
+      const l = loadProject(root(), a.project as string);
+      if (l.sha256 !== a.expectedSha256) throw new Error(`conflito: projeto mudou (sha256 atual ${l.sha256}); releia antes de alterar`);
+      const r = applyWorldgenPatch(l.project, a.patch);
+      const errs = (p: Project) => validateProject(p).filter((i) => i.level === 'error').map((i) => `${i.path}: ${i.message}`);
+      const before = new Set(errs(l.project)), added = errs(r.project).filter((e) => !before.has(e));
+      if (added.length) throw new Error(`patch criaria erros de validação:\n- ${added.slice(0, 10).join('\n- ')}`);
+      const changes = r.changes.slice(0, 40).map((c) => ({ op: c.op, resource: c.resource, path: c.path.join('.'), before: JSON.stringify(c.before ?? null).slice(0, 120), after: JSON.stringify(c.after ?? null).slice(0, 120) }));
+      if (a.dryRun) return { dryRun: true, touched: r.touched, changes, warnings: r.warnings };
+      const saved = { ...r.project, meta: { ...r.project.meta, revision: l.project.meta.revision + 1 } };
+      return { revision: saved.meta.revision, sha256: writeProjectChecked(l.dir, serializeProject(saved), l.sha256), touched: r.touched, changes, warnings: r.warnings };
+    } },
+    { name: 'export_modified', description: 'Gera em exports/<id>/modified o pacote só com recursos modificados/adicionados/removidos vs. o original importado (formato Delta; aplicável com plan_apply kind=modified).', inputSchema: obj({ project: PROJECT }, ['project']), run: (a) => {
+      const pkg = buildPackage(root(), a.project as string, 'modified');
+      const m = JSON.parse(pkg.files['manifest.json'] as string);
+      return { dir: pkg.dir, operations: m.operations.map((o: Json) => ({ op: o.op, path: o.path })), unchangedFiles: m.unchangedFiles };
+    } },
     { name: 'export_delta', description: 'Gera o Delta (base = delta-base.json) em exports/<id>/delta e devolve só operações e hashes.', inputSchema: obj({ project: PROJECT }, ['project']), run: (a) => {
       const pkg = buildPackage(root(), a.project as string, 'delta');
       const m = JSON.parse(pkg.files['manifest.json'] as string);
       return { dir: pkg.dir, operations: m.operations.map((o: Json) => ({ op: o.op, path: o.path })), changes: m.changes.length, changedPaths: m.changes.slice(0, 20).map((c: Json) => c.path), dependencies: m.dependencies.filter((d: Json) => d.kind === 'mod').map((d: Json) => d.id) };
     } },
-    { name: 'plan_apply', description: 'Plano determinístico de aplicação (AI Context ou Delta) num consumidor AUTORIZADO; não escreve. Devolve planSha256 para apply_delta.', inputSchema: obj({ project: PROJECT, kind: { type: 'string', enum: ['ai', 'delta'] }, consumer: str('nome do consumidor autorizado (config consumers)'), allowRemove: { type: 'boolean' }, adopt: { type: 'object', additionalProperties: { type: 'string', pattern: '^[0-9a-f]{64}$' } } }, ['project', 'kind', 'consumer']), run: (a) => compactPlan(planFor(root(), a as never)) },
-    { name: 'apply_delta', write: true, description: 'Aplica o plano revisado (planSha256 de plan_apply). Interrompe em conflito antes de escrever; cria backup e relatório; desfazer: wf rollback <consumidor>.', inputSchema: obj({ project: PROJECT, kind: { type: 'string', enum: ['ai', 'delta'] }, consumer: str('consumidor autorizado'), planSha256: str('planSha256 revisado', { pattern: '^[0-9a-f]{64}$' }), allowRemove: { type: 'boolean' }, adopt: { type: 'object', additionalProperties: { type: 'string', pattern: '^[0-9a-f]{64}$' } } }, ['project', 'kind', 'consumer', 'planSha256']), run: (a) => {
+    { name: 'plan_apply', description: 'Plano determinístico de aplicação (AI Context ou Delta) num consumidor AUTORIZADO; não escreve. Devolve planSha256 para apply_delta.', inputSchema: obj({ project: PROJECT, kind: { type: 'string', enum: ['ai', 'delta', 'modified'] }, consumer: str('nome do consumidor autorizado (config consumers)'), allowRemove: { type: 'boolean' }, adopt: { type: 'object', additionalProperties: { type: 'string', pattern: '^[0-9a-f]{64}$' } } }, ['project', 'kind', 'consumer']), run: (a) => compactPlan(planFor(root(), a as never)) },
+    { name: 'apply_delta', write: true, description: 'Aplica o plano revisado (planSha256 de plan_apply). Interrompe em conflito antes de escrever; cria backup e relatório; desfazer: wf rollback <consumidor>.', inputSchema: obj({ project: PROJECT, kind: { type: 'string', enum: ['ai', 'delta', 'modified'] }, consumer: str('consumidor autorizado'), planSha256: str('planSha256 revisado', { pattern: '^[0-9a-f]{64}$' }), allowRemove: { type: 'boolean' }, adopt: { type: 'object', additionalProperties: { type: 'string', pattern: '^[0-9a-f]{64}$' } } }, ['project', 'kind', 'consumer', 'planSha256']), run: (a) => {
       const r = applyFor(root(), a as never);
       return { applyId: r.applyId, written: r.written, deleted: r.deleted, report: r.report, rollback: `npm run wf -- rollback "${r.plan.consumer}"` };
     } },

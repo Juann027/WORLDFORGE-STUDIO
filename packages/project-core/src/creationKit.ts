@@ -2,6 +2,8 @@ import { TARGET, type Project } from './schema';
 import { limits, definitionIds } from './blueprint';
 import { portableKinds, defaults, overrideSchemas, type Kind } from './blueprintSchema';
 import type { FileMap } from './exports';
+import { PATCH_SCHEMA } from './worldgenPatch';
+import { COMPONENT_DEFAULTS, SURFACE_TEMPLATE_LABELS, DENSITY_NODE_SPECS } from '@worldforge/worldgen';
 
 export const agentGuide = `# WorldForge Portable AI Exchange v1
 
@@ -14,6 +16,10 @@ Each definition takes kind, id, optional op (create by default, edit, remove), o
 Dimension properties, relief, climate, materials, underground biomes, aquifers and caves are dimension.values fields. Define vegetation, ores and spawn rules separately and link their biomes. A structure can reference an existing registry structure via reuse, a template via template, or a pool via assembly.startPool. Pool elements reference pieces, and structure_set entries link structures. Use the spawn module for mob edits.
 
 Calamidade 0.17.1 scenes use kind calamidade_scene. Set dimension to @dimension/id or namespace:path. Each dimension can own one persistent sky. Colors are RGB integers. Geometry and texture are a pair of resource IDs for Bedrock geo JSON and PNG. modelMode cinematic places the model in the scene. Use sky mode for a sky object. Set crater only for intentional terrain edits. The addon is exported separately in the Calamidade panel.
+
+Advanced worldgen (1.3): dimension.values.components composes terrain parts (kind ground|floating|band|mountains|valleys|overhangs|caverns|native; combine union|intersect|subtract|blend|add; independent yMin/yMax/baseY/scale/amplitude/density/frequency/falloff/verticalScale/noise) on top of the preset relief, so ground and floating islands coexist. dimension.values.surfaceRules takes native 1.21.1 surface rules inserted after bedrock (ceilings, undersides, water, height, biome, noise). Biome values accept ambient_sound, additions_sound, music, particle and carvers.
+
+Small edits to an existing project, Blueprint or imported (native) worldgen use a worldforge-patch instead of a Blueprint: {"format":"worldforge-patch","version":1,"base":{"<resource>":"<sha256>"},"ops":[{"op":"frequency","feature":"ns:trees","factor":1.2}]}. kit.json.patch lists every op. Address resources as data/<ns>/…json or @kind/ns:id. Never rewrite a whole resource to change one field; copy base hashes from the worldgen context the maintainer gives you (wf context). Unknown native fields must stay untouched.
 
 For binary assets, send a ZIP with blueprint.json, manifest.json and the assets at their exact logical paths. Manifest format: {"format":"worldforge-assets","version":1,"assets":[{"path":"data/demo/structure/room.nbt","size":123,"sha256":"<64 lowercase hex>"}]}. All files except the two control JSONs must be listed exactly once. Target namespace must match asset paths. Supported payloads: gzip structure NBT, PNG textures, model/blockstate/geo JSON. Put worldgen JSON in definitions. Use only assets you can distribute. A missing/stale catalog leaves registry references unverified.
 `;
@@ -55,6 +61,12 @@ export function creationKit(p: Project, catalog: unknown, options: KitOptions = 
           },
           limits,
           modules,
+          patch: PATCH_SCHEMA,
+          advanced: {
+            componentDefaults: COMPONENT_DEFAULTS,
+            surfaceTemplates: SURFACE_TEMPLATE_LABELS,
+            densityTypes: DENSITY_NODE_SPECS.map((d) => ({ type: d.type, args: d.args.map((a) => a.key + ":" + a.kind) })),
+          },
           context,
           catalog: catalog ?? { warning: 'No catalog selected' },
         },

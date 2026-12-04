@@ -652,6 +652,101 @@
         "type": "object",
         "properties": {},
         "additionalProperties": false
+      },
+      "components": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "kind": {
+              "enum": [
+                "valleys",
+                "ground",
+                "floating",
+                "band",
+                "mountains",
+                "overhangs",
+                "caverns",
+                "native"
+              ]
+            },
+            "combine": {
+              "enum": [
+                "add",
+                "union",
+                "intersect",
+                "subtract",
+                "blend"
+              ]
+            },
+            "weight": {
+              "type": "number"
+            },
+            "baseY": {
+              "type": "number"
+            },
+            "yMin": {
+              "type": "number"
+            },
+            "yMax": {
+              "type": "number"
+            },
+            "falloff": {
+              "type": "number"
+            },
+            "scale": {
+              "type": "number"
+            },
+            "verticalScale": {
+              "type": "number"
+            },
+            "amplitude": {
+              "type": "number"
+            },
+            "density": {
+              "type": "number"
+            },
+            "frequency": {
+              "type": "number"
+            },
+            "noise": {
+              "type": "string"
+            },
+            "json": {}
+          },
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "enabled",
+            "kind",
+            "combine",
+            "baseY",
+            "yMin",
+            "yMax",
+            "falloff",
+            "scale",
+            "verticalScale",
+            "amplitude",
+            "density",
+            "frequency",
+            "noise"
+          ]
+        },
+        "maxItems": 256
+      },
+      "surfaceRules": {
+        "type": "array",
+        "items": {},
+        "maxItems": 256
       }
     },
     "additionalProperties": false,
@@ -692,7 +787,9 @@
       "undergroundBiomes",
       "relief",
       "climate",
-      "dimensionType"
+      "dimensionType",
+      "components",
+      "surfaceRules"
     ]
   },
   "ore": {

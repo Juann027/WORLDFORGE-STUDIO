@@ -226,7 +226,7 @@ describe('MCP 0.9.2', () => {
     const { ws, call, mcp } = await setup();
     expect(((await mcp.handle({ id: 0, method: 'initialize', params: {} })) as any).result.serverInfo.name).toBe('worldforge');
     const tools = ((await mcp.handle({ id: 1, method: 'tools/list' })) as any).result.tools.map((t: any) => t.name);
-    expect(tools).toEqual(['list_projects', 'get_project_summary', 'get_module', 'validate_project', 'patch_project', 'import_structure', 'export_delta', 'plan_apply', 'apply_delta', 'list_catalogs', 'list_mods', 'search_content', 'get_content', 'get_mod_summary', 'catalog_status', 'refresh_catalog', 'validate_content_refs', 'create_worldgen']);
+    expect(tools).toEqual(['list_projects', 'get_project_summary', 'get_module', 'validate_project', 'patch_project', 'import_structure', 'list_native_resources', 'get_worldgen_context', 'get_terrain_components', 'apply_worldgen_patch', 'export_modified', 'export_delta', 'plan_apply', 'apply_delta', 'list_catalogs', 'list_mods', 'search_content', 'get_content', 'get_mod_summary', 'catalog_status', 'refresh_catalog', 'validate_content_refs', 'create_worldgen']);
     const list = await call('list_projects');
     expect(list.structuredContent.items[0]).toMatchObject({ id: 'demo', revision: 0 });
     const sum = (await call('get_project_summary', { project: 'demo' })).structuredContent;

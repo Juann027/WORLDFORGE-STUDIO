@@ -29,8 +29,8 @@ export const workspace = {
   // 0.9.2 Deterministic Apply
   async consumers(): Promise<ConsumerInfo[]> { return (await req('consumers')).json(); },
   async setConsumer(c: { name: string; path?: string; layout?: 'mod' | 'datapack'; remove?: boolean }): Promise<ConsumerInfo[]> { return (await req('consumers', { method: 'POST', body: JSON.stringify(c) })).json(); },
-  async planApply(b: { project: string; kind: 'ai' | 'delta'; consumer: string; allowRemove?: boolean; adopt?: Record<string, string> }): Promise<CompactPlan> { return (await req('apply/plan', { method: 'POST', body: JSON.stringify(b) })).json(); },
-  async runApply(b: { project: string; kind: 'ai' | 'delta'; consumer: string; planSha256: string; allowRemove?: boolean; adopt?: Record<string, string> }): Promise<{ applyId: string; written: number; deleted: number; report: string }> { return (await req('apply/run', { method: 'POST', body: JSON.stringify(b) })).json(); },
+  async planApply(b: { project: string; kind: 'ai' | 'delta' | 'modified'; consumer: string; allowRemove?: boolean; adopt?: Record<string, string> }): Promise<CompactPlan> { return (await req('apply/plan', { method: 'POST', body: JSON.stringify(b) })).json(); },
+  async runApply(b: { project: string; kind: 'ai' | 'delta' | 'modified'; consumer: string; planSha256: string; allowRemove?: boolean; adopt?: Record<string, string> }): Promise<{ applyId: string; written: number; deleted: number; report: string }> { return (await req('apply/run', { method: 'POST', body: JSON.stringify(b) })).json(); },
   async recover(consumer: string): Promise<unknown> { return (await req('apply/recover', { method: 'POST', body: JSON.stringify({ consumer }) })).json(); },
   async rollback(consumer: string): Promise<{ applyId: string; restored: number; removed: number }> { return (await req('apply/rollback', { method: 'POST', body: JSON.stringify({ consumer }) })).json(); },
   async load(id: string, slot: 'autosave' | 'delta-base'): Promise<Project | null> {

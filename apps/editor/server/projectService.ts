@@ -2,7 +2,7 @@
 // Só project-core determinístico; destinos de aplicação só da lista autorizada; binários nunca viram texto.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
-import { aiContextExport, deltaExport, parseProject, serializeProject, type FileMap, type Project } from '@worldforge/project-core';
+import { selectiveExport, aiContextExport, deltaExport, parseProject, serializeProject, type FileMap, type Project } from '@worldforge/project-core';
 import { apply, checkedPath, planApply, readPackage, type Plan } from '../../../packages/project-core/src/node/apply';
 import { authorizedConsumer, projectDir, shaHex } from './workspaceCore';
 
@@ -33,10 +33,12 @@ export function writeFiles(out: string, files: FileMap) {
 }
 
 /** Gera o pacote (AI Context ou Delta contra delta-base.json) em exports/<id>/<kind> a partir do projeto SALVO. */
-export function buildPackage(root: string, id: string, kind: 'ai' | 'delta'): { dir: string; files: FileMap; projectSha256: string } {
+export type PackageKind = 'ai' | 'delta' | 'modified';
+export function buildPackage(root: string, id: string, kind: PackageKind): { dir: string; files: FileMap; projectSha256: string } {
   const l = loadProject(root, id);
   let files: FileMap;
   if (kind === 'ai') files = aiContextExport(l.project, l.bins);
+  else if (kind === 'modified') files = selectiveExport(l.project, 'modified', l.bins).files; // 1.3: só o modificado vs. original importado
   else {
     const bf = checkedPath(l.dir, 'delta-base.json');
     if (!existsSync(bf)) throw new Error('sem base do Delta (delta-base.json): marque a base no editor (Exportar › Marcar estado atual como base)');
@@ -54,7 +56,7 @@ export function buildPackage(root: string, id: string, kind: 'ai' | 'delta'): { 
   return { dir, files, projectSha256: l.sha256 };
 }
 
-export interface ApplyRequest { project: string; kind: 'ai' | 'delta'; consumer: string; allowRemove?: boolean; allowMissingDeps?: boolean; adopt?: Record<string, string> }
+export interface ApplyRequest { project: string; kind: PackageKind; consumer: string; allowRemove?: boolean; allowMissingDeps?: boolean; adopt?: Record<string, string> }
 export function planFor(root: string, r: ApplyRequest): Plan {
   const c = authorizedConsumer(r.consumer);
   const pkg = buildPackage(root, r.project, r.kind);

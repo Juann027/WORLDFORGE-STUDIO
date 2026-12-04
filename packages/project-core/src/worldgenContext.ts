@@ -82,3 +82,15 @@ export function worldgenContext(p: Project, targets: string[], o: { depth?: numb
     schema: { patch: PATCH_SCHEMA, densityTypes: DENSITY_NODE_SPECS.map((s) => `${s.type}(${s.args.map((a) => a.key).join(',')})`) },
   };
 }
+
+/** Componentes de terreno de uma dimensão (MCP/CLI/UI). */
+export function densityComponentsOf(p: Project, dimensionId: string) {
+  const d = p.dimensions.find((x) => x.id === dimensionId);
+  if (!d) throw new Error(`Dimensão inexistente: ${dimensionId}`);
+  if (isTerrainDimension(d)) return { kind: 'generated', preset: d.preset.type, components: d.preset.params.components ?? [] };
+  if (!isImportedDimension(d)) throw new Error('Preset não suportado');
+  const ns = importedDimensionResources(p, d.preset.source).noiseSettings;
+  if (!ns) return { kind: 'imported', components: [], warning: 'noise_settings externo (não está no projeto)' };
+  const r = densityComponents(getAt(p.resources[ns], ['noise_router', 'final_density']));
+  return { kind: 'imported', resource: ns, wrappers: r.wrappers, components: r.components.map((c) => ({ ...c, path: ['noise_router', 'final_density', ...c.path], params: c.params.map((x) => ({ ...x, path: ['noise_router', 'final_density', ...x.path] })) })) };
+}
