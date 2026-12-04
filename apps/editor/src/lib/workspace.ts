@@ -1,0 +1,70 @@
+// Cliente da API local de workspace. Se indisponível (ex.: build estático), o editor usa só autosave local + ZIP.
+import type { ContentPage, ContentQuery } from './bridge';
+import type { ContentKind } from '@worldforge/project-core';
+import { parseProject, serializeProject, sha256, type FileMap, type Project } from '@worldforge/project-core';
+
+async function req(path: string, init?: RequestInit): Promise<Response> {
+  const r = await fetch(`/api/${path}`, init);
+  if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({ error: r.statusText }))).error), { status: r.status });
+  return r;
+}
+
+const autosaveSession = globalThis.crypto.randomUUID();
+export interface CatalogInfo { id: string; instance: string; syncedAt: string; stale: boolean; count: number; unavailable: string[]; world?: string; online?: boolean }
+export const workspace = {
+  async catalogs(): Promise<{catalogs: CatalogInfo[]; instances: string[]}> { return (await req('catalogs')).json(); },
+  async catalogStatus(id: string): Promise<CatalogInfo> { return (await req('catalogs/' + encodeURIComponent(id) + '/status')).json(); },
+  async searchCatalog(id: string, kind: ContentKind, query: ContentQuery & {tag?: string; property?: string; value?: string}): Promise<ContentPage> {
+    const qs = new URLSearchParams(Object.entries({kind, ...query}).filter(([,v]) => v !== undefined && v !== '').map(([k,v]) => [k,String(v)]));
+    return (await req('catalogs/' + encodeURIComponent(id) + '/search?' + qs)).json();
+  },
+  async refreshCatalog(id: string, instance: string, metadata?: string, jars?: string[]): Promise<CatalogInfo> { return (await req('catalogs/' + encodeURIComponent(id) + '/refresh', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({instance, metadata, jars})})).json(); },
+  async available(): Promise<boolean> { try { await req('health'); return true; } catch { return false; } },
+  async list(): Promise<{ id: string; name: string; revision: number }[]> { return (await req('projects')).json(); },
+  async projectSha(id: string): Promise<string | null> { try { return sha256(new Uint8Array(await (await req(`projects/${id}`)).arrayBuffer())); } catch (e) { if ((e as { status?: number }).status === 404) return null; throw e; } },
+  async open(id: string): Promise<{ project: Project; sha256: string }> { const text = await (await req("projects/" + id)).text(); return { project: parseProject(text), sha256: sha256(text) }; },
+  async save(p: Project, slot: 'project' | 'autosave' | 'delta-base' = 'project', expectedSha256?: string | null, preserve = false): Promise<void> {
+    await req(slot === 'project' ? `projects/${p.meta.id}` : `projects/${p.meta.id}/${slot}`, { method: 'PUT', body: serializeProject(p), headers: slot === 'project' ? { 'x-wf-expected-sha256': expectedSha256 ?? 'absent' } : slot === 'autosave' ? { 'x-wf-autosave-session': preserve ? globalThis.crypto.randomUUID() : autosaveSession } : undefined });
+  },
+  // 0.9.2 Deterministic Apply
+  async consumers(): Promise<ConsumerInfo[]> { return (await req('consumers')).json(); },
+  async setConsumer(c: { name: string; path?: string; layout?: 'mod' | 'datapack'; remove?: boolean }): Promise<ConsumerInfo[]> { return (await req('consumers', { method: 'POST', body: JSON.stringify(c) })).json(); },
+  async planApply(b: { project: string; kind: 'ai' | 'delta'; consumer: string; allowRemove?: boolean; adopt?: Record<string, string> }): Promise<CompactPlan> { return (await req('apply/plan', { method: 'POST', body: JSON.stringify(b) })).json(); },
+  async runApply(b: { project: string; kind: 'ai' | 'delta'; consumer: string; planSha256: string; allowRemove?: boolean; adopt?: Record<string, string> }): Promise<{ applyId: string; written: number; deleted: number; report: string }> { return (await req('apply/run', { method: 'POST', body: JSON.stringify(b) })).json(); },
+  async recover(consumer: string): Promise<unknown> { return (await req('apply/recover', { method: 'POST', body: JSON.stringify({ consumer }) })).json(); },
+  async rollback(consumer: string): Promise<{ applyId: string; restored: number; removed: number }> { return (await req('apply/rollback', { method: 'POST', body: JSON.stringify({ consumer }) })).json(); },
+  async load(id: string, slot: 'autosave' | 'delta-base'): Promise<Project | null> {
+    try { return parseProject(await (await req(`projects/${id}/${slot}`)).text()); } catch { return null; }
+  },
+  async copyAssets(from: string, to: string): Promise<void> { await req(`projects/${from}/copy-assets?to=${encodeURIComponent(to)}`, { method: 'POST' }); },
+  async putAsset(id: string, path: string, bytes: Uint8Array, stage = false): Promise<void> { await req(`projects/${id}/assets/${path}` + (stage ? '?stage=1' : ''), { method: 'PUT', body: bytes as BodyInit }); },
+  async getAsset(id: string, path: string, expectedSha256?: string): Promise<Uint8Array | null> {
+    try { return new Uint8Array(await (await req(`projects/${id}/assets/${path}` + (expectedSha256 ? '?sha256=' + expectedSha256 : ''))).arrayBuffer()); } catch { return null; }
+  },
+  async writeExport(id: string, kind: string, files: FileMap): Promise<string> {
+    const body: Record<string, { text?: string; base64?: string }> = {};
+    for (const [k, v] of Object.entries(files)) body[k] = typeof v === 'string' ? { text: v } : { base64: toBase64(v) };
+    return (await (await req(`exports/${id}/${kind}`, { method: 'POST', body: JSON.stringify(body) })).json()).path;
+  },
+  // 0.9.1: pasta persistente e migração explícita
+  async config(): Promise<WorkspaceConfig> { return (await req('config')).json(); },
+  async setConfig(c: { workspace?: string; mcInstance?: string }): Promise<WorkspaceConfig> { return (await req('config', { method: 'POST', body: JSON.stringify(c) })).json(); },
+  async migratePlan(from?: string): Promise<{ from: string; to: string; plan: MigrationItem[] }> { return (await req(`migrate${from ? `?from=${encodeURIComponent(from)}` : ''}`)).json(); },
+  async migrate(from: string, projects?: string[]): Promise<{ copied: string[]; skipped: { id: string; reason: string }[]; warnings: string[]; verified: number; assetsChecked: number; report: string }> {
+    return (await req('migrate', { method: 'POST', body: JSON.stringify({ from, projects }) })).json();
+  },
+  async bridgeSession(gameDir?: string): Promise<{ url: string; token: string }> {
+    return (await req(`bridge-session${gameDir ? `?gameDir=${encodeURIComponent(gameDir)}` : ''}`)).json();
+  },
+};
+
+function toBase64(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export interface MigrationItem { id: string; files: number; bytes: number; conflict: boolean; reason?: string }
+export interface WorkspaceConfig { workspace: string; source: 'env' | 'config' | 'legacy'; configFile: string; mcInstance: string; mcInstanceSource: string; insideInstall: boolean; legacy: { path: string; plan: MigrationItem[] } | null }
+export interface ConsumerInfo { name: string; path: string; layout?: 'mod' | 'datapack'; applies: string[] }
+export interface CompactPlan { planSha256: string; layout: string; consumer: string; summary: { create: number; update: number; delete: number; skip: number }; ops: { action: string; target: string; binary?: boolean; sha256?: string }[]; conflicts: { path: string; reason: string; adoptSha256?: string }[]; needsAuthorization: string[]; warnings: string[] }

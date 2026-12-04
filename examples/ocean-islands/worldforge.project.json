@@ -1,0 +1,67 @@
+{
+  "assets": [],
+  "dependencies": [
+    {
+      "id": "minecraft",
+      "kind": "minecraft",
+      "required": true,
+      "versionRange": "[1.21.1]"
+    },
+    {
+      "id": "neoforge",
+      "kind": "loader",
+      "required": true,
+      "versionRange": "[21.1,21.2)"
+    }
+  ],
+  "dimensions": [
+    {
+      "id": "wf_islands:islands",
+      "preset": {
+        "params": {
+          "beachBlock": "minecraft:sand",
+          "beachHeight": 2,
+          "fluidBlock": "minecraft:water",
+          "height": 384,
+          "islandBiome": "minecraft:plains",
+          "islandHeight": 48,
+          "islandScale": 192,
+          "islandThreshold": 0.25,
+          "minY": -64,
+          "oceanBiome": "minecraft:ocean",
+          "oceanDepth": 28,
+          "seaLevel": 63,
+          "seabedBlock": "minecraft:gravel",
+          "seed": "1337",
+          "stoneBlock": "minecraft:stone",
+          "subsurfaceBlock": "minecraft:dirt",
+          "subsurfaceDepth": 3,
+          "surfaceBlock": "minecraft:grass_block"
+        },
+        "type": "worldforge:ocean_islands",
+        "version": 1
+      }
+    }
+  ],
+  "format": "worldforge-project",
+  "formatVersion": 1,
+  "meta": {
+    "goal": "Dimensão oceânica com arquipélagos para testes de worldgen.",
+    "id": "wf_islands",
+    "loader": {
+      "name": "neoforge",
+      "version": "[21.1,21.2)"
+    },
+    "minecraft": "1.21.1",
+    "name": "Ilhas Oceânicas",
+    "namespace": "wf_islands",
+    "revision": 0
+  },
+  "modules": {
+    "calamidade": {
+      "adapters": [],
+      "enabled": false
+    }
+  },
+  "resources": {}
+}

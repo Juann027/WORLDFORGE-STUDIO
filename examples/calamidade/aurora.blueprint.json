@@ -1,0 +1,8 @@
+{
+  "format": "worldforge-blueprint",
+  "version": 1,
+  "definitions": [
+    {"kind":"calamidade_scene","id":"aurora","values":{"dimension":"@dimension/fiordes","sky":true,"fog":true,"boss":true,"worldEvent":true,"stars":1600}},
+    {"kind":"dimension","id":"fiordes","values":{"islandHeight":120,"baseHeight":-12}}
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "format": "worldforge-blueprint",
+  "version": 1,
+  "target": {
+    "minecraft": "1.21.1",
+    "loader": "neoforge"
+  },
+  "definitions": [
+    {
+      "kind": "piece",
+      "id": "observatory_core",
+      "values": {
+        "name": "observatory core",
+        "role": "start",
+        "template": "demo:observatory/core"
+      }
+    },
+    {
+      "kind": "piece",
+      "id": "observatory_wall",
+      "values": {
+        "name": "observatory wall",
+        "role": "path",
+        "template": "demo:observatory/wall"
+      }
+    },
+    {
+      "kind": "piece",
+      "id": "observatory_pillar",
+      "values": {
+        "name": "observatory pillar",
+        "role": "decor",
+        "template": "demo:observatory/pillar"
+      }
+    },
+    {
+      "kind": "piece",
+      "id": "observatory_hall",
+      "values": {
+        "name": "observatory hall",
+        "role": "room",
+        "template": "demo:observatory/hall"
+      }
+    },
+    {
+      "kind": "piece",
+      "id": "observatory_rubble",
+      "values": {
+        "name": "observatory rubble",
+        "role": "end",
+        "template": "demo:observatory/rubble"
+      }
+    },
+    {
+      "kind": "pool",
+      "id": "observatory/start",
+      "values": {
+        "name": "observatory: início",
+        "fallback": "minecraft:empty",
+        "elements": [
+          {
+            "piece": "@piece/observatory_core",
+            "weight": 1,
+            "projection": "rigid"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "pool",
+      "id": "observatory/scatter",
+      "values": {
+        "name": "observatory: dispersão",
+        "fallback": "observatory/rubble",
+        "elements": [
+          {
+            "piece": "@piece/observatory_wall",
+            "weight": 3,
+            "projection": "rigid"
+          },
+          {
+            "piece": "@piece/observatory_pillar",
+            "weight": 2,
+            "projection": "rigid"
+          },
+          {
+            "piece": "@piece/observatory_hall",
+            "weight": 1,
+            "projection": "rigid"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "pool",
+      "id": "observatory/rubble",
+      "values": {
+        "name": "observatory: entulho",
+        "fallback": "minecraft:empty",
+        "elements": [
+          {
+            "piece": "@piece/observatory_rubble",
+            "weight": 1,
+            "projection": "terrain_matching"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "structure",
+      "id": "observatory",
+      "values": {
+        "step": "surface_structures",
+        "terrainAdaptation": "beard_box",
+        "vertical": "surface",
+        "y": 0,
+        "biomes": [
+          "minecraft:plains"
+        ],
+        "assembly": {
+          "startPool": "@pool/observatory/start",
+          "size": 4,
+          "maxDistance": 48
+        }
+      }
+    },
+    {
+      "kind": "structure_set",
+      "id": "landmarks",
+      "values": {
+        "structures": [
+          {
+            "structure": "@structure/observatory",
+            "weight": 1
+          }
+        ]
+      }
+    }
+  ]
+}

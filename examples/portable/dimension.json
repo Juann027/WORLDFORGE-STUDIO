@@ -1,0 +1,137 @@
+{
+  "format": "worldforge-blueprint",
+  "version": 1,
+  "target": {
+    "minecraft": "1.21.1",
+    "loader": "neoforge"
+  },
+  "definitions": [
+    {
+      "kind": "dimension",
+      "id": "highlands",
+      "preset": "worldforge:continents",
+      "values": {
+        "islandBiome": "@biome/mist_grove",
+        "islandScale": 1024,
+        "dimensionType": {
+          "fixed_time": 15000,
+          "ambient_light": 0.12
+        },
+        "surfaceBlock": "minecraft:moss_block",
+        "relief": [
+          {
+            "id": "ridges1",
+            "enabled": true,
+            "kind": "ridges",
+            "op": "add",
+            "amplitude": 64,
+            "scale": 512,
+            "frequency": 0.5,
+            "intensity": 0.4,
+            "region": "land",
+            "blend": 0.2
+          }
+        ],
+        "layers": [
+          {
+            "id": "basalt",
+            "name": "Basalt",
+            "block": "minecraft:basalt[axis=y]",
+            "enabled": true,
+            "mode": "absolute",
+            "offset": 0,
+            "thickness": 1,
+            "fromY": -48,
+            "toY": -16
+          }
+        ],
+        "climate": {
+          "enabled": true,
+          "humidity": {
+            "scale": 512
+          }
+        },
+        "extraBiomes": [
+          {
+            "biome": "minecraft:meadow",
+            "zone": "land",
+            "temperature": 0.5,
+            "humidity": 0.2
+          }
+        ],
+        "caveGenerators": [
+          {
+            "id": "tunnel1",
+            "enabled": true,
+            "shape": "tunnel",
+            "scale": 48,
+            "verticalStretch": 2.5,
+            "opening": 0.05,
+            "roughness": 0.3,
+            "frequency": 1,
+            "minY": -48,
+            "maxY": 48
+          }
+        ],
+        "aquifer": {
+          "enabled": true
+        },
+        "undergroundBiomes": [
+          {
+            "biome": "minecraft:lush_caves",
+            "minDepth": 32,
+            "temperature": 0.2,
+            "humidity": 0.8
+          }
+        ]
+      }
+    },
+    {
+      "kind": "biome",
+      "id": "mist_grove",
+      "values": {
+        "temperature": 0.55,
+        "downfall": 0.85,
+        "effects": {
+          "sky_color": 9096368
+        }
+      }
+    },
+    {
+      "kind": "ore",
+      "id": "copper",
+      "values": {
+        "biomes": [
+          "@biome/mist_grove"
+        ],
+        "targets": [
+          {
+            "target": "#minecraft:stone_ore_replaceables",
+            "state": "minecraft:copper_ore"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vegetation",
+      "id": "trees",
+      "preset": "tree",
+      "values": {
+        "count": 2,
+        "biomes": [
+          "@biome/mist_grove"
+        ]
+      }
+    },
+    {
+      "kind": "spawn",
+      "id": "foxes",
+      "values": {
+        "entity": "minecraft:fox",
+        "biomes": [
+          "@biome/mist_grove"
+        ]
+      }
+    }
+  ]
+}

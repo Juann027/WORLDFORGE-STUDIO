@@ -1,0 +1,68 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+group = 'dev.worldforge'
+version = '1.1.0'
+base { archivesName = 'worldforge_bridge' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+def neoForgeVersion = providers.gradleProperty('neoforge.version').getOrElse('21.1.267')
+def mcVersion = '1.21.1'
+// 0.9.1: instância de testes reutilizável entre versões do WorldForge (fora da pasta instalada).
+// Ordem: -Pwf.instance > WF_MC_INSTANCE > ~/.worldforge/config.json (mcInstance) > run/client.
+def wfHome = new File(System.getenv('WF_HOME') ?: "${System.getProperty('user.home')}/.worldforge")
+def userCfg = new File(wfHome, 'config.json')
+def cfgInstance = userCfg.isFile() ? new groovy.json.JsonSlurper().parse(userCfg)?.mcInstance : null
+def clientDir = file(providers.gradleProperty('wf.instance').orElse(providers.environmentVariable('WF_MC_INSTANCE')).getOrElse(cfgInstance ?: 'run/client'))
+
+neoForge {
+    version = neoForgeVersion
+    mods { worldforge_bridge { sourceSet sourceSets.main } }
+    // Testes JUnit com FML carregado (sem servidor dedicado): validam o datapack exportado nos codecs reais.
+    unitTest { enable(); testedMod = mods.worldforge_bridge }
+    runs {
+        // Instância de desenvolvimento descartável: run/ nunca contém saves reais do jogador.
+        client { client(); gameDirectory = clientDir }
+        server { server(); programArgument '--nogui'; gameDirectory = file('run/server') }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }
+
+processResources {
+    def props = [version: project.version]
+    inputs.properties props
+    filesMatching('META-INF/neoforge.mods.toml') { expand props }
+}
+
+repositories { mavenCentral() }
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test {
+    useJUnitPlatform()
+    systemProperty 'wf.datapack', file(providers.gradleProperty('wf.datapack').getOrElse('../examples/ocean-islands/minecraft-export/datapack')).absolutePath
+    systemProperty 'wf.packs', file(providers.gradleProperty('wf.packs').getOrElse('build/wf-packs/all')).absolutePath
+    systemProperty 'wf.bench', providers.gradleProperty('wf.bench').getOrElse('false')
+    testLogging { showStandardStreams = true }
+    systemProperty 'wf.sampleOut', layout.buildDirectory.file('native-sample.json').get().asFile.absolutePath
+}
+
+// Compatibilidade da instância reutilizada: Minecraft diferente = recusa (saves/configs incompatíveis); NeoForge diferente = aviso.
+tasks.register('wfInstanceCheck') {
+    doLast {
+        clientDir.mkdirs()
+        def f = new File(clientDir, 'worldforge-instance.json')
+        if (f.isFile()) {
+            def m = new groovy.json.JsonSlurper().parse(f)
+            if (m.minecraft != mcVersion) throw new GradleException("Instância ${clientDir} é do Minecraft ${m.minecraft}; esta versão do WorldForge usa ${mcVersion}. Use outra pasta (-Pwf.instance / WF_MC_INSTANCE).")
+            if (m.neoforge != neoForgeVersion) logger.warn("[WorldForge] instância criada com NeoForge ${m.neoforge}; usando ${neoForgeVersion} (compatível na linha ${mcVersion}).")
+        }
+        f.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([minecraft: mcVersion, neoforge: neoForgeVersion, bridge: project.version.toString()]))
+        logger.lifecycle("[WorldForge] instância de testes: ${clientDir}")
+    }
+}
+tasks.matching { it.name == 'runClient' }.configureEach { dependsOn 'wfInstanceCheck' }

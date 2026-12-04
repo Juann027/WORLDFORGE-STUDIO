@@ -1,0 +1,40 @@
+{
+  "kind": "worldforge-minecraft-export",
+  "formatVersion": 1,
+  "generator": "worldforge-studio 0.1.0",
+  "target": {
+    "minecraft": "1.21.1",
+    "loader": "neoforge",
+    "loaderRange": "[21.1,21.2)",
+    "java": 21,
+    "packFormat": 48
+  },
+  "project": {
+    "id": "wf_islands",
+    "namespace": "wf_islands",
+    "revision": 0,
+    "sha256": "cf16c73adbfdbfb97a096ef7879b74bd8dd367e3ebcf590a5057f704143d1fbf"
+  },
+  "files": [
+    {
+      "path": "datapack/pack.mcmeta",
+      "sha256": "c29da783fb037d7920e4d229fa698d8af2bd91dc18277da5b6f7610d38eb8b9b"
+    },
+    {
+      "path": "datapack/data/wf_islands/dimension/islands.json",
+      "sha256": "32451082ed95e5d84aeebc4cb62286045d7df50b784e90dd16e33534872f3867"
+    },
+    {
+      "path": "datapack/data/wf_islands/dimension_type/islands.json",
+      "sha256": "475265730bee88404817255145f7a483d9d57ef8a0203a22c7f73fd7830f9533"
+    },
+    {
+      "path": "datapack/data/wf_islands/worldgen/noise/islands_islands.json",
+      "sha256": "4c9fcdaba14d9e4d69fd05e1486017e7b4345d01ad383f8f527b3664c16474af"
+    },
+    {
+      "path": "datapack/data/wf_islands/worldgen/noise_settings/islands.json",
+      "sha256": "722c810202bfba9a6e3dd7323d197ba675c54bec855bfffd080aac5ea491f8a2"
+    }
+  ]
+}
