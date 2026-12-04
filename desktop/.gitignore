@@ -1,0 +1,5 @@
+staging/
+.cache/
+src-tauri/target/
+src-tauri/gen/
+out/

@@ -1,0 +1,20 @@
+[package]
+name = "worldforge-studio"
+version = "1.4.0"
+description = "WorldForge Studio — editor visual de worldgen para Minecraft 1.21.1 NeoForge"
+edition = "2021"
+license = "MIT"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

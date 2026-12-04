@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>WorldForge Studio</title>
+<style>body{margin:0;height:100vh;display:grid;place-items:center;background:#15171c;color:#d8dde6;font:15px system-ui,sans-serif}
+.box{max-width:560px;text-align:center}.err{color:#ff8a80;white-space:pre-wrap;text-align:left;background:#22252c;padding:12px;border-radius:6px}
+.sp{width:28px;height:28px;border:3px solid #3a3f4b;border-top-color:#7cb7ff;border-radius:50%;animation:r 1s linear infinite;margin:0 auto 14px}@keyframes r{to{transform:rotate(360deg)}}</style></head>
+<body><div class="box" id="box"><div class="sp"></div><b>WorldForge Studio 1.4</b><p>Iniciando o serviço local…</p></div>
+<script>window.wfError=function(m){document.getElementById('box').innerHTML='<b>WorldForge não pôde iniciar o serviço local</b><p class="err"></p><p>Log: %LOCALAPPDATA%\\dev.worldforge.studio\\logs\\server.log</p>';document.querySelector('.err').textContent=m;};</script>
+</body></html>
