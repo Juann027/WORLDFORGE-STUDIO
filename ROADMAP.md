@@ -21,6 +21,10 @@ Estado real do repositório na **1.2.0**. Só aparece como entregue o que existe
 - Execução dos testes Java do Bridge (`gradlew test`) e do Preview in Minecraft com cliente real; o Bridge não mudou desde a 1.1.0.
 - Recompilação reprodutível do runtime `WorldForgeScenes` exige dependências externas (Calamidade 0.17.1, NeoForge 21.1.267); hoje o bytecode é versionado em `packages/calamidade/src/runtime.json`.
 
+## Questões em aberto
+
+- **Terrain Recipes**: citadas como recurso a preservar, mas não existem em nenhuma branch, tag, commit ou no pacote 1.2.0 (busca por "recipe"/"receita" em todo o histórico em 2026-12-04). O terreno atual é coberto pelo editor de terreno (0.4), camadas de material (0.4.1) e relevo modular (0.8.3). Origem e escopo serão investigados separadamente.
+
 ## Próximos candidatos (não implementados)
 
 - Calamidade no editor: timeline gráfica multitrilha, câmera cinematográfica, múltiplos estados de céu, corpos celestes orbitais, composição complexa de efeitos, posição/tamanho editáveis de modelos.

@@ -41,6 +41,7 @@ Com o Bridge conectado (pode estar no menu principal): **Viewport › ▶ Previe
 Amostra nativa: escolha **Fast / Balanced / Detailed** › **Obter amostra nativa** (progressiva, com progresso, tempo e **Cancelar**) › aba **Comparar**.
 
 ## Comandos
+- CI (GitHub Actions, `.github/workflows/ci.yml`): `npm ci`, build com typecheck e `npm test` em push/PR.
 - `npm test` — testes essenciais (worldgen, projeto, import, exports, delta, catálogos, Portable AI Exchange, Calamidade) · `npm run typecheck` · `npm run build`
 - `npm run wf -- export examples/ocean-islands/worldforge.project.json --kind ai` — CLI determinística
 - `cd bridge && gradlew.bat test` — valida o datapack nos codecs reais do 1.21.1 e o HTTP do Bridge
