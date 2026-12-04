@@ -209,6 +209,8 @@ final class BridgeServer {
                 case "POST /v1/sample/cancel" -> ops.sampleCancel(body);
                 case "POST /v1/apply" -> ops.apply(body);
                 case "GET /v1/apply/status" -> ops.applyStatus();
+                case "POST /v1/preview/cancel" -> ops.previewCancel(body);
+                case "POST /v1/preview/move" -> ops.previewMove(body);
                 case "POST /v1/teleport" -> ops.teleport(body);
                 case "GET /v1/worlds" -> ops.worlds();
                 case "POST /v1/worlds/protect" -> ops.worldsProtect(body);

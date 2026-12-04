@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { binaryResources, dimensionSeed, isTerrainDimension, createProject, parseProject, sha256, minecraftExport, previewDatapackFiles, previewWorldKey, serializeProject, type ModuleId, type Project, type TerrainDimension } from '@worldforge/project-core';
+import { binaryResources, dimensionSeed, isTerrainDimension, createProject, sha256, previewDatapackFiles, previewWorldKey, serializeProject, type ModuleId, type Project, type TerrainDimension } from '@worldforge/project-core';
 import { previewTerrain, type TerrainSample } from '@worldforge/worldgen';
 import { historyReducer } from './state/history';
 import { EditorCtx, type BridgeState, type EditorApi, type PreviewRequest, type Selection } from './state/context';
 import { BridgeClient, BRIDGE_PROTOCOL, type ApplyStatus } from './lib/bridge';
-import { workspace } from './lib/workspace';
+import { DEFAULT_LIVE_PROFILES, matchesPreviewWorld } from './lib/livePreview';
+import { toBase64, workspace } from './lib/workspace';
 import { clampPanel, installCollapsibles, loadUi, saveUi, useDebounced, type UiPrefs } from './lib/ui';
 import { MenuBar } from './components/MenuBar';
 import { Hierarchy } from './components/Hierarchy';
@@ -14,32 +15,16 @@ import { AssetPalette } from './components/AssetPalette';
 import { HistoryPanel } from './components/HistoryPanel';
 import { StatusBar } from './components/StatusBar';
 import { ModuleTabs, ModulePanel } from './components/ModulePanels';
+import { Modal } from './components/Modal';
 
-const LS_LAST = 'wf.lastProject';
-const LS_AUTOSAVE = 'wf.autosave';
 export const LS_RECOVERY = 'wf.autosave.recovery';
 export const defaultProject = () => createProject({ id: 'ilhas', name: 'Ilhas Oceânicas', namespace: 'wf_islands', goal: 'Dimensão oceânica com ilhas para testes.' });
-/** Guarda o texto bruto de um autosave irrecuperável (nunca sobrescrito em silêncio): wf.autosave.recovery.<epoch>. */
+/** Guarda uma cópia de recuperação sob demanda (em erro ou conflito explícito). */
 export function preserveAutosave(text: string, reason: string): string {
   const key = `${LS_RECOVERY}.${Date.now()}`;
-  try { localStorage.setItem(key, text); localStorage.setItem(`${key}.reason`, reason); } catch { /* cota: o texto segue em wf.autosave até o próximo autosave */ }
+  try { localStorage.setItem(key, text); localStorage.setItem(`${key}.reason`, reason); } catch { /* cota */ }
   return key;
 }
-let startupNotice: string | null = null;
-/** Autosave pelas migrações de parseProject (projetos 0.1–0.6.1). Inválido → preservado para recuperação + projeto novo. */
-let initialCache: Project | null = null; // StrictMode inicializa duas vezes: uma única leitura/preservação
-const initialProject = (): Project => (initialCache ??= loadInitialProject());
-const loadInitialProject = (): Project => {
-  let t: string | null = null;
-  try { t = localStorage.getItem(LS_AUTOSAVE); } catch { /* armazenamento bloqueado */ }
-  if (!t) return defaultProject();
-  try { return parseProject(t); }
-  catch (e) {
-    const key = preserveAutosave(t, String((e as Error).message));
-    startupNotice = `Autosave incompatível (${(e as Error).message}). Cópia preservada em localStorage["${key}"]; iniciado projeto novo.`;
-    return defaultProject();
-  }
-};
 
 const previewCache = new Map<string, TerrainSample>();
 function cachedPreview(d: TerrainDimension, req: PreviewRequest): TerrainSample {
@@ -61,8 +46,20 @@ function Splitter({ side, width, onChange }: { side: 'left' | 'right'; width: nu
   }} />;
 }
 
+const PREVIEW_LABELS: Record<string, string> = {
+  leaving: 'Saindo do mundo descartável atual…',
+  creating: 'Criando mundo descartável…',
+  opening: 'Abrindo mundo descartável…',
+  loading: 'Minecraft carregando worldgen…',
+  arming: 'Aplicando perfil de preview…',
+  preparing: 'Preparando chunks iniciais…',
+  arriving: 'Teleportando com segurança…',
+  closing: 'Encerrando preview e limpando tickets…',
+};
+
 export function App() {
-  const [history, dispatch] = useReducer(historyReducer, undefined, () => ({ past: [], present: { label: 'Abrir projeto', project: initialProject(), at: 0 }, future: [] }));
+  // 1.4.1 (recuperado de 1.3.0): sessão limpa e salvamento manual por padrão — sem autosave permanente nem polling em disco.
+  const [history, dispatch] = useReducer(historyReducer, undefined, () => ({ past: [], present: { label: 'Nova sessão', project: defaultProject(), at: 0 }, future: [] }));
   const project = history.present.project;
   const [selection, select] = useState<Selection>({ kind: 'dimension', index: 0 });
   const [ui, setUi] = useState(loadUi);
@@ -81,79 +78,54 @@ export function App() {
   const [nativeJob, setNativeJob] = useState<EditorApi['nativeJob']>(null);
   const nativeAbort = useRef<AbortController | null>(null);
   const [applyStep, setApplyStep] = useState<string | null>(null);
+  const [previewSession, setPreviewSession] = useState<ApplyStatus | null>(null);
+  const previewBusy = useRef(false);
+  const previewCancel = useRef(false);
   const [activeBlockField, setActiveBlockField] = useState<string | null>(null);
   const [baseline, setBaseline] = useState<Project>(project);
+  const baselineDirty = useRef(false);
   const [saved, setSaved] = useState(() => serializeProject(project));
+  const [storageId, setStorageId] = useState<string | undefined>(undefined);
   const [workspaceOk, setWorkspaceOk] = useState(false);
-  const [lastAutosave, setLastAutosave] = useState<number | null>(null);
-  const [toast, setToast] = useState<{ msg: string; level: 'info' | 'error' } | null>(() => (startupNotice ? { msg: startupNotice, level: 'error' } : null));
-  /** Binários do projeto atual: carregando do workspace e/ou ausentes/divergentes (bloqueiam exports e Preview). */
+  const [toast, setToast] = useState<{ msg: string; level: 'info' | 'error' } | null>(null);
   const [binLoading, setBinLoading] = useState(false);
-  /** sha256 do worldforge.project.json no disco quando aberto/salvo por este editor (detecta gravação concorrente do MCP/CLI). */
+  const [copyName, setCopyName] = useState<string | null>(null);
+  const [leavePrompt, setLeavePrompt] = useState<((choice: 'save' | 'discard' | 'cancel') => void) | null>(null);
   const diskSha = useRef<string | null>(null);
-  const diskReady = useRef(false);
-  const [external, setExternal] = useState(false);
   const saveBusy = useRef(false);
+  const sessionToken = useRef(globalThis.crypto.randomUUID());
   const currentProject = useRef(project); currentProject.current = project;
 
   const notify = useCallback((msg: string, level: 'info' | 'error' = 'info') => { setToast({ msg, level }); setTimeout(() => setToast((t) => (t?.msg === msg ? null : t)), 5000); }, []);
 
   useEffect(() => { workspace.available().then(setWorkspaceOk); }, []);
 
-  /** Restaura do workspace os binários guardados do projeto, conferindo sha256 (bytes divergentes são descartados). */
-  const restoreBinaries = useCallback(async (p: Project) => {
-    setBinLoading(true);
-    try {
-      for (const a of p.assets) {
-        if (!a.stored || (binariesRef.current.has(a.path) && sha256(binariesRef.current.get(a.path)!) === a.sha256)) continue;
-        const b = await workspace.getAsset(p.meta.id, a.path, a.sha256).catch(() => null);
-        if (currentProject.current.meta.id === p.meta.id && currentProject.current.assets.some(x=>x.path===a.path && x.sha256===a.sha256) && b && sha256(b) === a.sha256) binariesRef.current.set(a.path, b);
-      }
-    } finally { setBinLoading(false); setBinVersion((v) => v + 1); }
-  }, []);
-  // Inicialização: o autosave pode referenciar NBTs; recupera-os do workspace sem exigir reabrir o projeto.
-  useEffect(() => { if (workspaceOk) restoreBinaries(project); }, [workspaceOk, project.assets]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Restaura binários guardados somente para projetos persistidos (com storageId).
   useEffect(() => {
-    if (!workspaceOk) return;
+    if (!workspaceOk || !storageId) return;
+    const token = sessionToken.current;
     let active = true;
-    const check = async () => {
+    setBinLoading(true);
+    (async () => {
       try {
-        const h = await workspace.projectSha(project.meta.id);
-        if (!active || currentProject.current.meta.id !== project.meta.id) return;
-        if (!diskReady.current) {
-          let prior: { id: string; localSha: string; diskSha: string | null } | null = null;
-          try { prior = JSON.parse(localStorage.getItem('wf.autosave.base') ?? 'null'); } catch { /* metadado legado/inválido */ }
-          diskSha.current = prior?.id === project.meta.id && prior.localSha === sha256(serializeProject(project)) ? prior.diskSha : null;
-          if (h && h === sha256(serializeProject(project))) diskSha.current = h;
-          diskReady.current = true;
+        for (const a of project.assets) {
+          if (!active || sessionToken.current !== token) return;
+          if (!a.stored || (binariesRef.current.has(a.path) && sha256(binariesRef.current.get(a.path)!) === a.sha256)) continue;
+          const b = await workspace.getAsset(storageId, a.path, a.sha256).catch(() => null);
+          if (active && sessionToken.current === token && b && sha256(b) === a.sha256) binariesRef.current.set(a.path, b);
         }
-        setExternal(h !== diskSha.current);
-      } catch { /* conexão indisponível: mantém o hash esperado */ }
-    };
-    void check(); const timer = setInterval(check, 4000);
-    return () => { active = false; clearInterval(timer); };
-  }, [workspaceOk, project.meta.id]);
+      } finally {
+        if (active && sessionToken.current === token) { setBinLoading(false); setBinVersion((v) => v + 1); }
+      }
+    })();
+    return () => { active = false; };
+  }, [workspaceOk, storageId, project.assets]);
 
-  // Ao abrir o editor com workspace, carrega a base do Delta salva (se existir).
-  useEffect(() => { if (workspaceOk) workspace.load(project.meta.id, 'delta-base').then((b) => b && setBaseline(b)); }, [workspaceOk, project.meta.id]);
-
-  // Autosave local (debounce): navegador sempre; disco quando a API de workspace existe.
   const serialized = useMemo(() => serializeProject(project), [project]);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      try { localStorage.setItem(LS_AUTOSAVE, serialized); localStorage.setItem(LS_LAST, project.meta.id); localStorage.setItem('wf.autosave.base', JSON.stringify({ id: project.meta.id, localSha: sha256(serialized), diskSha: diskSha.current })); } catch { /* cota */ }
-      if (workspaceOk) workspace.save(project, 'autosave').catch(() => undefined);
-      setLastAutosave(Date.now());
-    }, 800);
-    return () => clearTimeout(t);
-  }, [serialized, workspaceOk, project]);
-
   const dim = project.dimensions[selection.kind === 'dimension' ? selection.index : 0] ?? project.dimensions[0];
-  // 0.9.1: preview só depois que a edição para (debounce) + cache das últimas amostras (desfazer/refazer não recalcula).
   const dimForPreview = useDebounced(dim, 120);
   const approx = useMemo(() => (dimForPreview && isTerrainDimension(dimForPreview) ? cachedPreview(dimForPreview, preview) : null), [dimForPreview, preview]);
 
-  // Sincronia: chave determinística do datapack atual × nome do mundo aberto (o Bridge nomeia wf-<ns>-<hash8>).
   const bins = useMemo(() => Object.fromEntries(binariesRef.current), [binVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const binariesMissing = useMemo(() => binaryResources(project, bins).missing, [project, bins]);
   const binariesBlock = binLoading ? 'Binários (NBT) ainda carregando do workspace.' : binariesMissing.length ? `Binários ausentes ou com hash divergente: ${binariesMissing.join(', ')} — reimporte-os ou abra o projeto pelo workspace.` : null;
@@ -161,19 +133,18 @@ export function App() {
   const world = bridge.status === 'on' && bridge.hello?.server.running ? bridge.hello.server.levelName : undefined;
   const ownWorld = (w?: string | null) => !!w && w.includes(`${project.meta.namespace.replace(/\./g, '_')}-`);
   const sync: EditorApi['sync'] = !world ? { state: 'none', expected: expectedKey }
-    : expectedKey && world.endsWith(expectedKey) ? { state: 'synced', expected: expectedKey, world }
+    : matchesPreviewWorld(world, expectedKey) ? { state: 'synced', expected: expectedKey, world }
     : { state: ownWorld(world) ? 'outdated' : 'other', expected: expectedKey, world };
-  const nativeStale = !!native && !!dim && native.dimension === dim.id && !(expectedKey && nativeWorld?.endsWith(expectedKey));
+  const nativeStale = !!native && !!dim && native.dimension === dim.id && !matchesPreviewWorld(nativeWorld, expectedKey);
 
   const blockColors = useMemo(() => {
     const m: Record<string, string> = {};
-    // Lightweight Rendering: cor representativa reportada pelo Bridge (map color) para blocos de mods; texturas importadas têm prioridade.
     for (const a of project.assets) if (a.blockId && a.color && a.kind === 'texture' && !m[a.blockId]) m[a.blockId] = a.color;
     for (const [id, r] of Object.entries(project.contentRefs ?? {})) if (typeof r.color === 'string' && !m[id]) m[id] = r.color;
     return m;
   }, [project.assets, project.contentRefs]);
 
-  const connectBridge = useCallback(async (url: string, token: string) => {
+  const connectBridge = useCallback(async (url: string, token: string): Promise<BridgeClient> => {
     setBridge((b) => ({ ...b, status: 'connecting', error: undefined }));
     try {
       const client = new BridgeClient(url, token);
@@ -186,21 +157,166 @@ export function App() {
       setBridge({ status: 'on', client, hello, blocks, biomes, dimensions });
       localStorage.setItem('wf.bridge', JSON.stringify({ url, token }));
       notify(`Conectado: Minecraft ${hello.minecraft} · ${hello.mods.length} mods · ${blocks.size} blocos`);
+      return client;
     } catch (e) {
       setBridge({ status: 'error', error: String((e as Error).message), blocks: new Set(), biomes: [], dimensions: [] });
+      throw e;
     }
   }, [notify]);
+
+  const refreshBridgeState = useCallback(async (client: BridgeClient) => {
+    const hello = await client.hello();
+    const dims = hello.server.running ? await client.registry('dimension').catch(() => []) : [];
+    const biomes = hello.server.running ? await client.registry('biome').catch(() => []) : [];
+    setBridge((b) => ({ ...b, status: 'on', client, hello, dimensions: dims, biomes }));
+    return { hello, dims };
+  }, []);
+
+  /** Garante Bridge conectado: usa cliente atual, descobre session.json ou inicia o Managed Development Preview. */
+  const ensureBridgeClient = useCallback(async (): Promise<{ client: BridgeClient; hello: NonNullable<BridgeState['hello']> }> => {
+    if (bridge.status === 'on' && bridge.client && bridge.hello) return { client: bridge.client, hello: bridge.hello };
+    if (!workspaceOk) throw new Error('Conecte o Bridge em Minecraft › Conectar ao Bridge…');
+    setApplyStep('Verificando instância Minecraft…');
+    let conn = await workspace.minecraftConnect(false);
+    if (conn.state === 'connected' && conn.session) {
+      const client = await connectBridge(conn.session.url, conn.session.token);
+      return { client, hello: await client.hello() };
+    }
+    if (conn.state === 'external') {
+      throw new Error(`Instância externa (${conn.instancePath}) não está em execução com o Bridge. Inicie o Minecraft pelo seu launcher ou limpe o caminho da instância externa para usar o Managed Development Preview.`);
+    }
+    setApplyStep('Preparando/iniciando Minecraft NeoForge (Managed Development Preview)…');
+    await workspace.minecraftConnect(true);
+    const deadline = Date.now() + 240_000;
+    while (Date.now() < deadline) {
+      if (previewCancel.current) throw new Error('Inicialização cancelada.');
+      await new Promise((r) => setTimeout(r, 1500));
+      conn = await workspace.minecraftConnect(false, true);
+      if (conn.state === 'connected' && conn.session) {
+        const client = await connectBridge(conn.session.url, conn.session.token);
+        return { client, hello: await client.hello() };
+      }
+    }
+    throw new Error('O Minecraft gerenciado não conectou ao Bridge no tempo limite.');
+  }, [bridge, workspaceOk, connectBridge]);
+
+  const runPreviewTransition = useCallback(async (client: BridgeClient, start: () => Promise<ApplyStatus>, onReady?: (st: ApplyStatus) => Promise<void>): Promise<ApplyStatus | null> => {
+    if (previewBusy.current) return null;
+    previewBusy.current = true;
+    previewCancel.current = false;
+    let sentCancel = false;
+    try {
+      let st = await start();
+      setPreviewSession(st);
+      const t0 = Date.now();
+      while (!['ready', 'closed', 'idle', 'failed'].includes(st.state)) {
+        if (previewCancel.current && st.id && !sentCancel) {
+          sentCancel = true;
+          setApplyStep('Cancelando preview e limpando tickets…');
+          await client.cancelPreview(st.id).catch(() => undefined);
+        }
+        if (Date.now() - t0 > 240_000) throw new Error('O Minecraft não concluiu a preparação do preview em 4 min.');
+        setApplyStep(PREVIEW_LABELS[st.state] ?? st.state);
+        await new Promise((r) => setTimeout(r, 600));
+        st = await client.applyStatus().catch(() => st);
+        setPreviewSession(st);
+      }
+      if (st.state === 'failed') throw new Error(`Minecraft não abriu o mundo: ${st.error ?? 'erro desconhecido'}`);
+      if (st.state === 'ready' && onReady) await onReady(st);
+      if (st.state === 'closed') {
+        await refreshBridgeState(client).catch(() => undefined);
+        notify('Preview encerrado e tickets limpos.');
+      }
+      return st;
+    } catch (e) {
+      notify(String((e as Error).message), 'error');
+      return null;
+    } finally {
+      previewBusy.current = false;
+      previewCancel.current = false;
+      setApplyStep(null);
+    }
+  }, [notify, refreshBridgeState]);
+
+  const resetSession = useCallback((p: Project, label: string, persisted?: { id: string; sha256: string }) => {
+    sessionToken.current = globalThis.crypto.randomUUID();
+    diskSha.current = persisted?.sha256 ?? null;
+    baselineDirty.current = false;
+    setStorageId(persisted?.id);
+    binariesRef.current.clear();
+    setBinVersion((v) => v + 1);
+    dispatch({ type: 'reset', project: p, label });
+    setSaved(serializeProject(p));
+    setBaseline(p);
+    nativeAbort.current?.abort();
+    setNative(null);
+    setNativeJob(null);
+    select({ kind: 'dimension', index: 0 });
+    if (workspaceOk && persisted?.id) {
+      const token = sessionToken.current;
+      workspace.load(persisted.id, 'delta-base').then((b) => { if (b && token === sessionToken.current) setBaseline(b); }).catch(() => undefined);
+    }
+  }, [workspaceOk]);
+
+  const encodeBinaries = () => Object.fromEntries([...binariesRef.current.entries()].map(([k, v]) => [k, toBase64(v)]));
+
+  const saveProject = useCallback(async (asName?: string): Promise<boolean> => {
+    if (saveBusy.current) return false;
+    if (!workspaceOk) {
+      notify('Workspace indisponível: use Exportar › Full Project.', 'error');
+      return false;
+    }
+    if (asName === undefined && storageId && serialized === saved && !baselineDirty.current) return true;
+    saveBusy.current = true;
+    try {
+      const next: Project = { ...project, meta: { ...project.meta, name: asName ?? project.meta.name, revision: project.meta.revision + 1 } };
+      const res = await workspace.saveSession({
+        project: serializeProject(next),
+        storageId: asName === undefined ? storageId : undefined,
+        expectedDisk: asName === undefined ? diskSha.current : null,
+        binaries: encodeBinaries(),
+        ...(baselineDirty.current || asName !== undefined || !storageId ? { baseline: serializeProject(baseline) } : {}),
+      });
+      baselineDirty.current = false;
+      diskSha.current = res.sha256;
+      setStorageId(res.storageId);
+      const latest = currentProject.current;
+      dispatch({ type: 'replace', project: latest === project ? next : { ...latest, meta: { ...latest.meta, revision: next.meta.revision, name: next.meta.name } } });
+      setSaved(serializeProject(next));
+      notify(`Projeto salvo (r${next.meta.revision} · id ${res.storageId.slice(0, 8)}…).`);
+      return true;
+    } catch (e) {
+      notify(String((e as Error).message), 'error');
+      return false;
+    } finally {
+      saveBusy.current = false;
+    }
+  }, [workspaceOk, storageId, serialized, saved, project, baseline, notify]);
+
+  const canLeave = useCallback(async (forceDiscard = false): Promise<boolean> => {
+    if (saveBusy.current || previewBusy.current || leavePrompt) return false;
+    if (!forceDiscard && (serialized !== saved || baselineDirty.current)) {
+      const choice = await new Promise<'save' | 'discard' | 'cancel'>((resolveChoice) => setLeavePrompt(() => resolveChoice));
+      if (choice === 'cancel' || (choice === 'save' && !(await saveProject()))) return false;
+    }
+    if (previewSession?.id && previewSession.state === 'ready' && bridge.client) {
+      const closed = await runPreviewTransition(bridge.client, () => bridge.client!.cancelPreview(previewSession.id));
+      if (closed?.state !== 'closed') return false;
+    }
+    return true;
+  }, [serialized, saved, leavePrompt, saveProject, previewSession, bridge.client, runPreviewTransition]);
 
   const api: EditorApi = {
     history, project,
     apply: (label, update) => dispatch({ type: 'apply', label, update }),
     undo: () => dispatch({ type: 'undo' }), redo: () => dispatch({ type: 'redo' }), jump: (index) => dispatch({ type: 'jump', index }),
-    selection, select, module, setModule, bridge, connectBridge,
-    disconnectBridge: () => setBridge({ status: 'off', blocks: new Set(), biomes: [], dimensions: [] }),
+    selection, select, module, setModule, bridge,
+    connectBridge: async (url, token) => { await connectBridge(url, token); },
+    disconnectBridge: () => { setPreviewSession(null); setBridge({ status: 'off', blocks: new Set(), biomes: [], dimensions: [] }); },
     binaries: binariesRef.current,
     addBinaries: (b) => { for (const [k, v] of Object.entries(b)) binariesRef.current.set(k, v); setBinVersion((v) => v + 1); },
     preview, setPreview: (p) => { nativeAbort.current?.abort(); setPreview(p); setNative(null); setNativeJob(null); },
-    approx, native, nativeJob, applyStep,
+    approx, native, nativeJob, applyStep, previewSession,
     requestNative: async (dimension, mode) => {
       if (!bridge.client) return;
       nativeAbort.current?.abort();
@@ -223,90 +339,80 @@ export function App() {
       }
     },
     cancelNative: () => nativeAbort.current?.abort(),
-    previewInMinecraft: async (dimension) => {
-      const client = bridge.client;
+    previewInMinecraft: async (dimension, options = DEFAULT_LIVE_PROFILES.fast) => {
       const d = project.dimensions.find((x) => x.id === dimension);
-      if (!client || !d) return;
+      if (!d) return;
       if (binariesBlock) return notify(`Preview bloqueado: ${binariesBlock}`, 'error');
+      let client: BridgeClient;
+      let hello: NonNullable<BridgeState['hello']>;
       try {
-        setApplyStep('Exportando datapack…');
-        if (workspaceOk) await workspace.writeExport(project.meta.id, 'minecraft', minecraftExport(project, bins)).catch(() => undefined);
-        const files = previewDatapackFiles(project, bins);
-        const count = Object.keys(files).length, textBytes = Object.values(files).reduce((n,v) => n + (typeof v === 'string' ? new TextEncoder().encode(v).length : 0), 0);
-        if (count > 2048 || textBytes > 4 * 1024 * 1024) throw new Error('Preview excede 2048 arquivos ou 4 MiB de JSON. Exporte e teste em uma instância dedicada.');
-        let st: ApplyStatus = await client.apply({ namespace: project.meta.namespace, dimension, seed: dimensionSeed(d), files });
-        const labels: Record<string, string> = {
-          leaving: 'Saindo do mundo descartável atual…', creating: `Criando mundo descartável ${st.world}…`, opening: `Abrindo ${st.world}…`,
-          loading: `Minecraft carregando ${st.world} (worldgen novo exige mundo novo no 1.21.1)…`,
-        };
-        const t0 = Date.now();
-        while (st.state !== 'ready') {
-          if (st.state === 'failed') throw new Error(`Minecraft não abriu o mundo: ${st.error ?? 'erro desconhecido'}`);
-          if (Date.now() - t0 > 180000) throw new Error('O Minecraft não terminou de carregar o mundo em 3 min.');
-          setApplyStep(labels[st.state] ?? st.state);
-          await new Promise((r) => setTimeout(r, 700));
-          st = await client.applyStatus().catch(() => st); // durante a troca de mundo o Bridge pode demorar a responder
-        }
-        setApplyStep(`Entrando em ${dimension}…`);
-        const hello = await client.hello();
-        const dims = await client.registry('dimension');
-        setBridge((b) => ({ ...b, hello, dimensions: dims }));
-        client.registry('biome').then((biomes) => setBridge((b) => ({ ...b, biomes }))).catch(() => undefined);
-        if (!dims.includes(dimension)) throw new Error(`O mundo ${st.world} abriu, mas ${dimension} não foi carregada — veja o log do Minecraft (erros do datapack).`);
-        for (let i = 0; ; i++) {
-          try { await client.teleport(dimension, preview.centerX, preview.centerZ); break; }
-          catch (e) { if (i >= 10 || !String((e as Error).message).includes('nenhum jogador')) throw e; await new Promise((r) => setTimeout(r, 1000)); }
-        }
-        notify(`Você está em ${dimension} no mundo ${st.world}${st.action === 'already-open' ? ' (mesmo datapack, mundo reaproveitado)' : ''}.`);
+        ({ client, hello } = await ensureBridgeClient());
       } catch (e) {
-        notify(String((e as Error).message), 'error');
-      } finally {
         setApplyStep(null);
+        return notify(String((e as Error).message), 'error');
+      }
+      await runPreviewTransition(client, async () => {
+        setApplyStep('Exportando datapack para preview…');
+        const files = previewDatapackFiles(project, bins);
+        const count = Object.keys(files).length;
+        const textBytes = Object.values(files).reduce((n, v) => n + (typeof v === 'string' ? new TextEncoder().encode(v).length : 0), 0);
+        if (count > 2048 || textBytes > 4 * 1024 * 1024) throw new Error('Preview excede 2048 arquivos ou 4 MiB de JSON. Exporte e teste em uma instância dedicada.');
+        const supportsAdaptive = hello.operations.includes('POST /v1/preview/cancel');
+        const previewOpts = supportsAdaptive ? { ...options, x: Math.trunc(preview.centerX), z: Math.trunc(preview.centerZ) } : undefined;
+        return client.apply({ namespace: project.meta.namespace, dimension, seed: dimensionSeed(d), files, preview: previewOpts });
+      }, async (st) => {
+        const { dims } = await refreshBridgeState(client);
+        if (!dims.includes(dimension)) throw new Error(`O mundo ${st.world} abriu, mas ${dimension} não foi carregada — veja o log do Minecraft (erros do datapack).`);
+        if (!st.id) {
+          for (let i = 0; ; i++) {
+            try { await client.teleport(dimension, Math.trunc(preview.centerX), Math.trunc(preview.centerZ)); break; }
+            catch (e) { if (i >= 10 || !String((e as Error).message).includes('nenhum jogador')) throw e; await new Promise((r) => setTimeout(r, 800)); }
+          }
+        }
+        notify(`Preview disponível em ${dimension} (${st.world ?? 'mundo descartável'}).`);
+      });
+    },
+    moveInPreview: async (dimension) => {
+      const client = bridge.client;
+      if (!client) return;
+      const x = Math.trunc(preview.centerX), z = Math.trunc(preview.centerZ);
+      if (!previewSession?.id || previewSession.state !== 'ready') {
+        try { await client.teleport(dimension, x, z); notify(`Você está em ${dimension}.`); }
+        catch (e) { notify(String((e as Error).message), 'error'); }
+        return;
+      }
+      await runPreviewTransition(client, () => client.movePreview(dimension, x, z), async () => notify(`Você está em ${dimension}.`));
+    },
+    closePreview: async () => {
+      const client = bridge.client;
+      if (!client) return;
+      if (previewBusy.current) {
+        previewCancel.current = true;
+        setApplyStep('Cancelando o preview…');
+      } else if (previewSession?.id) {
+        await runPreviewTransition(client, () => client.cancelPreview(previewSession.id));
       }
     },
     clearNative: () => setNative(null),
     sync, nativeStale,
     blockColors, activeBlockField, setActiveBlockField,
     baseline,
-    markBaseline: () => { setBaseline(project); if (workspaceOk) workspace.save(project, 'delta-base').catch(() => undefined); notify('Base do Delta = estado atual.'); },
-    workspaceOk, dirty: serialized !== saved, lastAutosave, notify, binariesBlock,
+    markBaseline: () => { baselineDirty.current = true; setBaseline(project); notify('Base do Delta = estado atual (será gravada ao salvar).'); },
+    workspaceOk, storageId, dirty: serialized !== saved, lastAutosave: null, notify, binariesBlock,
   };
 
-  // Expostos ao MenuBar para abrir/salvar sem reexplorar o estado.
   const lifecycle = {
-    load: async (p: Project, label = 'Abrir projeto', expectedSha256?: string) => {
-      if (saveBusy.current) throw new Error('Aguarde o término da gravação antes de abrir outro projeto.');
-      if (serialized !== saved || external) { preserveAutosave(serialized, 'Troca de projeto'); if (workspaceOk) await workspace.save(project, 'autosave', undefined, true).catch(() => undefined); }
-      diskSha.current = expectedSha256 ?? null; diskReady.current = true; setExternal(false);
-      try { localStorage.setItem('wf.diskSha.' + p.meta.id, diskSha.current ?? 'absent'); } catch { /* armazenamento indisponível */ }
-      dispatch({ type: 'reset', project: p, label });
-      setSaved(serializeProject(p)); setBaseline(p); setNative(null); setNativeJob(null); select({ kind: 'dimension', index: 0 });
-      binariesRef.current.clear(); setBinVersion((v) => v + 1);
-      if (workspaceOk) {
-        const base = await workspace.load(p.meta.id, 'delta-base');
-        if (base) setBaseline(base);
-        await restoreBinaries(p);
-      }
+    load: async (p: Project, label = 'Abrir projeto', persisted?: { id: string; sha256: string }) => {
+      if (!(await canLeave())) return;
+      resetSession(p, label, persisted);
     },
-    save: async () => {
-      if (saveBusy.current) return;
-      if (workspaceOk && !diskReady.current) { notify('Aguarde a verificação do workspace.', 'error'); return; }
-      saveBusy.current = true;
-      try {
-      const next = { ...project, meta: { ...project.meta, revision: project.meta.revision + 1 } };
-      if (workspaceOk) {
-        try { await workspace.save(next, 'project', diskSha.current); }
-        catch (e) { notify(`${(e as Error).message} — salvo só no autosave; reabra o projeto do workspace para ver a versão do disco (MCP/CLI).`, 'error'); return; }
-        diskSha.current = sha256(serializeProject(next));
-        try { localStorage.setItem('wf.diskSha.' + next.meta.id, diskSha.current); } catch { /* armazenamento indisponível */ }
-        setExternal(false);
-        notify(`Salvo: workspace/projects/${next.meta.id} (r${next.meta.revision})`);
-      }
-      else notify('Workspace indisponível: salvo só no autosave do navegador. Use Exportar › Full Project.');
-      const latest = currentProject.current;
-      dispatch({ type: 'replace', project: latest === project ? next : { ...latest, meta: { ...latest.meta, revision: next.meta.revision } } });
-      setSaved(serializeProject(next));
-      } finally { saveBusy.current = false; }
+    save: async () => { await saveProject(); },
+    saveAs: () => setCopyName(project.meta.name),
+    close: async (discard = false) => {
+      if (discard && !window.confirm('Descartar as alterações desta sessão temporária?')) return;
+      if (!(await canLeave(discard))) return;
+      resetSession(defaultProject(), 'Nova sessão');
+      notify('Sessão descartada. Nenhum arquivo foi salvo.');
     },
   };
 
@@ -316,11 +422,22 @@ export function App() {
       const k = e.key.toLowerCase();
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); dispatch({ type: 'undo' }); }
       else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); dispatch({ type: 'redo' }); }
-      else if (k === 's') { e.preventDefault(); lifecycle.save(); }
+      else if (k === 's') { e.preventDefault(); if (e.shiftKey) lifecycle.saveAs(); else void lifecycle.save(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+
+  // Fechamento seguro da janela desktop Tauri (1.3.0–1.3.3): confirma alterações não salvas e fecha preview ativo antes de sair.
+  useEffect(() => {
+    (window as unknown as { __wfCloseHandler?: boolean }).__wfCloseHandler = true;
+    const onClose = async () => { if (await canLeave()) window.location.assign('/desktop-exit'); };
+    window.addEventListener('worldforge-close', onClose);
+    return () => {
+      delete (window as unknown as { __wfCloseHandler?: boolean }).__wfCloseHandler;
+      window.removeEventListener('worldforge-close', onClose);
+    };
+  }, [canLeave]);
 
   useEffect(() => {
     try { const s = localStorage.getItem('wf.bridge'); if (s) { const { url, token } = JSON.parse(s); connectBridge(url, token).catch(() => undefined); } } catch { /* nada salvo */ }
@@ -345,7 +462,26 @@ export function App() {
           <HistoryPanel />
         </aside>
         <StatusBar />
-        {external && <div className="toast error">Projeto alterado no disco. Alterações locais preservadas. <button onClick={() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([serialized], { type: "application/json" })); a.download = project.meta.id + "-local.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }}>Baixar cópia local</button> <button onClick={async () => { if (!confirm("Abrir versão do disco? A cópia local ficará na recuperação.")) return; try { const opened = await workspace.open(project.meta.id); preserveAutosave(serialized, "Conflito externo"); await lifecycle.load(opened.project, "Abrir projeto", opened.sha256); } catch (e) { notify(String(e), "error"); } }}>Abrir disco</button></div>}
+        {leavePrompt && (
+          <Modal title="Salvar alterações antes de sair?" onClose={() => { leavePrompt('cancel'); setLeavePrompt(null); }}>
+            <p className="hint">Há alterações não salvas nesta sessão. Escolha salvar no workspace, descartar ou cancelar.</p>
+            <div className="row end">
+              <button onClick={() => { leavePrompt('cancel'); setLeavePrompt(null); }}>Cancelar</button>
+              <button className="danger" onClick={() => { leavePrompt('discard'); setLeavePrompt(null); }}>Descartar</button>
+              <button className="primary" onClick={() => { leavePrompt('save'); setLeavePrompt(null); }}>Salvar</button>
+            </div>
+          </Modal>
+        )}
+        {copyName !== null && (
+          <Modal title="Salvar como (identidade independente)" onClose={() => setCopyName(null)}>
+            <p className="hint">Cria uma cópia independente no workspace (novo ID de armazenamento). Namespaces e ResourceLocations do Minecraft permanecem inalterados.</p>
+            <label>Nome do projeto<input value={copyName} onChange={(e) => setCopyName(e.target.value)} /></label>
+            <div className="row end">
+              <button onClick={() => setCopyName(null)}>Cancelar</button>
+              <button className="primary" disabled={!copyName.trim()} onClick={async () => { if (await saveProject(copyName.trim())) setCopyName(null); }}>Salvar cópia</button>
+            </div>
+          </Modal>
+        )}
         {toast && <div className={`toast ${toast.level}`} onClick={() => setToast(null)}>{toast.msg}</div>}
       </div>
     </EditorCtx.Provider>

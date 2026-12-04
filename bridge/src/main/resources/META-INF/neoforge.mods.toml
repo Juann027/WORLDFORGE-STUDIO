@@ -8,6 +8,9 @@ version="${version}"
 displayName="WorldForge Bridge"
 description="Ponte local de desenvolvimento do WorldForge Studio: amostras nativas de worldgen via HTTP em 127.0.0.1 com token de sessão. Somente para instâncias de desenvolvimento."
 
+[[mixins]]
+config="worldforge_bridge.mixins.json"
+
 [[dependencies.worldforge_bridge]]
 modId="minecraft"
 type="required"

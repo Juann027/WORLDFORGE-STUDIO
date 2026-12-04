@@ -1,3 +1,12 @@
+# WorldForge Studio 1.4.1
+
+Detalhes em [CHANGELOG-1.4.1.md](CHANGELOG-1.4.1.md); relatório de recuperação em [docs/RECOVERY-1.4.1.md](docs/RECOVERY-1.4.1.md).
+
+- **Adaptive Native Preview recuperado** (Bridge 1.4.1 + `LivePreviewBar`): perfis `FAST`, `BALANCED` e `FULL`, geração limitada de chunks, controle de fluidos, teleporte seguro, cancelamento com limpeza de tickets e métricas MSPT/TPS em tempo real.
+- **Dois modos de preview Minecraft**: *Managed Development Preview* (`preview-runtime/` com ModDevGradle em cache `launch.json`, sem login Microsoft, reuso de `~/.gradle`) e *External Minecraft Instance* (detecção de versão MC/NeoForge, compatibilidade, mods instalados, instalação do Bridge e leitura automática de `session.json`, sem exigir Prism Launcher).
+- **Gerenciamento manual de projetos**: salvamento manual por padrão (sem loop de autosave nem polling de 4 s em disco), sessões temporárias independentes para Blueprints, `Salvar como` (`Ctrl+Shift+S`) com `storageId` UUID independente (sem conflitos de ID em reimportações repetidas).
+- **Segurança/ciclo de vida desktop e Painel `IA & API`**: cookie de sessão `WF_DESKTOP_SESSION`, `WF_API_TOKEN` opcional para `/api/ai/*`, confirmação ao fechar janela, encerramento limpo sem processos órfãos, e painel dedicado de conectividade IA (endpoint HTTP, config MCP copiável, permissões, atividade recente, propostas, Creation Kit e contexto compacto).
+
 # WorldForge Studio 1.4.0
 
 Detalhes em [CHANGELOG-1.4.0.md](CHANGELOG-1.4.0.md); auditoria de branches em [docs/CONSOLIDATION-1.4.md](docs/CONSOLIDATION-1.4.md).

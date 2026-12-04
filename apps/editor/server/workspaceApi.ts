@@ -13,11 +13,15 @@ import { migrate, migrationPlan, readUserConfig, resolveWorkspace, shaHex, userC
 type Svc = typeof import('./projectService');
 type Ops = typeof import('./mcp');
 type Props = typeof import('./proposals');
-export interface Loaders { catalog: () => Promise<CatalogService>; svc: () => Promise<Svc>; ops: () => Promise<Ops>; proposals: () => Promise<Props> }
+type Runtime = typeof import('./minecraftRuntime');
+export interface Loaders { catalog: () => Promise<CatalogService>; svc: () => Promise<Svc>; ops: () => Promise<Ops>; proposals: () => Promise<Props>; runtime?: () => Promise<Runtime> }
+
+export interface AiActivityEntry { at: string; tool: string; client: string; ok: boolean; durationMs: number; error?: string }
 
 const MAX_BODY = 64 * 1024 * 1024;
 const ID = /^[a-z0-9_-]{1,64}$/;
 const KINDS = new Set(['minecraft', 'full', 'ai', 'delta', 'modified', 'mod', 'patch']);
+const HASH64 = /^[a-f0-9]{64}$/;
 
 function readBody(req: IncomingMessage): Promise<Buffer> {
   return new Promise((ok, fail) => {
@@ -36,9 +40,16 @@ function inside(root: string, rel: string): string {
 
 /** Handler HTTP da API local. Usado pelo plugin do Vite (dev) e pelo servidor standalone (desktop, `server/standalone.ts`). */
 export function workspaceHandler(repoRoot: string, getLoaders: () => Loaders | null) {
-  const need = <K extends keyof Loaders>(k: K): ReturnType<Loaders[K]> => { const l = getLoaders(); if (!l) throw new Error('serviço indisponível neste modo (use o WorldForge desktop, npm run dev ou a CLI)'); return l[k]() as ReturnType<Loaders[K]>; };
+  const need = <K extends keyof Loaders>(k: K): NonNullable<ReturnType<NonNullable<Loaders[K]>>> => {
+    const l = getLoaders();
+    const fn = l?.[k];
+    if (!fn) throw new Error('serviço indisponível neste modo (use o WorldForge desktop, npm run dev ou a CLI)');
+    return (fn as () => unknown)() as NonNullable<ReturnType<NonNullable<Loaders[K]>>>;
+  };
   const svc = () => need('svc');
   let ops: { call: (n: string, a: Record<string, unknown>, o?: { human?: boolean }) => Promise<unknown>; tools: { name: string }[] } | null = null;
+  const aiActivity: AiActivityEntry[] = [];
+  const recordAi = (entry: AiActivityEntry) => { aiActivity.unshift(entry); if (aiActivity.length > 25) aiActivity.length = 25; };
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     // 0.9.1: resolvido a cada requisição (pasta configurável sem reiniciar); nunca move arquivos.
     const ws = resolveWorkspace(repoRoot), root = ws.root;
@@ -54,11 +65,28 @@ export function workspaceHandler(repoRoot: string, getLoaders: () => Loaders | n
     try {
       const parts = url.pathname.slice(5).split('/').map(decodeURIComponent);
       const m = req.method ?? 'GET';
-      if (parts[0] === 'health') return send(200, { ok: true, workspace: root });
+      if (parts[0] === 'health') return send(200, { ok: true, version: '1.4.1', desktop: process.env.WF_DESKTOP === '1', workspace: root });
+      if (parts[0] === 'minecraft-runtime' && (m === 'GET' || m === 'POST')) {
+        const rt = await need('runtime');
+        if (m === 'GET') return send(200, await rt.getManagedRuntimeStatus(repoRoot));
+        const b = JSON.parse((await readBody(req)).toString('utf8') || '{}') as { instance?: string };
+        const inst = b.instance ? resolve(b.instance) : rt.activeMinecraftTarget(repoRoot).path;
+        return send(200, rt.installBridgeToInstance(repoRoot, inst));
+      }
+      if (parts[0] === 'minecraft-instance' && m === 'GET') {
+        const rt = await need('runtime');
+        const target = url.searchParams.get('path') || readUserConfig().mcInstance || rt.activeMinecraftTarget(repoRoot).path;
+        return send(200, rt.inspectExternalInstance(repoRoot, target));
+      }
+      if (parts[0] === 'minecraft-connect' && (m === 'GET' || m === 'POST')) {
+        const rt = await need('runtime');
+        return send(200, m === 'POST' ? await rt.launchOrConnectMinecraft(repoRoot) : await rt.checkMinecraftConnection(repoRoot, url.searchParams.has('pending')));
+      }
       if (parts[0] === 'config') {
         if (m === 'POST') { const b = JSON.parse((await readBody(req)).toString('utf8')) as { workspace?: string; mcInstance?: string }; writeUserConfig(b); if (b.workspace) mkdirSync(resolve(b.workspace), { recursive: true }); }
         const now = resolveWorkspace(repoRoot), cfg = readUserConfig();
-        return send(200, { workspace: now.root, source: now.source, configFile: userConfigFile(), mcInstance: cfg.mcInstance ?? join(repoRoot, 'bridge', 'run', 'client'), mcInstanceSource: cfg.mcInstance ? 'config' : 'default',
+        return send(200, { workspace: now.root, source: now.source, configFile: userConfigFile(), mcInstance: cfg.mcInstance ?? '', mcInstanceSource: cfg.mcInstance ? 'config' : 'default',
+          managedMinecraft: process.env.WF_DESKTOP === '1' || existsSync(join(repoRoot, 'preview-runtime')) || existsSync(join(repoRoot, 'desktop', 'preview-runtime')),
           insideInstall: now.root.startsWith(resolve(repoRoot) + sep), legacy: now.source === 'legacy' ? null : { path: now.legacy, plan: migrationPlan(now.legacy, now.root) } });
       }
       // 0.9.2 Deterministic Apply: consumidores autorizados explicitamente pelo usuário; plano revisado antes de aplicar.
@@ -85,17 +113,63 @@ export function workspaceHandler(repoRoot: string, getLoaders: () => Loaders | n
         if (m === 'GET') return send(200, { from, to: root, plan: migrationPlan(from, root) });
         if (m === 'POST') return send(200, migrate(from, root, b.projects));
       }
-      // 1.4 API unificada: as mesmas ferramentas do MCP e da CLI (`wf op`). Requisições do editor (Origin = host) contam como
+      // 1.4/1.4.1 API unificada: as mesmas ferramentas do MCP e da CLI (`wf op`). Requisições do editor (Origin = host) contam como
       // decisão do usuário (propostas, preview nativo); clientes sem Origin seguem a regra de escrita do MCP.
       if (parts[0] === 'ai') {
-        const sameOrigin = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '') && req.headers.origin === 'http://' + req.headers.host;
+        const host = req.headers.host ?? '127.0.0.1';
+        const sameOrigin = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) && req.headers.origin === 'http://' + host;
         if (req.headers.origin && !sameOrigin) return send(403, { error: 'Origin not allowed' });
+        const apiToken = process.env.WF_API_TOKEN;
+        if (apiToken && !sameOrigin) {
+          const auth = req.headers.authorization;
+          if (auth !== `Bearer ${apiToken}`) return send(401, { error: 'Token de autenticação da API local ausente ou inválido (Authorization: Bearer <token>)' });
+        }
         if (!ops) ops = (await need('ops')).createMcp(repoRoot);
+        if (m === 'GET' && parts[1] === 'status') {
+          const cfg = readUserConfig();
+          const isDesktop = process.env.WF_DESKTOP === '1';
+          const mcpScript = isDesktop ? join(repoRoot, 'server', 'wf-mcp.mjs') : join(repoRoot, 'apps', 'editor', 'server', 'mcp.ts');
+          const nodeCmd = isDesktop ? join(repoRoot, 'node', process.platform === 'win32' ? 'node.exe' : 'node') : 'npx';
+          const mcpArgs = isDesktop ? [mcpScript] : ['tsx', mcpScript];
+          const mcpEnv: Record<string, string> = { WF_WORKSPACE: root };
+          const mcpConfig = { mcpServers: { worldforge: { command: nodeCmd, args: mcpArgs, env: mcpEnv } } };
+          return send(200, {
+            ok: true,
+            version: '1.4.1',
+            endpoint: `http://${host}/api/ai`,
+            localhostOnly: true,
+            authRequired: !!apiToken,
+            authToken: sameOrigin && apiToken ? apiToken : undefined,
+            toolCount: ops.tools.length,
+            permissions: {
+              allowWrite: !!cfg.mcp?.allowWrite,
+              requireProposalApproval: true,
+              consumers: (cfg.consumers ?? []).map((c) => ({ name: c.name, path: c.path, layout: c.layout })),
+            },
+            mcpConfig,
+            recentActivity: aiActivity.slice(0, 12),
+          });
+        }
+        if (m === 'POST' && parts[1] === 'permissions' && sameOrigin) {
+          const b = JSON.parse((await readBody(req)).toString('utf8')) as { allowWrite?: boolean };
+          const cfg = writeUserConfig({ mcp: { ...(readUserConfig().mcp ?? {}), allowWrite: !!b.allowWrite } });
+          return send(200, { ok: true, allowWrite: !!cfg.mcp?.allowWrite });
+        }
         if (m === 'GET' && parts[1] === 'tools') return send(200, await ops.call('list_operations', {}));
         if (m === 'POST' && parts[1] === 'call') {
           const b = JSON.parse((await readBody(req)).toString('utf8')) as { tool?: string; args?: Record<string, unknown> };
-          try { return send(200, { ok: true, result: await ops.call(String(b.tool), b.args ?? {}, { human: sameOrigin }) }); }
-          catch (e) { return send(400, { ok: false, error: String((e as Error).message) }); }
+          const toolName = String(b.tool);
+          const client = String(req.headers['x-wf-agent'] ?? (sameOrigin ? 'editor' : req.headers['user-agent'] ?? 'http-agent')).slice(0, 64);
+          const t0 = Date.now();
+          try {
+            const result = await ops.call(toolName, b.args ?? {}, { human: sameOrigin });
+            recordAi({ at: new Date().toISOString(), tool: toolName, client, ok: true, durationMs: Date.now() - t0 });
+            return send(200, { ok: true, result });
+          } catch (e) {
+            const msg = String((e as Error).message);
+            recordAi({ at: new Date().toISOString(), tool: toolName, client, ok: false, durationMs: Date.now() - t0, error: msg.slice(0, 140) });
+            return send(400, { ok: false, error: msg });
+          }
         }
         // Editor: aprovação já aplicada no histórico local (desfazível; o usuário salva) → só registra a decisão.
         if (m === 'POST' && parts[1] === 'decision' && sameOrigin) {
@@ -167,9 +241,57 @@ export function workspaceHandler(repoRoot: string, getLoaders: () => Loaders | n
         if (parts.length === 1 && m === 'GET') {
           const list = readdirSync(projects, { withFileTypes: true }).filter((d) => d.isDirectory() && ID.test(d.name) && existsSync(join(projects, d.name, 'worldforge.project.json'))).map((d) => {
             const p = JSON.parse(readFileSync(join(projects, d.name, 'worldforge.project.json'), 'utf8'));
-            return { id: d.name, name: p.meta?.name ?? d.name, revision: p.meta?.revision ?? 0 };
+            return { id: d.name, name: p.meta?.name ?? d.name, revision: p.meta?.revision ?? 0, namespace: p.meta?.namespace ?? '' };
           });
           return send(200, list);
+        }
+        // 1.4.1 (recuperado de 1.3.0): salvamento manual com identidade de armazenamento independente (storageId UUID).
+        // Evita conflitos de ID em reimportações repetidas de Blueprint e em "Salvar como", preservando namespaces/IDs do Minecraft.
+        if (parts[1] === 'save-session' && parts.length === 2 && m === 'POST') {
+          const b = JSON.parse((await readBody(req)).toString('utf8')) as {
+            project?: string; storageId?: string; expectedDisk?: string | null;
+            binaries?: Record<string, string>; baseline?: string; baselineBinaries?: Record<string, string>;
+          };
+          if (typeof b.project !== 'string') return send(400, { error: 'Projeto inválido.' });
+          JSON.parse(b.project);
+          const existing = typeof b.storageId === 'string' && b.storageId ? b.storageId : null;
+          if (existing && (!ID.test(existing) || typeof b.expectedDisk !== 'string' || !HASH64.test(b.expectedDisk))) {
+            return send(409, { error: 'Versão salva obrigatória para atualizar o projeto existente.' });
+          }
+          const storageId = existing ?? randomUUID();
+          const dir = checkedPath(projects, storageId);
+          mkdirSync(dir, { recursive: true });
+          const stageMap = (map?: Record<string, string>) => {
+            if (!map) return;
+            for (const [rel, b64] of Object.entries(map)) {
+              const bytes = Buffer.from(b64, 'base64');
+              const hash = shaHex(bytes);
+              const assetPath = inside(join(dir, 'assets'), rel);
+              mkdirSync(dirname(assetPath), { recursive: true });
+              if (!existsSync(assetPath)) {
+                writeFileSync(assetPath, bytes);
+              } else if (shaHex(readFileSync(assetPath)) !== hash) {
+                const hist = checkedPath(dir, 'asset-history/' + hash);
+                mkdirSync(dirname(hist), { recursive: true });
+                if (!existsSync(hist)) writeFileSync(hist, bytes);
+              }
+            }
+          };
+          try {
+            stageMap(b.binaries);
+            stageMap(b.baselineBinaries);
+            const sha = writeProjectChecked(dir, b.project, existing ? (b.expectedDisk as string) : null);
+            if (typeof b.baseline === 'string') {
+              JSON.parse(b.baseline);
+              const baseFile = checkedPath(dir, 'delta-base.json');
+              const tmp = baseFile + '.tmp-' + randomUUID();
+              try { writeFileSync(tmp, b.baseline, { flag: 'wx' }); renameSync(tmp, baseFile); }
+              finally { if (existsSync(tmp)) rmSync(tmp, { force: true }); }
+            }
+            return send(200, { ok: true, storageId, sha256: sha });
+          } catch (e) {
+            return send(409, { error: String((e as Error).message) });
+          }
         }
         const id = parts[1];
         if (!ID.test(id)) return send(400, { error: 'id inválido' });
@@ -261,7 +383,7 @@ export function workspaceApi(repoRoot: string): Plugin {
     name: 'worldforge-workspace-api',
     configureServer: (s) => {
       const load = <T>(f: string) => () => s.ssrLoadModule(join(repoRoot, 'apps/editor/server', f)) as Promise<T>;
-      loaders = { catalog: load('catalog.ts'), svc: load('projectService.ts'), ops: load('mcp.ts'), proposals: load('proposals.ts') };
+      loaders = { catalog: load('catalog.ts'), svc: load('projectService.ts'), ops: load('mcp.ts'), proposals: load('proposals.ts'), runtime: load('minecraftRuntime.ts') };
       s.middlewares.use(handler);
     },
     configurePreviewServer: (s) => { s.middlewares.use(handler); },

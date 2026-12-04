@@ -32,6 +32,12 @@ const common = {
 await build({ ...common, entryPoints: [join(root, 'apps/editor/server/standalone.ts')], outfile: join(out, 'server', 'worldforge-server.mjs') });
 await build({ ...common, entryPoints: [join(root, 'apps/editor/server/mcp.ts')], outfile: join(out, 'server', 'wf-mcp.mjs') });
 await build({ ...common, entryPoints: [join(root, 'packages/project-core/src/cli.ts')], outfile: join(out, 'server', 'wf.mjs') });
+writeFileSync(join(out, 'server', 'wf-mcp.cmd'), '@echo off\r\n"%~dp0..\\node\\node.exe" "%~dp0wf-mcp.mjs" %*\r\n');
+writeFileSync(join(out, 'server', 'wf.cmd'), '@echo off\r\n"%~dp0..\\node\\node.exe" "%~dp0wf.mjs" %*\r\n');
+
+// Managed Development Preview runtime (recuperado de 1.3.3: ModDevGradle oficial, prepara launch.json em cache uma vez)
+const previewRt = join(root, 'desktop', 'preview-runtime');
+if (existsSync(previewRt)) cpSync(previewRt, join(out, 'preview-runtime'), { recursive: true });
 
 // Bridge (opcional nesta etapa; o instalador acusa ausência no relatório)
 const libs = join(root, 'bridge', 'build', 'libs');

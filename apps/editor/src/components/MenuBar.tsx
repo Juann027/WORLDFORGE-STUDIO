@@ -7,9 +7,15 @@ import { Modal } from './Modal';
 import { ExportDialog, type ExportKind } from './ExportDialog';
 import { BridgeDialog } from './BridgeDialog';
 import { ApplyDialog, TestWorldsDialog, WorkspaceDialog } from './ManageDialogs';
+import { AiIntegrationDialog } from './AiIntegrationDialog';
 
-interface Lifecycle { load(p: Project, label?: string, expectedSha256?: string): Promise<void>; save(): Promise<void> }
-type Dialog = 'kit' | 'blueprint' | null | 'new' | 'open' | 'duplicate' | 'bridge' | 'worlds' | 'workspace' | 'apply' | { export: ExportKind };
+interface Lifecycle {
+  load(p: Project, label?: string, persisted?: { id: string; sha256: string }): Promise<void>;
+  save(): Promise<void>;
+  saveAs(): void;
+  close(discard?: boolean): Promise<void>;
+}
+type Dialog = 'kit' | 'blueprint' | 'ai' | null | 'new' | 'open' | 'duplicate' | 'bridge' | 'worlds' | 'workspace' | 'apply' | { export: ExportKind };
 
 export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
   const ed = useEditor();
@@ -46,14 +52,17 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
 
   return (
     <header className="menubar">
-      <span className="brand">⛰ WorldForge <small>1.4</small></span>
+      <span className="brand">⛰ WorldForge <small>1.4.1</small></span>
       {top('project', 'Projeto', <>
         {item('Novo…', () => setDialog('new'))}
         {item('Abrir do workspace…', () => setDialog('open'), { disabled: !ed.workspaceOk })}
         {item('Abrir arquivo…', openFile)}
         {item('Importar AI Blueprint / pacote de assets…', () => setDialog('blueprint'))}
-        {item('Salvar', () => lifecycle.save(), { key: 'Ctrl+S' })}
+        <hr />
+        {item('Salvar', () => void lifecycle.save(), { key: 'Ctrl+S', disabled: !ed.workspaceOk })}
+        {item('Salvar como…', () => lifecycle.saveAs(), { key: 'Ctrl+Shift+S', disabled: !ed.workspaceOk })}
         {item('Duplicar…', () => setDialog('duplicate'))}
+        {item('Descartar sessão', () => void lifecycle.close(true))}
         <hr />
         {item('Workspace e instância…', () => setDialog('workspace'), { disabled: !ed.workspaceOk })}
       </>)}
@@ -73,21 +82,24 @@ export function MenuBar({ lifecycle }: { lifecycle: Lifecycle }) {
         {item('Patch portátil (worldforge-patch)', () => setDialog({ export: 'patch' }))}
         <hr />
         {item('Marcar estado atual como base do Delta', ed.markBaseline)}
-        {item('Aplicar em projeto consumidor…', () => setDialog('apply'), { disabled: !ed.workspaceOk })}
+        {item('Aplicar em projeto consumidor…', () => setDialog('apply'), { disabled: !ed.workspaceOk || !ed.storageId || ed.dirty })}
       </>)}
       {top('mc', 'Minecraft', <>
         {item(ed.bridge.status === 'on' ? 'Conexão…' : 'Conectar ao Bridge…', () => setDialog('bridge'))}
         {item('Mundos de teste…', () => setDialog('worlds'), { disabled: ed.bridge.status !== 'on' })}
+        {item('Instância e runtime…', () => setDialog('workspace'), { disabled: !ed.workspaceOk })}
         {item('Desconectar', ed.disconnectBridge, { disabled: ed.bridge.status !== 'on' })}
       </>)}
-      <span className="menubar-title">{ed.project.meta.name}{ed.dirty ? ' •' : ''} <small>{ed.project.meta.namespace} · r{ed.project.meta.revision}</small></span>
+      <button className="menu-top" onClick={() => setDialog('ai')} title="API HTTP local, configuração MCP, permissões, propostas e troca portátil">IA & API</button>
+      <span className="menubar-title">{ed.project.meta.name}{ed.dirty ? ' •' : ''} <small>{ed.project.meta.namespace} · {ed.storageId ? `r${ed.project.meta.revision}` : 'sessão temporária'}</small></span>
       <button className={`conn-pill ${ed.bridge.status}`} onClick={() => setDialog('bridge')}>
         ● {ed.bridge.status === 'on' ? `MC ${ed.bridge.hello?.minecraft}${ed.bridge.hello?.server.running ? ` · ${ed.bridge.hello.server.levelName}` : ' · menu'}` : ed.bridge.status === 'connecting' ? 'conectando…' : ed.bridge.status === 'error' ? 'erro no Bridge' : 'Minecraft desconectado'}
       </button>
-      {(dialog === 'kit' || dialog === 'blueprint') && <Suspense fallback={null}><PortableDialog kit={dialog === 'kit'} close={()=>setDialog(null)} load={lifecycle.load}/></Suspense>}
-      {dialog === 'new' && <NewDialog onClose={() => setDialog(null)} onCreate={(p) => lifecycle.load(p, 'Novo projeto')} />}
-      {dialog === 'open' && <OpenDialog onClose={() => setDialog(null)} onOpen={(p, sha) => lifecycle.load(p, undefined, sha)} />}
-      {dialog === 'duplicate' && <DuplicateDialog onClose={() => setDialog(null)} onDone={(p, sha) => lifecycle.load(p, 'Duplicar projeto', sha)} />}
+      {(dialog === 'kit' || dialog === 'blueprint') && <Suspense fallback={null}><PortableDialog kit={dialog === 'kit'} close={()=>setDialog(null)} load={(p, label) => lifecycle.load(p, label)}/></Suspense>}
+      {dialog === 'ai' && <AiIntegrationDialog onClose={() => setDialog(null)} onOpenKit={() => setDialog('kit')} onOpenBlueprint={() => setDialog('blueprint')} onOpenProposals={() => ed.setModule('worldgen')} />}
+      {dialog === 'new' && <NewDialog onClose={() => setDialog(null)} onCreate={(p) => void lifecycle.load(p, 'Novo projeto')} />}
+      {dialog === 'open' && <OpenDialog onClose={() => setDialog(null)} onOpen={(p, id, sha) => void lifecycle.load(p, undefined, { id, sha256: sha })} />}
+      {dialog === 'duplicate' && <DuplicateDialog onClose={() => setDialog(null)} onDone={(p, id, sha) => void lifecycle.load(p, 'Duplicar projeto', id && sha ? { id, sha256: sha } : undefined)} />}
       {dialog === 'bridge' && <BridgeDialog onClose={() => setDialog(null)} />}
       {dialog === 'worlds' && <TestWorldsDialog onClose={() => setDialog(null)} />}
       {dialog === 'workspace' && <WorkspaceDialog onClose={() => setDialog(null)} />}
@@ -115,20 +127,20 @@ function NewDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (p: P
   );
 }
 
-function OpenDialog({ onClose, onOpen }: { onClose: () => void; onOpen: (p: Project, sha: string) => void }) {
+function OpenDialog({ onClose, onOpen }: { onClose: () => void; onOpen: (p: Project, id: string, sha: string) => void }) {
   const ed = useEditor();
   const [list, setList] = useState<{ id: string; name: string; revision: number }[] | null>(null);
   useEffect(() => { workspace.list().then(setList).catch((e) => ed.notify(String(e.message), 'error')); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Modal title="Abrir projeto (workspace/projects)" onClose={onClose}>
       {!list ? <p>Carregando…</p> : list.length === 0 ? <p className="hint">Nenhum projeto salvo ainda.</p> : (
-        <ul className="pick">{list.map((p) => <li key={p.id}><button onClick={async () => { const opened = await workspace.open(p.id); onOpen(opened.project, opened.sha256); onClose(); }}>{p.name} <small>{p.id} · r{p.revision}</small></button></li>)}</ul>
+        <ul className="pick">{list.map((p) => <li key={p.id}><button onClick={async () => { const opened = await workspace.open(p.id); onOpen(opened.project, p.id, opened.sha256); onClose(); }}>{p.name} <small>{p.id} · r{p.revision}</small></button></li>)}</ul>
       )}
     </Modal>
   );
 }
 
-function DuplicateDialog({ onClose, onDone }: { onClose: () => void; onDone: (p: Project, sha?: string) => void }) {
+function DuplicateDialog({ onClose, onDone }: { onClose: () => void; onDone: (p: Project, id?: string, sha?: string) => void }) {
   const ed = useEditor();
   const [id, setId] = useState(`${ed.project.meta.id}_copia`);
   const [name, setName] = useState(`${ed.project.meta.name} (cópia)`);
@@ -140,8 +152,9 @@ function DuplicateDialog({ onClose, onDone }: { onClose: () => void; onDone: (p:
         try {
           if (!/^[a-z0-9_-]+$/.test(id)) throw new Error('ID: a-z 0-9 _ -');
           const p = duplicateProject(ed.project, id, name);
-          if (ed.workspaceOk) { await workspace.copyAssets(ed.project.meta.id, id); await workspace.save(p); }
-          onDone(p, ed.workspaceOk ? await workspace.projectSha(p.meta.id) ?? undefined : undefined); onClose();
+          if (ed.workspaceOk && ed.storageId) { await workspace.copyAssets(ed.storageId, id); await workspace.save(p); }
+          const sha = ed.workspaceOk && ed.storageId ? await workspace.projectSha(p.meta.id) ?? undefined : undefined;
+          onDone(p, sha ? p.meta.id : undefined, sha); onClose();
         } catch (e) { ed.notify(String((e as Error).message), 'error'); }
       }}>Duplicar</button></div>
     </Modal>

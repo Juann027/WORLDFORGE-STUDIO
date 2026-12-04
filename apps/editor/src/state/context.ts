@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Project, ModuleId } from '@worldforge/project-core';
 import type { TerrainSample } from '@worldforge/worldgen';
-import type { BridgeClient, BridgeHello, SampleMode, SampleStatus } from '../lib/bridge';
+import type { ApplyStatus, BridgeClient, BridgeHello, LivePreviewOptions, SampleMode, SampleStatus } from '../lib/bridge';
 import type { HistoryState } from './history';
 
 export type Selection = { kind: 'project' } | { kind: 'dimension'; index: number } | { kind: 'resource'; path: string } | { kind: 'asset'; path: string } | { kind: 'dependencies' };
@@ -33,8 +33,12 @@ export interface EditorApi {
   /** Job nativo atual (progresso real do Bridge); null = nenhum. */
   nativeJob: (Partial<SampleStatus> & { state: SampleStatus['state']; mode: SampleMode; startedAt: number }) | null;
   requestNative(dimension: string, mode: SampleMode): Promise<void>; cancelNative(): void; clearNative(): void;
-  /** Exporta, cria/abre o mundo descartável e entra na dimensão. */
-  previewInMinecraft(dimension: string): Promise<void>; applyStep: string | null;
+  /** Exporta, cria/abre o mundo descartável e entra na dimensão (com perfis FAST/BALANCED/FULL). */
+  previewInMinecraft(dimension: string, options?: LivePreviewOptions): Promise<void>;
+  moveInPreview(dimension: string): Promise<void>;
+  closePreview(): Promise<void>;
+  previewSession: ApplyStatus | null;
+  applyStep: string | null;
   /**
    * Parâmetros atuais × mundo aberto no Minecraft (pelo nome wf-<ns>-<hash>, mesmo hash do Bridge).
    * synced = o Minecraft roda exatamente estes parâmetros; outdated = mundo deste projeto com parâmetros antigos;
@@ -47,6 +51,8 @@ export interface EditorApi {
   activeBlockField: string | null; setActiveBlockField(f: string | null): void;
   baseline: Project; markBaseline(): void;
   workspaceOk: boolean;
+  /** Identidade de armazenamento no workspace (undefined = sessão temporária não salva). */
+  storageId?: string;
   /** Motivo para bloquear exports/Preview (NBTs carregando ou ausentes); null = completo. */
   binariesBlock: string | null;
   dirty: boolean;

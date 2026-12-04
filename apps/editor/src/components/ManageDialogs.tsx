@@ -142,7 +142,7 @@ export function ApplyDialog({ onClose }: { onClose: () => void }) {
   const act = async (f: () => Promise<unknown>) => { try { await f(); } catch (e) { ed.notify(String((e as Error).message), 'error'); } };
   useEffect(() => { if (ed.workspaceOk) act(async () => { const l = await workspace.consumers(); setConsumers(l); setConsumer((c) => c || l[0]?.name || ''); }); }, [ed.workspaceOk]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setPlan(null); setAdopt({}); }, [consumer, kind, allowRemove]);
-  const req = { project: ed.project.meta.id, kind, consumer, allowRemove, adopt };
+  const req = { project: ed.storageId ?? ed.project.meta.id, kind, consumer, allowRemove, adopt };
   const cur = consumers.find((c) => c.name === consumer);
   if (!ed.workspaceOk) return <Modal title="Aplicar em projeto consumidor" onClose={onClose}><p className="err">Exige a API de workspace.</p></Modal>;
   return (
@@ -184,14 +184,33 @@ export function ApplyDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** 1.4: copia o Bridge embarcado (desktop) para <instância>/mods. Versões antigas viram .disabled (nada é apagado). */
+/** 1.4.1: diagnóstico dos dois modos de preview (Managed Development Preview × Instância Externa NeoForge) + instalação do Bridge. */
 function BridgeInstall({ instance }: { instance: string }) {
-  const [jar, setJar] = useState<string | null | undefined>(undefined);
+  const [rt, setRt] = useState<Awaited<ReturnType<typeof workspace.minecraftRuntime>> | null>(null);
+  const [ext, setExt] = useState<Awaited<ReturnType<typeof workspace.minecraftInstance>> | null>(null);
   const [msg, setMsg] = useState('');
-  useEffect(() => { workspace.bridgeJar().then((j) => setJar(j.jar)).catch(() => setJar(null)); }, []);
-  if (jar === undefined) return null;
-  return <div className="row">
-    <button disabled={!jar || !instance} title="Copia o JAR do Bridge para a pasta mods/ da instância NeoForge 21.1 (não executa nada; versões antigas são renomeadas para .disabled)." onClick={() => workspace.installBridge(instance).then((r) => setMsg(`Instalado: ${r.installed}${r.disabled.length ? ` (desativados: ${r.disabled.join(', ')})` : ''}`), (e) => setMsg(String((e as Error).message)))}>Instalar Bridge nesta instância</button>
-    <span className="hint">{jar ? msg || jar : 'Bridge não incluído nesta instalação.'}</span>
+  const refresh = () => {
+    workspace.minecraftRuntime().then(setRt).catch(() => undefined);
+    if (instance) workspace.minecraftInstance(instance).then(setExt).catch(() => setExt(null));
+    else setExt(null);
+  };
+  useEffect(refresh, [instance]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div style={{ marginTop: 8 }}>
+    <p className="small">
+      <b>Modo ativo:</b> {instance ? 'Instância Minecraft Externa (NeoForge 21.1)' : 'Managed Development Preview (NeoForge oficial, sem login Microsoft)'}
+      {rt && <> · Java 21: <code>{rt.java21 ?? 'automático no 1º preparo'}</code> · Toolchain: <code>{rt.toolchainPrepared ? 'em cache ✓' : rt.previewRuntimeBundled ? 'pronto para preparar' : 'dev/gradle'}</code></>}
+    </p>
+    {ext && <div className="small" style={{ marginBottom: 6 }}>
+      <span>MC: <code>{ext.minecraftVersion ?? 'não detectado'}</code> · NeoForge: <code>{ext.neoforgeVersion ?? 'não detectado'}</code> · Mods em <code>mods/</code>: <b>{ext.mods.length}</b> · Bridge: <code>{ext.bridgeInstalled ?? 'não instalado'}</code>{ext.sessionFound ? ' · session.json ✓' : ''}</span>
+      {ext.compatibilityErrors.map((e) => <p key={e} className="err small">✗ {e}</p>)}
+      {ext.compatibilityWarnings.map((w) => <p key={w} className="warn small">⚠ {w}</p>)}
+    </div>}
+    <div className="row">
+      <button disabled={!rt?.bridgeBundled || !instance} title="Copia o JAR do Bridge para a pasta mods/ da instância NeoForge 21.1 (versões antigas viram .disabled)."
+        onClick={() => workspace.installBridgeRuntime(instance).then((r) => { setMsg(`Bridge instalado: ${r.jarName}${r.disabled.length ? ` (desativados: ${r.disabled.join(', ')})` : ''}`); refresh(); }, (e) => setMsg(String((e as Error).message)))}>
+        Instalar Bridge nesta instância
+      </button>
+      <span className="hint">{rt?.bridgeBundled ? msg || rt.bridgeBundled : 'Bridge não incluído nesta instalação.'}</span>
+    </div>
   </div>;
 }

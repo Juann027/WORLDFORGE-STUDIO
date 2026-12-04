@@ -1,0 +1,36 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge {
+    version = '21.1.267'
+    runs {
+        client {
+            client()
+            gameDirectory = file(providers.environmentVariable('WF_PREVIEW_GAME_DIR').get())
+        }
+    }
+}
+repositories { mavenCentral() }
+
+// Materialize the official ModDevGradle launch inputs without starting Minecraft.
+tasks.register('prepareWorldForgePreview') {
+    def client = tasks.named('runClient')
+    dependsOn { client.get().taskDependencies.getDependencies(client.get()) }
+
+    doLast {
+        def run = client.get()
+        def manifest = [
+            java: run.javaLauncher.get().executablePath.asFile.absolutePath,
+            mainClass: run.mainClass.get(),
+            jvm: run.allJvmArgs,
+            args: run.args ?: [],
+            classpath: run.classpathProvider.files.findAll { it.exists() }.collect { it.absolutePath },
+            env: run.environmentProperty.get(),
+        ]
+        def target = file('launch.json')
+        target.setText(groovy.json.JsonOutput.toJson(manifest), 'UTF-8')
+    }
+}

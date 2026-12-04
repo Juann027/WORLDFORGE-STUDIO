@@ -133,3 +133,10 @@ Inspector/aba Biomes → `apply()` (histórico) → `Project` → `previewTerrai
 - Desktop: `desktop/src-tauri` (Rust: inicia `node server/worldforge-server.mjs`, navega para a URL, encerra junto), `desktop/ui` (tela de carregamento), `scripts/build-desktop.mjs` (esbuild + Node oficial com SHA-256 + Bridge → `desktop/staging`). Guia: [DESKTOP.md](DESKTOP.md).
 - Medição: `scripts/measure-context.ts` → [TOKEN_EFFICIENCY.md](TOKEN_EFFICIENCY.md). Nativo: `scripts/ir-native-fixture.ts` → `bridge/.../InvertedRealmNativeTest.java`.
 - Comandos: `npm run desktop:prepare|desktop:build`, `npm run wf -- op <ferramenta> '<json>'`.
+
+## Recuperação Desktop & Preview Nativo (1.4.1)
+- Bridge 1.4.1 (`bridge/`): `NativePreview.java`, `PreviewBudget.java`, `PreviewFluidQueue.java`, `mixin/*` (`IntegratedPreviewMixin`, `PreviewChunkMixin`, `PreviewGameRulesMixin`, `PreviewTicksMixin`), `worldforge_bridge.mixins.json`, `PreviewBudgetTest.java` (perfis `FAST`/`BALANCED`/`FULL`, limites de chunks/fluidos, teleporte seguro, cancelamento com limpeza de tickets).
+- Runtime Minecraft (`apps/editor/server/minecraftRuntime.ts` + `desktop/preview-runtime/`): Managed Development Preview (ModDevGradle `prepareWorldForgePreview` → cache `launch.json`, detecção/download verificado de JDK 21) e External Minecraft Instance (inspeção de versões MC/NeoForge, compatibilidade, mods, instalação de Bridge e leitura de `session.json`).
+- Gerenciamento manual de projetos: `POST /api/projects/save-session` (`storageId` UUID independente, sem autosave permanente nem polling de 4 s em disco), `App.tsx`, `MenuBar.tsx`.
+- Conectividade IA: `apps/editor/src/components/AiIntegrationDialog.tsx`, `GET /api/ai/status`, `POST /api/ai/permissions`, `WF_API_TOKEN` opcional e histórico em memória de chamadas `/api/ai/call`.
+- Testes: `packages/project-core/test/desktop141.test.ts`; relatório de recuperação em [RECOVERY-1.4.1.md](RECOVERY-1.4.1.md).

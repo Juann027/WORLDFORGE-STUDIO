@@ -239,3 +239,11 @@ table.diff .before { color: #e59a9a; } table.diff .after { color: #9ae5a8; }
 .biome-gen select, .biome-gen input { max-width: 260px; }
 .rnode .swatch { width: 12px; height: 12px; display: inline-block; flex: none; }
 .wg-reslist { max-height: calc(100vh - 260px); }
+
+/* 1.4.1 (recuperado de 1.2.1/1.3.0): barra de Adaptive Native Preview */
+.live-preview { border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.live-preview details { padding: 3px 8px; }
+.live-preview details > summary { cursor: pointer; }
+.live-preview-metrics { display: flex; flex-wrap: wrap; gap: 5px 12px; padding: 5px 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.live-preview-metrics.overloaded, .live-preview-warnings { color: #eac17d; }
+.live-preview-warnings ul { margin: 5px 0 4px; padding-left: 20px; }

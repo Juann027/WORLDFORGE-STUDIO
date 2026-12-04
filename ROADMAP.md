@@ -1,6 +1,6 @@
 # Roadmap — WorldForge Studio
 
-Estado real do repositório na **1.4.0**. Só aparece como entregue o que existe no código e passou na validação descrita nos changelogs. Auditoria de branches: [docs/CONSOLIDATION-1.4.md](docs/CONSOLIDATION-1.4.md).
+Estado real do repositório na **1.4.1**. Só aparece como entregue o que existe no código e passou na validação descrita nos changelogs. Recuperação 1.2.1–1.3.3: [docs/RECOVERY-1.4.1.md](docs/RECOVERY-1.4.1.md). Auditoria 1.4.0: [docs/CONSOLIDATION-1.4.md](docs/CONSOLIDATION-1.4.md).
 
 ## Entregue
 
@@ -16,8 +16,9 @@ Estado real do repositório na **1.4.0**. Só aparece como entregue o que existe
 | 1.2.0 | Portable AI Exchange (Creation Kit, Blueprint v1, pacotes com NBT) e integração Calamidade Awakening 0.17.1 (aba, `calamidade_scene`, addon JAR) |
 | 1.3.0 (branch) | Advanced Worldgen & Lossless Editing — publicado na 1.4.0 |
 | 1.4.0 | Consolidação, API unificada MCP/HTTP/CLI, propostas, operações semânticas, contexto compacto medido, desktop Tauri + instalador, validação nativa do Inverted Realm |
+| 1.4.1 | Recuperação 1.2.1–1.3.3: Adaptive Native Preview (FAST/BALANCED/FULL, Bridge 1.4.1), Managed Development Preview (`preview-runtime/` com cache `launch.json`) + External Instance inspector, gerenciamento manual de projetos (`storageId` UUID), segurança/ciclo de vida desktop e painel dedicado `IA & API` |
 
-## Cobertura visual (1.4)
+## Cobertura visual (1.4.1)
 
 | Área | Visual | Avançado (árvore/JSON) |
 |---|---|---|
@@ -30,15 +31,13 @@ Estado real do repositório na **1.4.0**. Só aparece como entregue o que existe
 | Estruturas e distribuição | Structures, Assembly, mapa de random_spread | processors/pool_aliases não editáveis |
 | Spawns | Mob Spawns (pesos, custos, modifiers) | — |
 | Cores, partículas, sons, música | Biomes › geração/efeitos | — |
-| Propostas de IA | Worldgen › Propostas IA | patch colado |
+| Propostas de IA e conectividade | Worldgen › Propostas IA, botão `IA & API` | patch colado / HTTP `/api/ai` / MCP |
 
-## Pendências reais da 1.4.0
+## Pendências reais da 1.4.1
 
-- Primeira execução do instalador em Windows real (gerado por cross-compile GNU neste ambiente; sem Windows/WebView2 aqui). O workflow `desktop.yml` gera a variante MSVC no Actions.
-- Código e ZIPs dos marcos desktop 1.3.0/1.3.1 não encontrados (ver auditoria): comparar com a 1.4 se reaparecerem.
-- Preview in Minecraft do Inverted Realm com o RespectCraft instalado (validado aqui só nos codecs/gerador reais com IDs do mod substituídos).
-- Instalação automática de Java/NeoForge/Minecraft não existe: o desktop usa uma instância NeoForge existente (launcher do usuário).
-- Templates/presets como composição de módulos: componentes de terreno, patches e Blueprints são reutilizáveis, mas não há biblioteca de módulos nomeados (salvar/aplicar um conjunto de componentes como template).
+- Execução real do instalador NSIS em Windows com WebView2 (build MSVC automatizado via `.github/workflows/desktop.yml`; validação neste ambiente Linux cobre build/testes Node, TypeScript, Bridge 1.4.1 e servidor standalone).
+- Preview gráfico ao vivo do Inverted Realm com o JAR real do RespectCraft carregado no cliente Minecraft (validado nos codecs/gerador reais 1.21.1 via `InvertedRealmNativeTest` e fluxo E2E de propostas/export seletivo; execução com JAR real do RespectCraft depende da instância do usuário).
+- Templates/presets como biblioteca de módulos nomeados reutilizáveis.
 
 ## Pendências herdadas da 1.2.0
 

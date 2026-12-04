@@ -5,6 +5,7 @@ import type { SampleMode } from '../lib/bridge';
 import { useEditor } from '../state/context';
 import { CLIMATE_VIEWS, paintSample, type ViewMode } from './render';
 import { Viewport3D } from './Viewport3D';
+import { LivePreviewBar } from './LivePreviewBar';
 
 type Layout = 'approx' | 'native' | 'compare' | '3d';
 
@@ -30,7 +31,6 @@ export function Viewport() {
   useEffect(() => { if (!busy) return; const t = setInterval(() => tick((x) => x + 1), 200); return () => clearInterval(t); }, [busy]);
   const running = ed.bridge.status === 'on' && ed.bridge.hello?.server.running;
   const num = (k: keyof typeof pv, v: number) => ed.setPreview({ ...pv, [k]: v });
-  const needsPreview = ed.bridge.status === 'on' && !!pdef && ed.sync.state !== 'synced';
 
   return (
     <div className="viewport">
@@ -54,12 +54,11 @@ export function Viewport() {
         {busy
           ? <button className="danger" onClick={ed.cancelNative}>Cancelar</button>
           : <button className="primary" disabled={!running || !dims.includes(target)} onClick={() => { ed.requestNative(target, mode); if (layout === 'approx') setLayout('compare'); }}>Obter amostra nativa</button>}
-        <button className={needsPreview ? 'attention' : ''} disabled={ed.bridge.status !== 'on' || !!ed.applyStep || !pdef} title="Exporta o datapack, cria/abre um mundo descartável wf-* e entra na dimensão"
-          onClick={() => ed.previewInMinecraft(projectDim)}>▶ Preview in Minecraft</button>
-        <button disabled={!running || !dims.includes(target) || !ed.bridge.hello?.server.disposable} title="Teleporta o jogador local para o centro (só mundos descartáveis wf-*)"
-          onClick={() => ed.bridge.client!.teleport(target, pv.centerX, pv.centerZ).then((r) => ed.notify(`${r.player} teleportado para ${target}`)).catch((e) => ed.notify(String(e.message), 'error'))}>Ver no jogo</button>
-        <span className="hint">{ed.applyStep ?? (ed.bridge.status !== 'on' ? 'Conecte o Bridge para amostras nativas.' : !running ? 'Abra um mundo ou use ▶ Preview in Minecraft.' : !dims.includes(projectDim) ? `${projectDim} não está carregada: use ▶ Preview in Minecraft.` : '')}</span>
+        <button disabled={!running || !dims.includes(target) || !ed.bridge.hello?.server.disposable || !!ed.applyStep} title="Teleporta o jogador local para o centro com segurança após carregar os chunks (só mundos descartáveis wf-*)"
+          onClick={() => void ed.moveInPreview(target)}>Ver no jogo</button>
+        <span className="hint">{ed.bridge.status !== 'on' ? 'Use ▶ Preview in Minecraft para conectar automaticamente ou configure o Bridge.' : !running ? 'Abra um mundo ou use ▶ Preview in Minecraft.' : !dims.includes(projectDim) ? `${projectDim} não está carregada: use ▶ Preview in Minecraft.` : ''}</span>
       </div>
+      <LivePreviewBar dimension={projectDim} disabled={!pdef || !!ed.binariesBlock} sampling={busy} />
       {ed.bridge.status === 'on' && pdef && !ed.applyStep && <SyncBar />}
       {job && <JobBar />}
       {cmp && <div className="compare-stats">Δ altura média <b>{cmp.meanAbsHeightDiff.toFixed(1)}</b> · máx <b>{cmp.maxAbsHeightDiff}</b> · terra aprox {(cmp.landA * 100).toFixed(0)}% × nativo {(cmp.landB * 100).toFixed(0)}% · água/terra coincide {(cmp.waterAgreement * 100).toFixed(0)}% <span className="hint">(o preview local usa ruído próprio: espere formas diferentes, mesma escala e proporção)</span></div>}

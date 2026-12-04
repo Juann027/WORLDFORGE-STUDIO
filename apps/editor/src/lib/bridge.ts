@@ -22,7 +22,18 @@ export interface SampleStatus {
   sample?: TerrainSample & { pass: number; passes: number; partial: boolean };
 }
 export interface SampleRequestBody { dimension: string; centerX: number; centerZ: number; size: number; step: number; mode: SampleMode }
-export interface ApplyStatus { state: 'idle' | 'leaving' | 'creating' | 'opening' | 'loading' | 'ready' | 'failed'; world?: string; dimension?: string; action?: string; error?: string }
+export type PreviewProfile = 'fast' | 'balanced' | 'full';
+export interface LivePreviewOptions { profile: PreviewProfile; render: number; simulation: number; spawns: boolean; fluids: boolean }
+export interface PreviewProgress {
+  profile: PreviewProfile; fluids: boolean; requested: number; pending: number; completed: number; mainQueue: number;
+  mspt: number; tps: number; render: number; simulation: number; clientChunks: number; elapsedMs: number;
+  initialLoaded: number; generated: number; generatedAtEntry: number; stallMs?: number; overloaded: boolean; x?: number; y?: number; z?: number;
+}
+export interface ApplyStatus {
+  state: 'idle' | 'leaving' | 'creating' | 'opening' | 'loading' | 'arming' | 'preparing' | 'arriving' | 'ready' | 'closing' | 'closed' | 'failed';
+  world?: string; dimension?: string; action?: string; error?: string; id?: string; elapsedMs?: number; closingMs?: number;
+  progress?: Partial<PreviewProgress>;
+}
 
 export type { ContentKind };
 
@@ -104,12 +115,14 @@ export class BridgeClient {
     }
   }
   /** Texto em `files`; NBTs autorizados em `binaries` (base64) — o Bridge decodifica, valida e grava os bytes intactos. */
-  apply(body: { namespace: string; dimension: string; seed: string; files: FileMap }) {
+  apply(body: { namespace: string; dimension: string; seed: string; files: FileMap; preview?: LivePreviewOptions & { x: number; z: number } }) {
     const files: Record<string, string> = {}, binaries: Record<string, string> = {};
     for (const [k, v] of Object.entries(body.files)) if (typeof v === 'string') files[k] = v; else binaries[k] = toBase64(v);
     return this.call<ApplyStatus>('/v1/apply', { ...body, files, ...(Object.keys(binaries).length ? { binaries } : {}) }, 30000);
   }
   applyStatus() { return this.call<ApplyStatus>('/v1/apply/status', undefined, 5000); }
+  cancelPreview(id?: string) { return this.call<ApplyStatus>('/v1/preview/cancel', { id }, 5000); }
+  movePreview(dimension: string, x: number, z: number) { return this.call<ApplyStatus>('/v1/preview/move', { dimension, x, z }, 5000); }
   teleport(dimension: string, x: number, z: number) { return this.call<{ ok: boolean; player: string }>('/v1/teleport', { dimension, x, z }); }
 }
 

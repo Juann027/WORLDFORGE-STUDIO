@@ -58,22 +58,57 @@ export const workspace = {
   async bridgeSession(gameDir?: string): Promise<{ url: string; token: string }> {
     return (await req(`bridge-session${gameDir ? `?gameDir=${encodeURIComponent(gameDir)}` : ''}`)).json();
   },
+  // 1.4.1 (recuperado de 1.3.0–1.3.3): salvamento manual com storageId independente + runtime Minecraft gerenciado/externo.
+  async saveSession(body: { project: string; storageId?: string; expectedDisk: string | null; binaries: Record<string, string>; baseline?: string; baselineBinaries?: Record<string, string> }): Promise<{ storageId: string; sha256: string }> {
+    return (await req('projects/save-session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+  },
+  async minecraftRuntime(): Promise<ManagedRuntimeStatus> { return (await req('minecraft-runtime')).json(); },
+  async installBridgeRuntime(instance?: string): Promise<{ ok: true; installed: string; jarName: string; disabled: string[]; alreadyInstalled: boolean }> {
+    return (await req('minecraft-runtime', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(instance ? { instance } : {}) })).json();
+  },
+  async minecraftInstance(path?: string): Promise<ExternalInstanceInfo> {
+    return (await req(`minecraft-instance${path ? `?path=${encodeURIComponent(path)}` : ''}`)).json();
+  },
+  async minecraftConnect(launch = false, pending = false): Promise<{ state: 'connected' | 'external' | 'managed' | 'launcher'; mode: 'managed' | 'external'; instancePath: string; session?: { url: string; token: string } }> {
+    return (await req(`minecraft-connect${!launch && pending ? '?pending=1' : ''}`, launch ? { method: 'POST' } : undefined)).json();
+  },
 };
 
-function toBase64(b: Uint8Array): string {
+export function toBase64(b: Uint8Array): string {
   let s = '';
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return btoa(s);
 }
 
+export interface ManagedRuntimeStatus {
+  mode: 'managed' | 'external'; instancePath: string; java21: string | null; bridgeBundled: string | null;
+  previewRuntimeBundled: boolean; toolchainPrepared: boolean; launchRunning: boolean; lastError: string | null;
+}
+export interface ExternalInstanceInfo {
+  path: string; exists: boolean; minecraftVersion: string | null; neoforgeVersion: string | null;
+  compatible: boolean; compatibilityErrors: string[]; compatibilityWarnings: string[];
+  modsDir: string; mods: { file: string; size: number; isBridge: boolean }[];
+  bridgeInstalled: string | null; bridgeBundled: string | null; bridgeUpToDate: boolean; sessionFound: boolean;
+}
 export interface MigrationItem { id: string; files: number; bytes: number; conflict: boolean; reason?: string }
-export interface WorkspaceConfig { workspace: string; source: 'env' | 'config' | 'legacy'; configFile: string; mcInstance: string; mcInstanceSource: string; insideInstall: boolean; legacy: { path: string; plan: MigrationItem[] } | null }
+export interface WorkspaceConfig { workspace: string; source: 'env' | 'config' | 'legacy'; configFile: string; mcInstance: string; mcInstanceSource: string; managedMinecraft?: boolean; insideInstall: boolean; legacy: { path: string; plan: MigrationItem[] } | null }
 export interface ConsumerInfo { name: string; path: string; layout?: 'mod' | 'datapack'; applies: string[] }
 export interface CompactPlan { planSha256: string; layout: string; consumer: string; summary: { create: number; update: number; delete: number; skip: number }; ops: { action: string; target: string; binary?: boolean; sha256?: string }[]; conflicts: { path: string; reason: string; adoptSha256?: string }[]; needsAuthorization: string[]; warnings: string[] }
 
-// 1.4: API unificada (/api/ai) — as mesmas ferramentas do MCP e da CLI (`wf op`).
+// 1.4/1.4.1: API unificada (/api/ai) — as mesmas ferramentas do MCP e da CLI (`wf op`).
 export interface ProposalInfo { id: string; title: string; author: string; created: string; status: 'pending' | 'approved' | 'rejected'; touched: string[]; changeCount: number }
+export interface AiActivityEntry { at: string; tool: string; client: string; ok: boolean; durationMs: number; error?: string }
+export interface AiStatusInfo {
+  ok: boolean; version: string; endpoint: string; localhostOnly: boolean; authRequired: boolean; authToken?: string;
+  toolCount: number; permissions: { allowWrite: boolean; requireProposalApproval: boolean; consumers: { name: string; path: string; layout?: string }[] };
+  mcpConfig: { mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }> };
+  recentActivity: AiActivityEntry[];
+}
 export const ai = {
+  async status(): Promise<AiStatusInfo> { return (await req('ai/status')).json(); },
+  async setPermissions(allowWrite: boolean): Promise<{ ok: boolean; allowWrite: boolean }> {
+    return (await req('ai/permissions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowWrite }) })).json();
+  },
   async call<T>(tool: string, args: Record<string, unknown>): Promise<T> {
     const r = await (await req('ai/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool, args }) })).json() as { ok: boolean; result?: T; error?: string };
     if (!r.ok) throw new Error(r.error);

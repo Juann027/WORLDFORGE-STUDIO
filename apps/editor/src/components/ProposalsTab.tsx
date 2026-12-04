@@ -23,7 +23,7 @@ export function ProposalsTab() {
   const [sel, setSel] = useState<Local | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const pid = ed.project.meta.id;
+  const pid = ed.storageId ?? ed.project.meta.id;
 
   const refresh = () => { if (ed.workspaceOk) ai.call<ProposalInfo[]>('list_proposals', { project: pid, status: 'pending' }).then(setServer).catch(() => setServer([])); };
   useEffect(refresh, [pid, ed.workspaceOk]); // sob demanda: sem polling em segundo plano

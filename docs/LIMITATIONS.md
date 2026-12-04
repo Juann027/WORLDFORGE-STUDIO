@@ -67,3 +67,13 @@
 - **Contexto/tokens**: medidas em caracteres, tokens ≈ caracteres/4 (estimativa); o caso medido é o Inverted Realm.
 - **Validação nativa do Inverted Realm**: codecs + gerador reais do 1.21.1 com `respectcraft:twisted_log` substituído e spawners do mod removidos só na cópia de teste (JAR do RespectCraft ausente). Com o datapack verbatim, o carregamento falha exatamente nesses IDs, antes e depois dos patches. Preview in Minecraft com o RespectCraft instalado pendente.
 - `preview_approximate` e o corte vertical continuam APROXIMADOS; autoridade = Preview in Minecraft / Bridge.
+
+
+## Validação e limitações da 1.4.1 (ambiente Linux vs Windows/Minecraft ao vivo)
+- **Validado neste ambiente Linux**:
+  - TypeScript build + produção Vite (`npm run build`), 125/125 testes Vitest (`desktop141.test.ts`, `unified14.test.ts`, `invertedRealm.test.ts`, `portable.test.ts`, `apply.test.ts`, etc.).
+  - Bridge 1.4.1 compilado (`worldforge_bridge-1.4.1.jar`, 103 KiB) e validado com JUnit sobre Minecraft 1.21.1 / NeoForge 21.1.267 reais (`PreviewBudgetTest`, `InvertedRealmNativeTest`, `BridgeHttpTest`, `DisposableWorldsTest`, `DatapackCodecTest`).
+  - Servidor standalone desktop (`desktop/staging/server/worldforge-server.mjs`): inicialização em ~243 ms, 74,7 MiB RSS em repouso, cookie de sessão `WF_DESKTOP_SESSION`, token Bearer `WF_API_TOKEN` em `/api/ai/*` e encerramento limpo (`exit 0`).
+- **Limitações exatas deste ambiente (não executadas localmente)**:
+  - Instalação e abertura da janela WebView2 no Windows: compilação padrão MSVC NSIS configurada em `.github/workflows/desktop.yml` (`windows-latest`).
+  - Execução gráfica do cliente Minecraft com o JAR real do **RespectCraft** instalado: o Inverted Realm foi validado nos codecs/gerador nativos reais 1.21.1 (`InvertedRealmNativeTest`) e no fluxo completo de propostas/aprovação/rejeição/export seletivo preservando todos os IDs `respectcraft:*` sem substituição por blocos vanilla, mas a abertura gráfica com o JAR real do RespectCraft requer execução em instância NeoForge com o mod presente.

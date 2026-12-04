@@ -1,0 +1,13 @@
+# WorldForge Studio 1.4.1 — Desktop Recovery & Native Preview Stabilization
+
+Base: `1.4.0` (`09c1bfb`) + selective recovery of desktop & native preview implementations from `1.2.1`–`1.3.3` (see [docs/RECOVERY-1.4.1.md](docs/RECOVERY-1.4.1.md)).
+Project format v1 and Bridge protocol v1 remain backward compatible.
+
+## Recovered & Consolidated
+- **Adaptive Native Preview (Bridge 1.4.1 + UI)**: Restored `FAST`, `BALANCED`, and `FULL` preview profiles (`NativePreview`, `PreviewBudget`, `PreviewFluidQueue`, preview mixins, `LivePreviewBar`). Bounded chunk generation, controlled fluid updates, safe teleportation after chunk readiness, cancellation with ticket cleanup, live MSPT/TPS/stall diagnostics, and disposable `wf-*` worlds. Preview profiles never alter exported worldgen definitions.
+- **Two Independent Preview Modes**:
+  - **Managed Development Preview**: Bundled `preview-runtime/` (`net.neoforged.moddev` 2.0.148, NeoForge 21.1.267, Java 21) prepares and caches `launch.json` once, reuses `~/.gradle` (`--offline` first), auto-detects JDK 21 (or downloads SHA-256 verified Temurin 21 on Windows), and launches directly without repeated Gradle builds or Microsoft login.
+  - **External Minecraft Instance**: Select any compatible NeoForge 1.21.1 instance (Prism Launcher not mandatory). Detects Minecraft/NeoForge versions, reports clear compatibility errors, discovers mods in `mods/`, installs compatible Bridge JAR (disabling older versions as `.disabled`), and auto-resolves `worldforge-bridge/session.json`.
+- **Manual Project Management**: Manual saving by default (no 800 ms autosave write loop, no 4 s background disk polling). Blueprint imports open independent temporary sessions; Save and Save As (`Ctrl+Shift+S`) assign independent UUID `storageId`s via `POST /api/projects/save-session`, preventing ID conflicts on repeated imports while preserving Minecraft namespaces and resource IDs. Unsaved-changes confirmation before switching or closing.
+- **Desktop Security & Lifecycle**: Localhost-only server (`127.0.0.1`), security headers, per-session `HttpOnly` cookie (`WF_DESKTOP_SESSION`), optional `WF_API_TOKEN` Bearer auth for `/api/ai/*`, graceful close confirmation (`worldforge-close` → `/desktop-exit`), stdin-tied shutdown + kill/wait (no orphaned processes), user workspace preserved outside install directory, and `wf.cmd`/`wf-mcp.cmd` wrappers.
+- **AI Connectivity Panel (`IA & API`)**: Dedicated UI panel exposing local HTTP API endpoint & status, ready-to-copy MCP JSON configuration, `mcp.allowWrite` permissions, observable recent HTTP agent activity, proposal status, Creation Kit export, compact context export/copy, and Blueprint/patch import — reusing the single 1.4.0 operation registry.

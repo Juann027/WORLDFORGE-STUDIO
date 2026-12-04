@@ -5,6 +5,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
@@ -46,13 +50,25 @@ final class ClientWorlds {
     private static volatile String world, dimension, error, action;
     private static volatile long seed;
     private static boolean listening;
+    private static volatile NativePreview.Session session;
+    private static volatile String leavingWorld;
+    private static volatile boolean cancelRequested;
+    private static volatile long closingAt, closedMs;
+    private static MinecraftServer exitServer;
+    private static final java.util.concurrent.ExecutorService EXIT = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread worker = new Thread(r, "WorldForge-Preview-Exit");
+        worker.setDaemon(true);
+        return worker;
+    });
 
     static synchronized JsonObject apply(JsonObject req, BridgeConfig config) {
         Minecraft mc = Minecraft.getInstance();
         String ns = req.has("namespace") ? req.get("namespace").getAsString() : "";
         if (!NS.matcher(ns).matches() || ns.contains("..")) throw new BridgeException(400, "namespace inválido");
-        dimension = req.has("dimension") ? req.get("dimension").getAsString() : ns + ":islands";
-        try { seed = Long.parseLong(req.get("seed").getAsString()); } catch (RuntimeException e) { throw new BridgeException(400, "seed inválida"); }
+        if (busyTransition()) throw new BridgeException(409, "já existe um preview em preparação ou encerramento");
+        String requestedDimension = req.has("dimension") ? req.get("dimension").getAsString() : ns + ":islands";
+        long requestedSeed;
+        try { requestedSeed = Long.parseLong(req.get("seed").getAsString()); } catch (RuntimeException e) { throw new BridgeException(400, "seed inválida"); }
         if (!req.has("files") || !req.get("files").isJsonObject()) throw new BridgeException(400, "files ausente");
         Map<String, byte[]> files = new TreeMap<>();
         long text = 0, bin = 0;
@@ -77,8 +93,10 @@ final class ClientWorlds {
         }
         if (text > MAX_TEXT_TOTAL || bin > MAX_BINARY_TOTAL) throw new BridgeException(413, "datapack excede o limite (texto ≤ 4 MiB, NBT ≤ 3 MiB)");
         if (files.isEmpty() || files.size() > MAX_FILES || !files.containsKey("pack.mcmeta")) throw new BridgeException(400, "datapack precisa de pack.mcmeta e ≤ " + MAX_FILES + " arquivos");
-        String hash = hash(files, seed);
-        String name = config.disposablePrefix() + ns.replace('.', '_') + "-" + hash.substring(0, 8);
+        String hash = hash(files, requestedSeed);
+        JsonObject options = req.has("preview") ? req.getAsJsonObject("preview") : null;
+        PreviewBudget budget = options == null ? null : PreviewBudget.read(options);
+        String name = config.disposablePrefix() + ns.replace('.', '_') + "-" + hash.substring(0, 8) + (budget == null ? "" : budget.saveSuffix());
         Path saves = mc.getLevelSource().getBaseDir();
         Path dir = saves.resolve(name).normalize();
         if (!dir.getParent().equals(saves.normalize())) throw new BridgeException(400, "nome de mundo inválido");
@@ -86,22 +104,22 @@ final class ClientWorlds {
         String current = mc.getSingleplayerServer() != null ? mc.getSingleplayerServer().getWorldData().getLevelName() : null;
         String currentDir = mc.getSingleplayerServer() != null ? mc.getSingleplayerServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).normalize().getFileName().toString() : null;
         if (mc.level != null && mc.getSingleplayerServer() == null) throw new BridgeException(409, "conectado a um servidor multiplayer: saia para o menu e tente de novo");
-        if (current != null && !current.startsWith(config.disposablePrefix()) && !config.allowAnyWorld())
-            throw new BridgeException(409, "mundo aberto '" + current + "' não é descartável: saia para o menu (o WorldForge nunca fecha mundos reais)");
+        if (current != null && (currentDir == null || !currentDir.startsWith(config.disposablePrefix()) ||
+                DisposableWorlds.marker(DisposableWorlds.resolve(saves,currentDir)) == null))
+            throw new BridgeException(409, "saia de seu mundo atual antes de iniciar um preview");
 
-        world = name;
-        error = null;
-        if (name.equals(currentDir)) {
-            action = "already-open";
-            state = "ready";
-        } else {
-            boolean exists = Files.isDirectory(dir);
-            if (exists && !Files.isRegularFile(dir.resolve(MARKER))) throw new BridgeException(409, "pasta " + name + " existe e não foi criada pelo WorldForge; nada foi alterado");
-            if (!exists) writePack(dir, ns, files, hash);
-            action = exists ? "open-existing" : "create";
-            state = current != null ? "leaving" : (exists ? "opening" : "creating");
-            listen();
-        }
+        boolean exists = Files.exists(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        JsonObject marker = exists ? DisposableWorlds.marker(dir) : null;
+        if (exists && (marker==null || !marker.has("datapackSha256") || !hash.equals(marker.get("datapackSha256").getAsString())))
+            throw new BridgeException(409, "pasta de preview existente sem marcador/hash correspondente");
+        NativePreview.Session next = budget == null ? null : newSession(name,requestedDimension,options,budget);
+        if (!exists) writePack(dir, ns, files, hash, requestedDimension, requestedSeed);
+        world=name; dimension=requestedDimension; seed=requestedSeed;
+        session=next; error=null; cancelRequested=false; closedMs=0; closingAt=0;
+        leavingWorld=currentDir;
+        action=name.equals(currentDir)?"already-open":exists?"open-existing":"create";
+        state=name.equals(currentDir)?(session==null?"ready":"arming"):current!=null?"leaving":exists?"opening":"creating";
+        listen();
         runRetention(config);
         return status();
     }
@@ -118,7 +136,7 @@ final class ClientWorlds {
         return b;
     }
 
-    private static void writePack(Path dir, String ns, Map<String, byte[]> files, String hash) {
+    private static void writePack(Path dir, String ns, Map<String, byte[]> files, String hash, String dimension, long seed) {
         try {
             Path pack = dir.resolve("datapacks").resolve("worldforge_" + ns).normalize();
             for (Map.Entry<String, byte[]> e : files.entrySet()) {
@@ -159,29 +177,142 @@ final class ClientWorlds {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
     }
 
-    /** Máquina de estados no tick do cliente (thread do render): sair → criar/abrir, um passo por vez. */
+    private static boolean busyTransition() {
+        return !java.util.Set.of("idle","ready","closed","failed").contains(state);
+    }
+
+    private static NativePreview.Session newSession(String world,String dimension,JsonObject opts,PreviewBudget budget) {
+        ResourceLocation id=ResourceLocation.tryParse(dimension);
+        if(id==null || opts==null) throw new BridgeException(400,"dimensão ou perfil de preview inválido");
+        try {
+            int x=opts.has("x")?opts.getAsJsonPrimitive("x").getAsBigDecimal().intValueExact():0;
+            int z=opts.has("z")?opts.getAsJsonPrimitive("z").getAsBigDecimal().intValueExact():0;
+            if(x < -29_999_968 || x > 29_999_968 || z < -29_999_968 || z > 29_999_968) throw new ArithmeticException();
+            return new NativePreview.Session(world,id,x,z,budget);
+        } catch(ArithmeticException | IllegalStateException e) { throw new BridgeException(400,"coordenadas inválidas para o preview"); }
+    }
+
+    static synchronized JsonObject move(JsonObject req) {
+        var server=Minecraft.getInstance().getSingleplayerServer();
+        if(!state.equals("ready") || session==null || server==null || NativePreview.forServer(server)!=session)
+            throw new BridgeException(409,"abra primeiro uma sessão de preview adaptativo");
+        String target=req.has("dimension")?req.get("dimension").getAsString():dimension;
+        session=newSession(world,target,req,session.budget);
+        dimension=target; cancelRequested=false; action="move"; state="arming";
+        return status();
+    }
+
+    static synchronized JsonObject cancel(JsonObject req) {
+        if(session==null || state.equals("closed") || state.equals("idle")) return status();
+        if(req.has("id") && !Long.toString(session.id).equals(req.get("id").getAsString()))
+            throw new BridgeException(409,"a solicitação pertence a outro preview");
+        if(!cancelRequested) {
+            cancelRequested=true;
+            closingAt=System.nanoTime();
+            session.stopping=true;
+        }
+        return status();
+    }
+
+    private static String worldId(MinecraftServer server) {
+        return server==null?null:server.getWorldPath(LevelResource.ROOT).normalize().getFileName().toString();
+    }
+
+    /** halt pode aguardar o servidor integrado; fica fora do cliente. Desconecta só após o save terminar. */
+    private static boolean leave(Minecraft mc,String expected) {
+        var server=mc.getSingleplayerServer();
+        if(server==null || !worldId(server).equals(expected)) return true;
+        if(!server.isShutdown() || server.getRunningThread().isAlive()) {
+            NativePreview.Session closing=NativePreview.forServer(server);
+            if(closing!=null) closing.stopping=true;
+            if(exitServer!=server) {
+                exitServer=server;
+                EXIT.execute(()->{
+                    try { server.halt(false); }
+                    catch(RuntimeException ex) { WorldForgeBridge.LOG.error("[WorldForge] Encerramento do preview",ex); }
+                });
+            }
+            return false;
+        }
+        mc.disconnect();
+        exitServer=null;
+        return true;
+    }
+
+    private static void enterNative(Minecraft mc) {
+        var s=session;
+        if(s==null){state="ready";return;}
+        NativePreview.activate(s,mc.getSingleplayerServer());
+        state="preparing";
+    }
+
+    /** Coordena recursos de cliente. Geração e teleporte seguro acontecem no tick de servidor. */
     private static void tick() {
         Minecraft mc = Minecraft.getInstance();
         try {
+            if(cancelRequested) {
+                state="closing";
+                String current=worldId(mc.getSingleplayerServer());
+                if(current!=null && (current.equals(world)||current.equals(leavingWorld)) && !leave(mc,current)) return;
+                NativePreview.activate(null,null);
+                state="closed";
+                closedMs=java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-closingAt);
+                cancelRequested=false;
+                return;
+            }
             switch (state) {
                 case "leaving" -> {
-                    if (mc.level != null) { mc.level.disconnect(); mc.disconnect(); }
-                    else if (mc.getSingleplayerServer() == null) state = action.equals("create") ? "creating" : "opening";
+                    if(leave(mc,leavingWorld)) state=action.equals("create")?"creating":"opening";
                 }
+                case "arming" -> enterNative(mc);
                 case "creating" -> {
                     if (mc.level != null || mc.getSingleplayerServer() != null) return;
                     state = "loading";
-                    LevelSettings ls = new LevelSettings(world, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(), WorldDataConfiguration.DEFAULT);
+                    NativePreview.activate(session,null);
+                    LevelSettings ls = new LevelSettings(world, GameType.CREATIVE, false, session==null?Difficulty.PEACEFUL:Difficulty.NORMAL,
+                        true, new GameRules(), WorldDataConfiguration.DEFAULT);
                     mc.createWorldOpenFlows().createFreshLevel(world, ls, new WorldOptions(seed, false, false), WorldPresets::createNormalWorldDimensions, mc.screen);
                 }
                 case "opening" -> {
                     if (mc.level != null || mc.getSingleplayerServer() != null) return;
                     state = "loading";
+                    NativePreview.activate(session,null);
                     mc.createWorldOpenFlows().openWorld(world, () -> { state = "failed"; error = "abertura cancelada/falhou"; });
                 }
                 case "loading" -> {
                     var srv = mc.getSingleplayerServer();
-                    if (srv != null && mc.player != null && srv.getWorldData().getLevelName().equals(world)) state = "ready";
+                    if(srv!=null && mc.player!=null && world.equals(worldId(srv))) {
+                        if(session==null) state="ready";
+                        else {
+                            NativePreview.bind(srv);
+                            state="preparing";
+                        }
+                    }
+                }
+                case "preparing", "arriving", "ready" -> {
+                    var s=session;
+                    if(s==null) return;
+                    if(mc.getSingleplayerServer()==null || !world.equals(worldId(mc.getSingleplayerServer()))) {
+                        NativePreview.activate(null,null);
+                        state="closed";
+                        return;
+                    }
+                    state=s.phase;
+                    if(s.error!=null) error=s.error;
+                    if(mc.level!=null && mc.player!=null && mc.level.dimension().equals(s.destination)) {
+                        var chunks=mc.level.getChunkSource();
+                        s.clientLoaded=chunks.getLoadedChunksCount();
+                        var pos=s.landing;
+                        if(state.equals("arriving") && pos!=null && Math.abs(mc.player.getX()-pos.getX()-0.5)<0.8 &&
+                                Math.abs(mc.player.getZ()-pos.getZ()-0.5)<0.8) {
+                            if(chunks.getChunk(pos.getX()>>4,pos.getZ()>>4,ChunkStatus.FULL,false)!=null) s.received=true;
+                            else {
+                                mc.player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                                if(Math.abs(mc.player.getY()-pos.getY())>0.5)
+                                    mc.player.setPos(pos.getX()+0.5,pos.getY(),pos.getZ()+0.5);
+                            }
+                        }
+                    }
                 }
                 default -> { }
             }
@@ -203,7 +334,7 @@ final class ClientWorlds {
         java.util.Set<String> s = new java.util.HashSet<>();
         var srv = Minecraft.getInstance().getSingleplayerServer();
         if (srv != null) s.add(srv.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).normalize().getFileName().toString());
-        if (world != null && !state.equals("ready") && !state.equals("failed") && !state.equals("idle")) s.add(world);
+        if (world != null && busyTransition()) s.add(world);
         return s;
     }
 
@@ -282,6 +413,22 @@ final class ClientWorlds {
         if (dimension != null) o.addProperty("dimension", dimension);
         if (action != null) o.addProperty("action", action);
         if (error != null) o.addProperty("error", error);
+        var s=session;
+        if(s!=null) {
+            o.addProperty("id",Long.toString(s.id));
+            var progress=s.metrics;
+            if(s.server!=null && !s.server.isPaused() && s.lastTick!=0 && !s.stopping) {
+                long stall=java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-s.lastTick);
+                if(stall>1500) {
+                    progress=progress.deepCopy();
+                    progress.addProperty("stallMs",stall);
+                    progress.addProperty("overloaded",true);
+                }
+            }
+            o.add("progress",progress);
+            o.addProperty("elapsedMs",s.elapsed());
+        }
+        if(closingAt!=0) o.addProperty("closingMs",state.equals("closed")?closedMs:java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-closingAt));
         return o;
     }
 }

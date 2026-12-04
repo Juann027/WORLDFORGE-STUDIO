@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "WorldForge Studio",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "identifier": "dev.worldforge.studio",
   "build": { "frontendDist": "../ui" },
   "app": {
@@ -14,7 +14,7 @@
     "publisher": "WorldForge",
     "shortDescription": "Editor visual de worldgen (Minecraft 1.21.1 NeoForge)",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico", "icons/icon.png"],
-    "resources": { "../staging/server/": "server/", "../staging/node/": "node/", "../staging/bridge/": "bridge/", "../staging/build.json": "build.json" },
+    "resources": { "../staging/server/": "server/", "../staging/node/": "node/", "../staging/bridge/": "bridge/", "../staging/preview-runtime/": "preview-runtime/", "../staging/build.json": "build.json" },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
       "nsis": { "installMode": "currentUser", "displayLanguageSelector": false, "languages": ["PortugueseBR", "English"] }
