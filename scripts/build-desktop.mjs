@@ -59,10 +59,13 @@ else if (target === 'win-x64') {
   const want = sums.split('\n').find((l) => l.endsWith(`  ${name}.zip`))?.split(' ')[0];
   const got = createHash('sha256').update(readFileSync(zip)).digest('hex');
   if (!want || want !== got) { rmSync(zip); throw new Error(`SHA-256 do Node não confere (${got} ≠ ${want})`); }
-  const tmp = join(cache, name); rmSync(tmp, { recursive: true, force: true });
-  if (process.platform === 'win32') execFileSync('powershell', ['-NoProfile', '-Command', `Expand-Archive -Force '${zip}' '${cache}'`]);
-  else execFileSync('unzip', ['-q', '-o', zip, `${name}/node.exe`, `${name}/LICENSE`, '-d', cache]);
-  copyFileSync(join(tmp, 'node.exe'), nodeOut); copyFileSync(join(tmp, 'LICENSE'), join(out, 'node', 'LICENSE'));
+  const { default: JSZip } = await import('jszip');
+  const z = await JSZip.loadAsync(readFileSync(zip));
+  const exeEntry = z.file(`${name}/node.exe`);
+  const licEntry = z.file(`${name}/LICENSE`);
+  if (!exeEntry || !licEntry) throw new Error(`node.exe ou LICENSE ausente em ${name}.zip`);
+  writeFileSync(nodeOut, await exeEntry.async('nodebuffer'));
+  writeFileSync(join(out, 'node', 'LICENSE'), await licEntry.async('nodebuffer'));
 } else copyFileSync(process.execPath, nodeOut);
 if (!target.startsWith('win')) chmodSync(nodeOut, 0o755);
 
