@@ -8,6 +8,7 @@ import { resolveWorkspace } from '../../../apps/editor/server/workspaceCore';
 import type { ContentKind } from './schema';
 import { apply, planApply, planText, checkedPath, readPackage, recover, rollback, type Layout } from './node/apply';
 import { applyWorldgenPatch, changeSet, guessWorldgenPath, importEntries, projectFromWorldgen, selectiveExport, verifyRoundTrip, worldgenContext, EXPORT_MODES, type ExportMode, type ImportEntry } from './index';
+import { discoverModules, exportRecipe, importLibrary, moduleSchema, registryFor } from './composition';
 import { sha256, aiContextExport, binaryResources, createProject, deltaExport, fullProjectExport, minecraftExport, parseProject, serializeProject, validateProject, type FileMap } from './index';
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -133,13 +134,33 @@ switch (cmd) {
   }
   case 'patch': {
     const p = load(args[0]);
-    const r = applyWorldgenPatch(p, JSON.parse(readFileSync(args[1], 'utf8')));
+    const input = JSON.parse(readFileSync(args[1], 'utf8'));
+    // 1.5: um worldforge-composition (offline/portátil) vira composition.set — mesmo compilador do editor e do MCP
+    const r = applyWorldgenPatch(p, input?.format === 'worldforge-composition' ? { format: 'worldforge-patch', version: 1, ops: [{ op: 'composition.set', value: input }] } : input);
     for (const c of r.changes) console.log(`${c.op} ${c.resource} ${c.path.join('.')}: ${JSON.stringify(c.before ?? null).slice(0, 80)} → ${JSON.stringify(c.after ?? null).slice(0, 80)}`);
     for (const w of r.warnings) console.log(`AVISO ${w}`);
     const issues = validateProject(r.project).filter((i) => i.level === 'error');
     for (const i of issues) console.log(`ERRO ${i.path}: ${i.message}`);
     if (!flag('dry-run') && !issues.length) { const out = opt('out', args[0])!; r.project.meta.revision++; writeFileSync(out, serializeProject(r.project)); console.log(`${r.touched.length} recurso(s) alterado(s) → ${out}`); }
     process.exitCode = issues.length ? 1 : 0;
+    break;
+  }
+  case 'modules': { // 1.5: biblioteca (offline) — wf modules [proj.json] [--category c] [--q t] [--id ns:id]
+    const p = args[0] && !args[0].startsWith('--') ? load(args[0]) : createProject({ id: 'x', name: 'x', namespace: 'x' });
+    const reg = registryFor(p);
+    if (opt('id')) console.log(JSON.stringify(moduleSchema(reg, opt('id')!), null, 1));
+    else { const r = discoverModules(reg, { category: opt('category'), q: opt('q'), limit: 100 }); for (const m of r.items) console.log(`${m.id.padEnd(40)} ${m.cat.padEnd(12)} ${m.ai}`); for (const x of reg.recipes()) console.log(`${x.id.padEnd(40)} recipe       ${x.ai ?? x.title}`); }
+    break;
+  }
+  case 'recipe-export': { // wf recipe-export proj.json ns:id --out bundle.json
+    const p = load(args[0]); const out = opt('out') ?? `${args[1].replace(/[:/]/g, '_')}.json`;
+    writeFileSync(out, JSON.stringify(exportRecipe(registryFor(p), args[1], p.meta.namespace), null, 2) + '\n'); console.log(`→ ${out}`);
+    break;
+  }
+  case 'recipe-import': { // wf recipe-import proj.json bundle.json [--out proj2.json]
+    const p = load(args[0]); const r = importLibrary(p, JSON.parse(readFileSync(args[1], 'utf8')));
+    const out = opt('out', args[0])!; r.project.meta.revision++; writeFileSync(out, serializeProject(r.project));
+    console.log(`módulos: ${r.modules.join(', ') || '-'} · receitas: ${r.recipes.join(', ') || '-'}${r.remapped ? ` · namespace ${r.remapped} → ${p.meta.namespace}` : ''} → ${out}`);
     break;
   }
   case 'context': {

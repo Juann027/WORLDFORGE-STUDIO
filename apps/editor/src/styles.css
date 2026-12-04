@@ -247,3 +247,18 @@ table.diff .before { color: #e59a9a; } table.diff .after { color: #9ae5a8; }
 .live-preview-metrics { display: flex; flex-wrap: wrap; gap: 5px 12px; padding: 5px 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .live-preview-metrics.overloaded, .live-preview-warnings { color: #eac17d; }
 .live-preview-warnings ul { margin: 5px 0 4px; padding-left: 20px; }
+
+/* 1.5 Modules (biblioteca + composição) */
+.composition .comp-grid { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(240px, 1.1fr) minmax(260px, 1.2fr); gap: 12px; align-items: start; margin-top: 8px; }
+.composition section { min-width: 0; }
+.composition .chips { display: flex; flex-wrap: wrap; gap: 3px; margin: 6px 0; } .composition .chips button { font-size: 11px; padding: 1px 6px; } .composition .chips button.on { background: var(--accent, #4a8fd6); }
+.composition .lib-list { max-height: 360px; overflow: auto; } .composition .node { display: flex; align-items: center; gap: 5px; } .composition .node small { color: var(--dim); }
+.composition .node .mini, .composition .mini { margin-left: auto; font-size: 11px; padding: 0 5px; } .composition .node-actions { display: inline-flex; gap: 2px; margin-left: auto; }
+.composition .lib-info { border-top: 1px solid var(--bg3); margin-top: 6px; padding-top: 6px; }
+.composition .caps { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; } .chip.bad { background: #6a2424; } .chip.warn { background: #6a4a1a; }
+.composition .diag { list-style: none; padding: 0; font-size: 12px; } .composition .diag .warn { color: #e0b050; }
+.composition .comp-params label { display: block; margin: 6px 0; } .composition .changed { color: var(--accent, #6ab0ff); font-weight: 600; }
+.composition .pair { display: inline-flex; gap: 4px; align-items: center; } .composition .pair input { width: 80px; }
+.composition textarea { width: 100%; font-family: monospace; font-size: 12px; }
+.comp-preview-grid { display: grid; grid-template-columns: auto 1fr; gap: 12px; } .comp-preview svg { background: #16181c; border-radius: 4px; }
+.comp-facts ul { margin: 2px 0 8px; padding-left: 16px; font-size: 12px; } .comp-facts .bar { display: inline-block; height: 6px; background: #ffb74d; margin-left: 6px; vertical-align: middle; }

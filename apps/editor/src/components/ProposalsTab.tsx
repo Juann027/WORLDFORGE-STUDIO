@@ -35,7 +35,9 @@ export function ProposalsTab() {
   };
   const addPasted = () => {
     try {
-      const patch = JSON.parse(text);
+      const parsed = JSON.parse(text);
+      // 1.5: documento worldforge-composition colado (IA offline) = composition.set
+      const patch = parsed?.format === 'worldforge-composition' ? { format: 'worldforge-patch', version: 1, description: `Composição ${parsed.id ?? parsed.dimension}`, ops: [{ op: 'composition.set', value: parsed }] } : parsed;
       const l: Local = { id: `local-${Date.now()}`, title: (patch.description as string | undefined)?.slice(0, 120) ?? 'Patch colado', patch, source: 'colado' };
       setPasted((x) => [...x, l]); setSel(l); setText('');
     } catch (e) { ed.notify(`JSON inválido: ${(e as Error).message}`, 'error'); }
@@ -67,7 +69,7 @@ export function ProposalsTab() {
         {!server.length && !pasted.length && <li className="hint">Nenhuma proposta pendente.</li>}
       </ul>
       <details>
-        <summary>Colar worldforge-patch (IA offline / Creation Kit)</summary>
+        <summary>Colar worldforge-patch ou worldforge-composition (IA offline / Creation Kit)</summary>
         <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder='{"format":"worldforge-patch","version":1,"ops":[…]}' />
         <button disabled={!text.trim()} onClick={addPasted}>Revisar</button>
       </details>

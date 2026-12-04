@@ -14,9 +14,10 @@ import { CONTENT_KINDS, type ContentKind } from '@worldforge/project-core';
 import { readUserConfig, resolveWorkspace, shaHex, writeProjectChecked } from './workspaceCore';
 import { checkPatch, compactChanges, decide, getProposal, listProposals, propose } from './proposals';
 import { PATCH_OPS, dimensionSeed, isImportedDimension, importedDimensionResources, previewDatapackFiles } from '@worldforge/project-core';
+import { compositionTools } from './compositionTools';
 import { densitySection, densityComponents, getAt, previewTerrain, type TerrainPresetType } from '@worldforge/worldgen';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const MAX_TEXT = 16 * 1024;
 type Json = Record<string, unknown>;
 /** write = grava no projeto/consumidor; human = decisão do usuário (editor) ou escrita habilitada; game = age no Minecraft em execução. */
@@ -231,7 +232,7 @@ export function createMcp(repoRoot: string) {
     // ── 1.4: descoberta, propostas (humano no controle) e preview ─────────────────────────────────
     { name: 'list_operations', description: 'Capacidades: ferramentas (nome, obrigatórios, escrita) e operações do worldforge-patch. detail=<op> devolve a assinatura de uma operação. Chame uma vez por sessão.', inputSchema: obj({ detail: str('nome de operação do patch (opcional)') }), run: (a) => {
       if (a.detail) { const sig = (PATCH_SCHEMA.ops as Record<string, string>)[a.detail as string]; if (!sig) throw new Error(`operação desconhecida: ${String(a.detail)}`); return { op: a.detail, args: sig, envelope: PATCH_SCHEMA.envelope, resource: PATCH_SCHEMA.resource }; }
-      return { version: VERSION, tools: tools.map((t) => `${t.name}(${((t.inputSchema as { required?: string[] }).required ?? []).join(',')})${t.write ? '!' : ''}${t.human ? '?' : ''}${t.game ? '~' : ''}`), legend: '! escrita opt-in · ? decisão do usuário · ~ age no Minecraft', patchOps: PATCH_OPS, semantic: ['frequency', 'component.shift', 'spawn.scale', 'spawn.set', 'biome.create', 'structure.add'] };
+      return { version: VERSION, tools: tools.map((t) => `${t.name}(${((t.inputSchema as { required?: string[] }).required ?? []).join(',')})${t.write ? '!' : ''}${t.human ? '?' : ''}${t.game ? '~' : ''}`), legend: '! escrita opt-in · ? decisão do usuário · ~ age no Minecraft', patchOps: PATCH_OPS, semantic: ['frequency', 'component.shift', 'spawn.scale', 'spawn.set', 'biome.create', 'structure.add'], composition: 'list_worldgen_modules → get_worldgen_module(paramsOnly) → validate_composition → propose_composition (ops: module.add|set|remove|replace|enable|move)' };
     } },
     { name: 'propose_worldgen_patch', description: 'Propõe um worldforge-patch para o usuário revisar no editor (Propostas). Não altera o projeto; valida já (conflito/erros = recusa). Fluxo recomendado para IA.', inputSchema: obj({ project: PROJECT, patch: { type: 'object' }, title: str('título curto') }, ['project', 'patch']), run: (a) => {
       const l = loadProject(root(), a.project as string);
@@ -291,6 +292,8 @@ export function createMcp(repoRoot: string) {
       try { const b = configuredBridge(repoRoot, (a.instance as string | undefined) ?? 'default'); const [st, hello] = await Promise.all([b.applyStatus(), b.hello().catch(() => null)]); return { online: true, ...st, minecraft: hello?.minecraft, loader: hello ? `${hello.loader} ${hello.loaderVersion}` : undefined, bridge: hello?.bridgeVersion, world: st.world }; }
       catch (e) { return { online: false, error: (e as Error).message }; }
     } },
+    // ── 1.5: composição modular (módulos + receitas; o compilador gera o worldgen nativo) ─────────
+    ...compositionTools(root),
   ];
 
   const validateArgs = (t: Tool, a: Json) => {
@@ -322,7 +325,7 @@ export function createMcp(repoRoot: string) {
     if (msg.id === undefined) return null; // notificação
     switch (msg.method) {
       case 'initialize': return ok({ protocolVersion: (msg.params?.protocolVersion as string) ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'worldforge', version: VERSION },
-        instructions: 'WorldForge: list_operations (uma vez) → list_projects → get_project_summary → get_worldgen_context (só os alvos). Mudanças: propose_worldgen_patch (o usuário aprova no editor) ou apply_worldgen_patch (opt-in + expectedSha256). Nunca regenere recursos inteiros; preview_approximate para conferir a forma; apply só em consumidores autorizados após plan_apply.' });
+        instructions: 'WorldForge: para criar/expandir worldgen prefira módulos: list_worldgen_modules (compacto) → get_worldgen_module paramsOnly → validate_composition → propose_composition; edições pequenas = ops module.set. list_operations (uma vez) → list_projects → get_project_summary → get_worldgen_context (só os alvos). Mudanças: propose_worldgen_patch (o usuário aprova no editor) ou apply_worldgen_patch (opt-in + expectedSha256). Nunca regenere recursos inteiros; preview_approximate para conferir a forma; apply só em consumidores autorizados após plan_apply.' });
       case 'ping': return ok({});
       case 'tools/list': return ok({ tools: tools.map((t) => ({ name: t.name, description: t.description + (t.write || t.human || t.game ? ' [escrita: opt-in]' : ''), inputSchema: t.inputSchema, annotations: { readOnlyHint: !t.write && !t.human && !t.game, destructiveHint: false, openWorldHint: false } })) });
       case 'tools/call': {

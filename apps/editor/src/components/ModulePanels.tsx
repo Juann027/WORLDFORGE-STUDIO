@@ -8,9 +8,11 @@ import { VegetationPanel } from './VegetationPanel';
 import { MobSpawnsPanel } from './MobSpawnsPanel';
 import { UndergroundPanel } from './UndergroundPanel';
 import { WorldgenPanel } from './WorldgenPanel';
+import { CompositionPanel } from './CompositionPanel';
 import { useEditor } from '../state/context';
 
 const MODULES: { id: ModuleId; label: string; status: 'ativo' | 'leitura' | 'planejado'; tip: string; keys: string }[] = [
+  { id: 'composition', label: 'Modules', status: 'ativo', tip: 'Biblioteca de módulos e composição semântica: monte uma dimensão com módulos e parâmetros; o compilador gera o worldgen nativo.', keys: 'módulos modulos biblioteca composição receita recipe ilhas cavernas floresta cristal ruínas habitat semântico' },
   { id: 'terrain', label: 'Terrain', status: 'ativo', tip: 'Viewport do relevo: preview aproximado, amostra nativa e Preview in Minecraft. Parâmetros no Inspector.', keys: 'terreno relevo preview viewport dimensão dimension properties clima camadas materiais' },
   { id: 'worldgen', label: 'Worldgen', status: 'ativo', tip: 'Composição modular do terreno, corte vertical, density functions, surface rules, carvers e recursos nativos (original × atual).', keys: 'density function noise router composição ilhas flutuantes faixa surface rule teto carver canyon nativo importado diff json avançado' },
   { id: 'biomes', label: 'Biomes', status: 'ativo', tip: 'Biomas do projeto (JSON 1.21.1) e distribuição por zona/clima.', keys: 'bioma clima temperatura umidade erosão weirdness multi_noise' },
@@ -40,6 +42,7 @@ export function ModuleTabs() {
 export function ModulePanel() {
   const ed = useEditor();
   const m = MODULES.find((x) => x.id === ed.module)!;
+  if (m.id === 'composition') return <CompositionPanel />;
   if (m.id === 'worldgen') return <WorldgenPanel />;
   if (m.id === 'biomes') return <BiomesPanel />;
   if (m.id === 'ores') return <OresPanel />;

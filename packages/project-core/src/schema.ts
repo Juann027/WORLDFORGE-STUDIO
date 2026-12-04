@@ -9,7 +9,7 @@ export const PROJECT_FILE = 'worldforge.project.json';
 export const TARGET = { minecraft: '1.21.1', loader: 'neoforge', loaderRange: '[21.1,21.2)', java: 21, packFormat: 48 } as const;
 
 /** Módulos navegáveis. `terrain`, `biomes` (0.4), `ores` (0.5), `structures` (0.6.1) e `vegetation` (0.6.2) têm editor funcional; os demais são reservados. */
-export const MODULE_IDS = ['terrain', 'worldgen', 'biomes', 'ores', 'structures', 'vegetation', 'mob_spawns', 'underground', 'atmosphere', 'events', 'calamidade'] as const;
+export const MODULE_IDS = ['composition', 'terrain', 'worldgen', 'biomes', 'ores', 'structures', 'vegetation', 'mob_spawns', 'underground', 'atmosphere', 'events', 'calamidade'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 export interface Dependency {

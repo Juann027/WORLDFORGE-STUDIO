@@ -4,3 +4,4 @@ export * from './compiler';
 export * from './ops';
 export * from './recipes';
 export * from './kit';
+export * from './preview';

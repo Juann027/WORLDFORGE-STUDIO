@@ -38,6 +38,10 @@ export interface Owned {
   /** before = JSON anterior (null = não existia); after = sha256 após a compilação. */
   resources: Record<string, { before: unknown; after: string }>;
   createdDimension?: boolean;
+  /** ID emitido → instância (rastreabilidade no editor/preview). */
+  byId?: Record<string, string>;
+  /** Instância → módulo efetivo. */
+  modules?: Record<string, string>;
 }
 /** Estado salvo no projeto (`modules.composition.compositions[]`): o documento normalizado + posse. */
 export interface CompositionState {
@@ -305,6 +309,7 @@ export function compileComposition(project: Project, state: CompositionState, o:
   const writeRes = (path: string, json: unknown) => { snapshot(path); p.resources[path] = json; };
   const existingBiomes = new Set(projectBiomes(p).map((b) => b.id));
 
+  owned.modules = Object.fromEntries(active.map((r) => [r.id, r.module.id]));
   const ordered = [...active].sort((a, b) => CATEGORY_ORDER(a.module.category) - CATEGORY_ORDER(b.module.category));
   // fase 1: biomas (para que vegetação/spawns/estruturas saibam os biomas-alvo); fase 2: o resto
   for (const phase of [1, 2] as const) {
@@ -346,7 +351,7 @@ export function compileComposition(project: Project, state: CompositionState, o:
   }
 
   function emitOne(r: Resolved, e: EmitSpec, v: Json, id: string, at: string, scope: Json) {
-    const record = (k: string, x = id) => emitted.push({ kind: k, id: x, instance: r.id });
+    const record = (k: string, x = id) => { emitted.push({ kind: k, id: x, instance: r.id }); (owned.byId ??= {})[x] = r.id; };
     if (!/^[a-z0-9_]{1,48}$/.test(id)) throw new Error(`ID gerado inválido ou longo: ${id}`);
     switch (e.to) {
       case 'component': {
